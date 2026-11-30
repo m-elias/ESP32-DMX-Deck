@@ -300,7 +300,9 @@ function done(text,ok){
 }
 // Follow an update or switch-back through the restart and, for a new
 // install, through the 30 s confirmation (or the automatic rollback).
-function follow(prevVer){
+// Compares firmware slots, not version names, so re-installing the same
+// version (or a build with an unchanged name) is followed correctly.
+function follow(prevVer,prevSlot){
   busy=true;
   const t0=Date.now(); let wentDown=false, phase='restart', newVer=null;
   const tick=async()=>{
@@ -311,15 +313,15 @@ function follow(prevVer){
     if(phase=='restart'){
       $('progText').textContent='Restarting… '+secs+' s';
       if(f && (wentDown||secs>8)){
-        if(f.version===prevVer){ done('Still running '+prevVer+'. The new firmware did not start and was rolled back.',false); return; }
+        if(f.running.label===prevSlot){ done('Still running '+prevVer+'. The new firmware did not start and was rolled back.',false); return; }
         newVer=f.version;
         if(!f.pendingVerify){ done('Now running '+newVer+'.',true); return; }
         phase='confirm';
       }
     } else {
       $('progText').textContent='Started '+newVer+', confirming it runs properly… '+secs+' s';
-      if(f && f.version===prevVer){ done(newVer+' failed to start and was rolled back to '+prevVer+'.',false); return; }
-      if(f && f.version===newVer && !f.pendingVerify){ done(newVer+' installed and confirmed.',true); return; }
+      if(f && f.running.label===prevSlot){ done(newVer+' failed to start and was rolled back to '+prevVer+'.',false); return; }
+      if(f && !f.pendingVerify){ done(newVer+' installed and confirmed.',true); return; }
     }
     if(secs>150){ done('The device hasn\'t settled after 150 s. Check its power and Wi-Fi, then reload this page.',false); return; }
     setTimeout(tick,1500);
@@ -342,7 +344,7 @@ async function upload(){
   x.upload.onprogress=e=>{ if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);
     $('bar').style.width=p+'%'; $('progText').textContent='Uploading… '+p+'%';}};
   x.onload=()=>{
-    if(x.status==200){ $('bar').style.width='100%'; follow($('ver').textContent); }
+    if(x.status==200){ $('bar').style.width='100%'; follow(info.version,info.running.label); }
     else done(x.responseText||('Upload failed ('+x.status+')'),false);
   };
   x.onerror=()=>done('Upload interrupted. Check the Wi-Fi connection and try again.',false);
@@ -350,9 +352,9 @@ async function upload(){
 }
 async function rollback(){
   if(!confirm('Restart into the previous firmware?'))return;
-  const prev=$('ver').textContent;
+  const prev=info.version, prevSlot=info.running.label;
   const r=await fetch('/api/fw/rollback',{method:'POST'});
-  if(r.ok){ $('upBtn').disabled=true; $('progWrap').style.display='none'; follow(prev); } else msg(await r.text(),false);
+  if(r.ok){ $('upBtn').disabled=true; $('progWrap').style.display='none'; follow(prev,prevSlot); } else msg(await r.text(),false);
 }
 load(); setInterval(()=>{ if(!busy) load(); },5000);
 </script></body></html>)rawliteral";
