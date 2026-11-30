@@ -33,6 +33,7 @@
 #include "net.h"
 #include "web.h"
 #include "ota.h"
+#include "settings.h"
 
 #ifndef FW_VERSION
 #define FW_VERSION "dev"
@@ -62,6 +63,7 @@ void setup() {
   Serial.printf(" ESP32-DMX-Deck  |  Stage 1b: OTA updates\r\n Firmware: %s\r\n", FW_VERSION);
   Serial.print("========================================\r\n");
 
+  settings::begin();
   ota::begin();
   net::begin();
   web::begin();

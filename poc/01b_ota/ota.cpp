@@ -141,6 +141,15 @@ void loop(bool webServerUp) {
 }
 
 void scheduleRestart(uint32_t delayMs) {
+  // A restart the user asked for (Switch back, finished upload) proves this
+  // firmware works: it served the page and handled the request. Confirm it
+  // first, or the bootloader would count the restart as a failed start.
+  if (s_pendingVerify) {
+    if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
+      logf("firmware %s confirmed good before planned restart", FW_VERSION);
+    }
+    s_pendingVerify = false;
+  }
   s_restartAtMs = millis() + delayMs;
   s_restartAt = true;
 }
