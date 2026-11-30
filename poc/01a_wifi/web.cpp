@@ -42,7 +42,44 @@ static String statusJson() {
   return j;
 }
 
+// Captive-portal check URLs used by phones and laptops. In hotspot mode each
+// gets an immediate redirect to the setup page (a non-"success" answer is
+// what makes the OS show its "Sign in to network" prompt).
+static const char *const PROBE_PATHS[] = {
+  "/generate_204", "/gen_204",                          // Android / Chrome
+  "/hotspot-detect.html", "/library/test/success.html", // Apple
+  "/connecttest.txt", "/ncsi.txt", "/redirect",         // Windows
+  "/canonical.html", "/success.txt",                    // Firefox, Ubuntu
+};
+
+static void redirectToPortal(AsyncWebServerRequest *r) {
+  AsyncWebServerResponse *res = r->beginResponse(302, "text/html",
+      "<html><body><a href='http://192.168.4.1/'>DMX Deck setup</a></body></html>");
+  res->addHeader("Location", "http://" + net::ip().toString() + "/");
+  res->addHeader("Cache-Control", "no-store");
+  r->send(res);
+}
+
 void begin() {
+  // Diagnostic: log every request while the setup hotspot is up
+  server.addMiddleware([](AsyncWebServerRequest *r, ArMiddlewareNext next) {
+    if (net::mode() == net::Mode::Hotspot) {
+      String ua = r->hasHeader("User-Agent") ? r->getHeader("User-Agent")->value() : String("-");
+      if (ua.length() > 70) ua = ua.substring(0, 70) + "...";
+      Serial.printf("[%7.1fs] http: %s %s%s from %s [%s]\r\n", millis() / 1000.0,
+                    r->methodToString(), r->host().c_str(), r->url().c_str(),
+                    r->client()->remoteIP().toString().c_str(), ua.c_str());
+    }
+    next();
+  });
+
+  for (const char *path : PROBE_PATHS) {
+    server.on(path, HTTP_ANY, [](AsyncWebServerRequest *r) {
+      if (net::mode() == net::Mode::Hotspot) redirectToPortal(r);
+      else r->send(404, "text/plain", "Not found");
+    });
+  }
+
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", HOME_PAGE, false); });
   server.on("/network", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", NETWORK_PAGE, false); });
   server.on("/touch.css", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/css", TOUCH_CSS, true); });
@@ -77,7 +114,7 @@ void begin() {
   // checks, typed URLs) gets redirected to the home page.
   server.onNotFound([](AsyncWebServerRequest *r) {
     if (net::mode() == net::Mode::Hotspot) {
-      r->redirect("http://" + net::ip().toString() + "/");
+      redirectToPortal(r);
     } else {
       r->send(404, "text/plain", "Not found");
     }

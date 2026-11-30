@@ -17,7 +17,7 @@
 #include "net.h"
 #include <WiFi.h>
 #include <ESPmDNS.h>
-#include <DNSServer.h>
+#include "captive_dns.h"
 #include <Preferences.h>
 #include <esp_idf_version.h>
 #include <esp_mac.h>
@@ -32,7 +32,6 @@ static constexpr uint32_t HOTSPOT_CLOSE_MS    = 60000;
 static const IPAddress    HOTSPOT_IP(192, 168, 4, 1);
 
 static Preferences prefs;
-static DNSServer   dns;
 static Mode        s_mode = Mode::Connecting;
 static String      s_ssid, s_pass, s_host;
 static uint32_t    s_stateSince = 0;     // when the current mode started
@@ -85,7 +84,7 @@ static void startHotspot() {
   // and iOS 14+ use this to show the "Sign in to network" prompt.
   WiFi.AP.enableDhcpCaptivePortal();
 #endif
-  dns.start(53, "*", HOTSPOT_IP);
+  captive_dns::start(HOTSPOT_IP);
   s_hotspotUp = true;
   s_mode = Mode::Hotspot;
   s_stateSince = s_lastRetry = millis();
@@ -97,7 +96,7 @@ static void startHotspot() {
 static void stopHotspot() {
   s_closeAt = 0;
   if (!s_hotspotUp) return;
-  dns.stop();
+  captive_dns::stop();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
   s_hotspotUp = false;
@@ -166,7 +165,6 @@ void loop() {
   const uint32_t now = millis();
   const bool linked = WiFi.status() == WL_CONNECTED;
 
-  if (s_hotspotUp) dns.processNextRequest();
 
   switch (s_mode) {
     case Mode::Connecting:
