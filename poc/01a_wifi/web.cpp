@@ -66,9 +66,11 @@ void begin() {
     if (net::mode() == net::Mode::Hotspot) {
       String ua = r->hasHeader("User-Agent") ? r->getHeader("User-Agent")->value() : String("-");
       if (ua.length() > 70) ua = ua.substring(0, 70) + "...";
-      Serial.printf("[%7.1fs] http: %s %s%s from %s [%s]\r\n", millis() / 1000.0,
+      String accept = r->hasHeader("Accept") ? r->getHeader("Accept")->value() : String("-");
+      if (accept.length() > 40) accept = accept.substring(0, 40) + "...";
+      Serial.printf("[%7.1fs] http: %s %s%s from %s [%s] accept=%s\r\n", millis() / 1000.0,
                     r->methodToString(), r->host().c_str(), r->url().c_str(),
-                    r->client()->remoteIP().toString().c_str(), ua.c_str());
+                    r->client()->remoteIP().toString().c_str(), ua.c_str(), accept.c_str());
     }
     next();
   });
@@ -80,7 +82,21 @@ void begin() {
     });
   }
 
-  server.on("/", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", HOME_PAGE, false); });
+  server.on("/", HTTP_GET, [](AsyncWebServerRequest *r) {
+    // RFC 8908 Captive Portal API: the hotspot's DHCP announces http://<ip>/
+    // as the API address, and Android/iOS fetch it asking for
+    // application/captive+json. Tell them sign-in is needed and where.
+    if (net::mode() == net::Mode::Hotspot && r->hasHeader("Accept") &&
+        r->getHeader("Accept")->value().indexOf("captive+json") >= 0) {
+      String j = "{\"captive\":true,\"user-portal-url\":\"http://" + net::ip().toString() + "/\"}";
+      AsyncWebServerResponse *res = r->beginResponse(200, "application/captive+json", j);
+      res->addHeader("Cache-Control", "private, no-store");
+      r->send(res);
+      Serial.printf("[%7.1fs] http: answered captive-portal API -> %s\r\n", millis() / 1000.0, j.c_str());
+      return;
+    }
+    sendProgmem(r, "text/html", HOME_PAGE, false);
+  });
   server.on("/network", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", NETWORK_PAGE, false); });
   server.on("/touch.css", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/css", TOUCH_CSS, true); });
 
