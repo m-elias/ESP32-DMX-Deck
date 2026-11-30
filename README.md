@@ -45,10 +45,15 @@ scripts/build.sh poc/00_hello thingplus
 
 Outputs in `build/`:
 
-- `*.bin` — app image, for updating through the web UI (from Stage 1b on)
+- `*.bin` — app image, for updating through the web UI (Firmware page)
 - `*.merged.bin` — complete image to write at address `0x0` for the first USB flash
 
-## First flash over USB
+## First flash / full reset over USB
+
+> USB flashing the `.merged.bin` writes the whole flash, so it **resets all
+> settings** (Wi-Fi, device name, and later scenes and passwords). Use it
+> for the first install or a complete reset. For normal updates use the
+> Firmware page, which keeps your settings.
 
 Use Chrome or Edge on a computer:
 
@@ -67,6 +72,17 @@ device starts an open setup hotspot named `DMX-Deck-XXXX` (no password;
 on their own, but don't count on it (see Known issues). Pick your network on the Network page; after that
 the device is at `http://dmx-deck.local/` (the name can be changed).
 
+## Updating over Wi-Fi
+
+Open the **Firmware** page, choose the plain `.bin` file and tap
+**Upload & install**. The device restarts into the new version and confirms
+it after 30 s of normal running. If the new firmware crashes or resets
+before then, the device automatically goes back to the previous version.
+The Firmware page also offers **Switch back** to the previous version.
+
+The upload is rejected if the file isn't DMX-Deck firmware, is the
+`.merged.bin` USB image, or was built for a different ESP32 model.
+
 ## Known issues
 
 - **No automatic "Sign in to network" pop-up on recent Android** (seen on
@@ -75,7 +91,8 @@ the device is at `http://dmx-deck.local/` (the name can be changed).
   `/hotspot-detect.html`, `/connecttest.txt`, ...), and also answers RFC 8908
   captive-portal API requests, but this Android version reports
   "connected without internet" and never shows the prompt. Opening
-  `http://192.168.4.1/` by hand always works. Build with `-DCAPTIVE_DIAG=1`
+  `http://192.168.4.1/` by hand always works, and Windows shows its
+  sign-in page once it has no other internet connection. Build with `-DCAPTIVE_DIAG=1`
   to log every DNS lookup and HTTP request on the hotspot if you want to
   dig into it — contributions welcome.
 

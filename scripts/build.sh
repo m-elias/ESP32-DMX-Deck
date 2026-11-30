@@ -6,6 +6,8 @@
 #   board: thingplus | feather-s3
 # Output: build/<sketch>-<board>-<version>.bin        (app only — for web/OTA update)
 #         build/<sketch>-<board>-<version>.merged.bin (full image at 0x0 — first USB flash)
+# Extra compiler defines can be passed in EXTRA_FLAGS, e.g.
+#   EXTRA_FLAGS="-DOTA_TEST_CRASH" scripts/build.sh poc/01b_ota thingplus v0.2.0-crashtest
 set -euo pipefail
 
 SKETCH_DIR="${1:?sketch dir}"
@@ -25,7 +27,7 @@ mkdir -p "$ROOT/build" "$TMP"
 
 arduino-cli compile \
   --fqbn "$FQBN" \
-  --build-property "compiler.cpp.extra_flags=-DFW_VERSION=\"$VERSION\"" \
+  --build-property "compiler.cpp.extra_flags=-DFW_VERSION=\"$VERSION\" ${EXTRA_FLAGS:-}" \
   --output-dir "$TMP" \
   "$SKETCH_DIR"
 
