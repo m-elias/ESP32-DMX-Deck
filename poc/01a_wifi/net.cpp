@@ -78,7 +78,7 @@ static void startHotspot() {
     logf("ERROR: hotspot \"%s\" failed to start", apName.c_str());
   }
   // Most compatible radio settings for older laptop adapters: 20 MHz, b/g/n.
-  esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW_HT20);
+  esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW20);
   esp_wifi_set_protocol(WIFI_IF_AP, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N);
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 2)
   // Also advertise the setup page directly in DHCP (RFC 8910). Android 11+
