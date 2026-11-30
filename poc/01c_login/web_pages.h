@@ -23,7 +23,12 @@
   "const f=[...c.querySelectorAll('input')].filter(i=>i.type!='checkbox'&&i.type!='file'),n=f.indexOf(t);" \
   "if(n<f.length-1){f[n+1].focus();f[n+1].select();return;}" \
   "const b=c.querySelector('button.touch-button:not(.secondary):not(.danger)');" \
-  "if(b&&!b.disabled)b.click();});}</script></head>"
+  "if(b&&!b.disabled)b.click();});}" \
+  "function sigHtml(r){if(!r)return '—';" \
+  "const L=r>=-55?['Excellent','#27ae60']:r>=-67?['Good','#7cb342']:r>=-75?['Weak','#f39c12']:['Poor','#e74c3c'];" \
+  "const w=Math.max(5,Math.min(100,(r+90)*2));" \
+  "return '<span class=\"sig\"><span class=\"sigbar\"><i style=\"width:'+w+'%;background:'+L[1]+'\"></i></span>'+L[0]+' · '+r+' dBm</span>';}" \
+  "</script></head>"
 
 const char HOME_PAGE[] PROGMEM = PAGE_HEAD(APP_NAME) R"rawliteral(
 <body><div class="container">
@@ -86,7 +91,7 @@ async function poll(){
     document.getElementById('mode').innerHTML=badgeFor(s);
     document.getElementById('ssid').textContent=s.mode=='hotspot'?s.hotspot:(s.ssid||'—');
     document.getElementById('addr').innerHTML=addrLinks(s);
-    document.getElementById('rssi').textContent=s.rssi?s.rssi+' dBm':'—';
+    document.getElementById('rssi').innerHTML=s.linked?sigHtml(s.rssi):'—';
     document.getElementById('fw').textContent=s.fw;
     document.getElementById('up').textContent=fmtUp(s.uptime);
     document.getElementById('heap').textContent=Math.round(s.heap/1024)+' KB';
@@ -120,6 +125,7 @@ const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - " APP_NAME) R"rawlitera
   <div class="card">
     <div class="status-item"><span>Status</span><span id="mode">…</span></div>
     <div class="status-item"><span>Saved network</span><span id="saved">…</span></div>
+    <div class="status-item"><span>Signal</span><span id="rssi">…</span></div>
     <div class="status-item"><span>Address</span><span id="addr">…</span></div>
   </div>
 
@@ -177,7 +183,6 @@ function esc(t){const d=document.createElement('div');d.textContent=t;return d.i
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';
   window.scrollTo(0,0);}
 function togglePw(){const p=$('pass');p.type=p.type=='password'?'text':'password';$('pwBtn').textContent=p.type=='password'?'Show':'Hide';}
-function bars(r){return r>=-55?'▂▄▆█':r>=-67?'▂▄▆':r>=-75?'▂▄':'▂';}
 async function post(url,data){
   const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});
   return {ok:r.ok,text:await r.text()};
@@ -187,6 +192,7 @@ async function load(){
     const s=await (await fetch('/api/status')).json();
     $('mode').innerHTML=badgeFor(s);
     $('saved').textContent=s.ssid||'none';
+    $('rssi').innerHTML=s.linked?sigHtml(s.rssi):'—';
     $('addr').innerHTML=addrLinks(s);
     if(joining && s.linked && s.ssid==joining && s.mode=='hotspot'){
       const m=$('msg');m.className='status success';m.style.display='block';
@@ -206,7 +212,7 @@ async function scan(){
     if(r.networks){
       r.networks.sort((a,b)=>b.rssi-a.rssi);
       $('nets').innerHTML=r.networks.map(n=>
-        `<li data-ssid="${esc(n.ssid)}"><span>${esc(n.ssid)}${n.open?'':' 🔒'}</span><span class="rssi">${bars(n.rssi)} ${n.rssi} dBm</span></li>`).join('')
+        `<li data-ssid="${esc(n.ssid)}"><span>${esc(n.ssid)}${n.open?'':' 🔒'}</span><span class="rssi">${sigHtml(n.rssi)}</span></li>`).join('')
         ||'<li>No networks found</li>';
       document.querySelectorAll('#nets li[data-ssid]').forEach(li=>li.onclick=()=>{
         $('ssid').value=li.dataset.ssid;$('pass').value='';$('pass').focus();});

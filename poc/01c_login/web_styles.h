@@ -353,6 +353,9 @@ th, td {
 #msg { display:none; }
 .progress { height:14px; background:#ecf0f1; border-radius:7px; overflow:hidden; margin:10px 0 4px; }
 .progress .bar { height:100%; width:0; background:#3498db; transition:width .2s; }
+.sig { display:inline-flex; align-items:center; gap:8px; white-space:nowrap; }
+.sigbar { width:80px; height:10px; background:#ecf0f1; border-radius:5px; overflow:hidden; flex:none; }
+.sigbar i { display:block; height:100%; border-radius:5px; }
 input[type="file"] { width:100%; font-size:16px; padding:12px; border:2px dashed #bdc3c7; border-radius:8px; background:#fff; }
 .status-item { gap:12px; flex-wrap:wrap; align-items:center; }
 .status-item span:last-child { text-align:right; margin-left:auto; }
