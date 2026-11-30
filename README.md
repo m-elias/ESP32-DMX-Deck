@@ -45,7 +45,7 @@ scripts/build.sh poc/00_hello thingplus
 
 Outputs in `build/`:
 
-- `*.bin` — app image, for updating through the web UI (from Stage 1b on)
+- `*.bin` — app image, for updating through the web UI (Firmware page)
 - `*.merged.bin` — complete image to write at address `0x0` for the first USB flash
 
 ## First flash over USB
@@ -66,6 +66,17 @@ device starts an open setup hotspot named `DMX-Deck-XXXX` (no password;
 `http://192.168.4.1/`. Some phones and laptops also pop up the setup page
 on their own, but don't count on it (see Known issues). Pick your network on the Network page; after that
 the device is at `http://dmx-deck.local/` (the name can be changed).
+
+## Updating over Wi-Fi
+
+Open the **Firmware** page, choose the plain `.bin` file and tap
+**Upload & install**. The device restarts into the new version and confirms
+it after 30 s of normal running. If the new firmware crashes or resets
+before then, the device automatically goes back to the previous version.
+The Firmware page also offers **Switch back** to the previous version.
+
+The upload is rejected if the file isn't DMX-Deck firmware, is the
+`.merged.bin` USB image, or was built for a different ESP32 model.
 
 ## Known issues
 
