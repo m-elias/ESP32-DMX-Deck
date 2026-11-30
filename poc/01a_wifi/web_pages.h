@@ -3,12 +3,16 @@
 #pragma once
 #include <Arduino.h>
 
+#ifndef FW_VERSION
+#define FW_VERSION "dev"
+#endif
+
 // Shared <head>; pages use /touch.css and fetch JSON from /api/*
 #define PAGE_HEAD(title) \
   "<!DOCTYPE html><html><head><meta charset='UTF-8'>" \
   "<meta name='viewport' content='width=device-width, initial-scale=1.0'>" \
   "<meta name='apple-mobile-web-app-capable' content='yes'>" \
-  "<title>" title "</title><link rel='stylesheet' href='/touch.css'></head>"
+  "<title>" title "</title><link rel='stylesheet' href='/touch.css?v=" FW_VERSION "'></head>"
 
 const char HOME_PAGE[] PROGMEM = PAGE_HEAD("DMX Deck") R"rawliteral(
 <body><div class="container">
@@ -67,7 +71,9 @@ poll(); setInterval(poll,2000);
 
 const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - DMX Deck") R"rawliteral(
 <body><div class="container">
-  <a class="back" href="/">&larr; Home</a>
+  <a class="touch-button secondary home-btn" href="/">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="white" style="margin-right:8px">
+      <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home</a>
   <h1>Network</h1>
   <div id="msg" class="status"></div>
 
