@@ -20,6 +20,8 @@
 #include <DNSServer.h>
 #include <Preferences.h>
 #include <esp_idf_version.h>
+#include <esp_mac.h>
+#include <esp_wifi.h>
 
 namespace net {
 
@@ -69,7 +71,15 @@ static void startHotspot() {
   // internet?" check address and never show the sign-in pop-up.
   WiFi.softAPConfig(HOTSPOT_IP, HOTSPOT_IP, IPAddress(255, 255, 255, 0),
                     IPAddress((uint32_t)0), HOTSPOT_IP);
-  WiFi.softAP(hotspotSsid().c_str());   // open network: easy to join for first-time setup
+  const String apName = hotspotSsid();
+  // Open network (easy first-time setup). With no saved network we pin it to
+  // channel 1; in AP+STA mode the channel follows the saved network's.
+  if (!WiFi.softAP(apName.c_str(), nullptr, 1)) {
+    logf("ERROR: hotspot \"%s\" failed to start", apName.c_str());
+  }
+  // Most compatible radio settings for older laptop adapters: 20 MHz, b/g/n.
+  esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW_HT20);
+  esp_wifi_set_protocol(WIFI_IF_AP, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N);
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 2)
   // Also advertise the setup page directly in DHCP (RFC 8910). Android 11+
   // and iOS 14+ use this to show the "Sign in to network" prompt.
@@ -80,8 +90,8 @@ static void startHotspot() {
   s_mode = Mode::Hotspot;
   s_stateSince = s_lastRetry = millis();
   startMdns();
-  logf("hotspot up: \"%s\" (open) at http://%s/",
-       hotspotSsid().c_str(), HOTSPOT_IP.toString().c_str());
+  logf("hotspot up: \"%s\" (open, channel %d) at http://%s/",
+       apName.c_str(), WiFi.channel(), HOTSPOT_IP.toString().c_str());
 }
 
 static void stopHotspot() {
@@ -218,7 +228,9 @@ const char *modeName() {
 String hostname()  { return s_host; }
 String savedSsid() { return s_ssid; }
 String hotspotSsid() {
-  uint8_t mac[6]; WiFi.macAddress(mac);
+  // Factory MAC from the chip's eFuse: always valid, regardless of radio mode.
+  uint8_t mac[6] = {0};
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
   char buf[24]; snprintf(buf, sizeof(buf), "DMX-Deck-%02X%02X", mac[4], mac[5]);
   return buf;
 }
