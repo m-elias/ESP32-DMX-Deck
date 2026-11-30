@@ -61,8 +61,8 @@ The Arduino IDE also works if you prefer.
 ## Wi-Fi setup
 
 On first boot (or when the saved network can't be reached for 30 s) the
-device starts a setup hotspot named `DMX-Deck-XXXX` with the password
-`dmxdeck-setup`. Join it and the setup page opens (or browse to
+device starts an open setup hotspot named `DMX-Deck-XXXX` (no password).
+Join it and the setup page opens (or browse to
 `http://192.168.4.1/`). Pick your network on the Network page; after that
 the device is at `http://dmx-deck.local/` (the name can be changed).
 

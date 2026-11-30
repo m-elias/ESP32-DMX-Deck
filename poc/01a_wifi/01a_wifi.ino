@@ -4,7 +4,7 @@
 //
 // Test plan:
 //  1. Fresh board (no saved network): hotspot "DMX-Deck-XXXX" appears
-//     (password dmxdeck-setup). Join it; the setup page should pop up, or
+//     (open, no password). Join it; the setup page should pop up, or
 //     open http://192.168.4.1/
 //  2. Network page: Scan, pick your Wi-Fi, enter the password, Save & connect.
 //     Rejoin your phone to that Wi-Fi and open http://dmx-deck.local/

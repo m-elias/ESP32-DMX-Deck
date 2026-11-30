@@ -61,14 +61,14 @@ static void startHotspot() {
   if (s_hotspotUp) return;
   WiFi.mode(s_ssid.length() ? WIFI_AP_STA : WIFI_AP);
   WiFi.softAPConfig(HOTSPOT_IP, HOTSPOT_IP, IPAddress(255, 255, 255, 0));
-  WiFi.softAP(hotspotSsid().c_str(), HOTSPOT_PASSWORD);
+  WiFi.softAP(hotspotSsid().c_str());   // open network: easy to join for first-time setup
   dns.start(53, "*", HOTSPOT_IP);
   s_hotspotUp = true;
   s_mode = Mode::Hotspot;
   s_stateSince = s_lastRetry = millis();
   startMdns();
-  logf("hotspot up: \"%s\" (password %s) at http://%s/",
-       hotspotSsid().c_str(), HOTSPOT_PASSWORD, HOTSPOT_IP.toString().c_str());
+  logf("hotspot up: \"%s\" (open) at http://%s/",
+       hotspotSsid().c_str(), HOTSPOT_IP.toString().c_str());
 }
 
 static void stopHotspot() {

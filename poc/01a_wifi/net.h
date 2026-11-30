@@ -12,7 +12,6 @@ enum class Mode : uint8_t {
 };
 
 constexpr const char *DEFAULT_HOSTNAME = "dmx-deck";
-constexpr const char *HOTSPOT_PASSWORD = "dmxdeck-setup";   // min 8 chars for WPA2
 
 void begin();
 void loop();
