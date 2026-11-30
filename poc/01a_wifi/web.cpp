@@ -5,6 +5,7 @@
 #include "web_styles.h"
 #include "web_pages.h"
 #include <ESPAsyncWebServer.h>
+#include <WiFi.h>
 
 #ifndef FW_VERSION
 #define FW_VERSION "dev"
@@ -32,6 +33,7 @@ static String statusJson() {
   j += "\"hotspot\":\"" + net::hotspotSsid() + "\",";
   j += "\"host\":\"" + net::hostname() + "\",";
   j += "\"ip\":\"" + net::ip().toString() + "\",";
+  j += "\"linked\":" + String(WiFi.status() == WL_CONNECTED ? "true" : "false") + ",";
   j += "\"rssi\":" + String(net::rssi()) + ",";
   j += "\"uptime\":" + String(millis() / 1000) + ",";
   j += "\"heap\":" + String(ESP.getFreeHeap());

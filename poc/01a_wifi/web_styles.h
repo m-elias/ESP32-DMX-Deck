@@ -350,4 +350,8 @@ th, td {
 .hint { color:#7f8c8d; font-size:15px; margin:6px 0 0; }
 .back { display:inline-block; color:#fff; text-decoration:none; font-size:18px; margin:10px 0; }
 #msg { display:none; }
+.status-item { gap:12px; flex-wrap:wrap; align-items:center; }
+.status-item span:last-child { text-align:right; margin-left:auto; }
+.status a, .card a.addr { color:inherit; font-weight:600; text-decoration:underline; }
+.card a.addr { color:#2980b9; display:block; }
 )rawliteral";

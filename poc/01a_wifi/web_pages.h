@@ -37,14 +37,25 @@ const char HOME_PAGE[] PROGMEM = PAGE_HEAD("DMX Deck") R"rawliteral(
 <script>
 function fmtUp(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
   return (d?d+'d ':'')+(h?h+'h ':'')+m+'m';}
-function badge(m){return m=='connected'?'<span class="badge ok">Connected</span>':
-  m=='hotspot'?'<span class="badge ap">Setup hotspot</span>':'<span class="badge warn">Connecting…</span>';}
+function addrLinks(s){
+  if(!s.linked && s.mode=='hotspot') return '<a class="addr" href="http://'+s.ip+'/">'+s.ip+'</a>';
+  return '<a class="addr" href="http://'+s.host+'.local/">'+s.host+'.local</a>'+
+         '<a class="addr" href="http://'+s.ip+'/">'+s.ip+'</a>';
+}
+function badgeFor(s){
+  if(s.mode=='connected') return '<span class="badge ok">Connected</span>';
+  if(s.mode=='hotspot' && s.linked) return '<span class="badge ok">Joined '+esc(s.ssid)+'</span>';
+  if(s.mode=='hotspot') return '<span class="badge ap">Setup hotspot</span>';
+  return '<span class="badge warn">Connecting…</span>';
+}
+function esc(t){const d=document.createElement('div');d.textContent=t;return d.innerHTML;}
+
 async function poll(){
   try{
     const s=await (await fetch('/api/status')).json();
-    document.getElementById('mode').innerHTML=badge(s.mode);
+    document.getElementById('mode').innerHTML=badgeFor(s);
     document.getElementById('ssid').textContent=s.mode=='hotspot'?s.hotspot:(s.ssid||'—');
-    document.getElementById('addr').textContent=s.host+'.local  ('+s.ip+')';
+    document.getElementById('addr').innerHTML=addrLinks(s);
     document.getElementById('rssi').textContent=s.rssi?s.rssi+' dBm':'—';
     document.getElementById('fw').textContent=s.fw;
     document.getElementById('up').textContent=fmtUp(s.uptime);
@@ -103,11 +114,24 @@ const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - DMX Deck") R"rawliteral
 </div>
 <script>
 const $=id=>document.getElementById(id);
+let joining=null;
+function addrLinks(s){
+  if(!s.linked && s.mode=='hotspot') return '<a class="addr" href="http://'+s.ip+'/">'+s.ip+'</a>';
+  return '<a class="addr" href="http://'+s.host+'.local/">'+s.host+'.local</a>'+
+         '<a class="addr" href="http://'+s.ip+'/">'+s.ip+'</a>';
+}
+function badgeFor(s){
+  if(s.mode=='connected') return '<span class="badge ok">Connected</span>';
+  if(s.mode=='hotspot' && s.linked) return '<span class="badge ok">Joined '+esc(s.ssid)+'</span>';
+  if(s.mode=='hotspot') return '<span class="badge ap">Setup hotspot</span>';
+  return '<span class="badge warn">Connecting…</span>';
+}
+function esc(t){const d=document.createElement('div');d.textContent=t;return d.innerHTML;}
+
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';
   window.scrollTo(0,0);}
 function togglePw(){const p=$('pass');p.type=p.type=='password'?'text':'password';$('pwBtn').textContent=p.type=='password'?'Show':'Hide';}
 function bars(r){return r>=-55?'▂▄▆█':r>=-67?'▂▄▆':r>=-75?'▂▄':'▂';}
-function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;}
 async function post(url,data){
   const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});
   return {ok:r.ok,text:await r.text()};
@@ -115,10 +139,16 @@ async function post(url,data){
 async function load(){
   try{
     const s=await (await fetch('/api/status')).json();
-    $('mode').innerHTML=s.mode=='connected'?'<span class="badge ok">Connected</span>':
-      s.mode=='hotspot'?'<span class="badge ap">Setup hotspot</span>':'<span class="badge warn">Connecting…</span>';
+    $('mode').innerHTML=badgeFor(s);
     $('saved').textContent=s.ssid||'none';
-    $('addr').textContent=s.host+'.local ('+s.ip+')';
+    $('addr').innerHTML=addrLinks(s);
+    if(joining && s.linked && s.ssid==joining){
+      joining=null;
+      const m=$('msg');m.className='status success';m.style.display='block';
+      m.innerHTML='Joined "'+esc(s.ssid)+'". Switch your phone back to that network, then open '+
+        '<a href="http://'+s.host+'.local/">'+s.host+'.local</a> or '+
+        '<a href="http://'+s.ip+'/">'+s.ip+'</a>. The hotspot closes once your phone leaves it.';
+    }
     if(!$('host').value)$('host').value=s.host;
     if(!$('ssid').value&&s.ssid)$('ssid').value=s.ssid;
   }catch(e){}
@@ -144,7 +174,8 @@ async function join(){
   const ssid=$('ssid').value.trim();
   if(!ssid){msg('Enter or pick a network name first.',false);return;}
   const r=await post('/api/wifi',{ssid,pass:$('pass').value});
-  msg(r.ok?'Saved. Joining "'+ssid+'"… If this page stops responding, reconnect your phone to that network and open http://'+$('host').value+'.local':r.text,r.ok);
+  if(r.ok){joining=ssid;msg('Saved. Joining "'+ssid+'"… the address will appear here once it connects.',true);}
+  else msg(r.text,false);
 }
 async function saveHost(){
   const r=await post('/api/hostname',{name:$('host').value.trim()});
@@ -156,5 +187,5 @@ async function forget(){
   const r=await post('/api/forget',{});
   msg(r.ok?'Forgotten. Connect to the DMX-Deck hotspot to set it up again.':r.text,r.ok);
 }
-load(); setInterval(load,3000);
+load(); setInterval(load,2000);
 </script></body></html>)rawliteral";
