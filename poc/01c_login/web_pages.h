@@ -18,8 +18,11 @@
   "location.href='/login?next='+encodeURIComponent(location.pathname);return r;};" \
   "document.addEventListener('keydown',e=>{const t=e.target;" \
   "if(e.key!='Enter'||t.tagName!='INPUT'||t.type=='checkbox'||t.type=='file')return;" \
-  "const c=t.closest('.card'),b=c&&c.querySelector('button.touch-button:not(.secondary):not(.danger)');" \
-  "if(b&&!b.disabled){e.preventDefault();b.click();}});}</script></head>"
+  "const c=t.closest('.card');if(!c)return;e.preventDefault();" \
+  "const f=[...c.querySelectorAll('input')].filter(i=>i.type!='checkbox'&&i.type!='file'),n=f.indexOf(t);" \
+  "if(n<f.length-1){f[n+1].focus();return;}" \
+  "const b=c.querySelector('button.touch-button:not(.secondary):not(.danger)');" \
+  "if(b&&!b.disabled)b.click();});}</script></head>"
 
 const char HOME_PAGE[] PROGMEM = PAGE_HEAD("DMX Deck") R"rawliteral(
 <body><div class="container">
