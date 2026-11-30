@@ -142,13 +142,13 @@ async function load(){
     $('mode').innerHTML=badgeFor(s);
     $('saved').textContent=s.ssid||'none';
     $('addr').innerHTML=addrLinks(s);
-    if(joining && s.linked && s.ssid==joining){
-      joining=null;
+    if(joining && s.linked && s.ssid==joining && s.mode=='hotspot'){
       const m=$('msg');m.className='status success';m.style.display='block';
-      m.innerHTML='Joined "'+esc(s.ssid)+'". Switch your phone back to that network, then open '+
-        '<a href="http://'+s.host+'.local/">'+s.host+'.local</a> or '+
-        '<a href="http://'+s.ip+'/">'+s.ip+'</a>. The hotspot closes once your phone leaves it.';
-    }
+      m.innerHTML='Joined "'+esc(s.ssid)+'". '+
+        (s.closesIn>0?'This hotspot closes in '+s.closesIn+' s and your phone will return to your normal Wi-Fi. ':'')+
+        'Then open <a href="http://'+s.host+'.local/">'+s.host+'.local</a> '+
+        '(or <a href="http://'+s.ip+'/">'+s.ip+'</a> once you\'re back on "'+esc(s.ssid)+'").';
+    } else if(joining && s.mode=='connected'){ joining=null; }
     if(!$('host').value)$('host').value=s.host;
     if(!$('ssid').value&&s.ssid)$('ssid').value=s.ssid;
   }catch(e){}

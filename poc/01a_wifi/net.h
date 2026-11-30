@@ -23,6 +23,7 @@ String savedSsid();
 String hotspotSsid();
 IPAddress ip();          // station IP when connected, else hotspot IP
 int rssi();              // station signal, 0 if not connected
+int hotspotClosesIn();   // seconds until the hotspot closes after joining, -1 if not counting down
 
 // Requests from the web UI. They are applied in loop(), not in the web
 // server's task, so the HTTP reply can go out before Wi-Fi changes.

@@ -8,8 +8,9 @@
 //  - In hotspot mode the saved network is retried every 60 s, but only while
 //    nobody is connected to the hotspot (retrying can move the radio channel
 //    and drop hotspot clients).
-//  - Once the saved network is back and the hotspot is empty, the hotspot
-//    shuts down.
+//  - Once the saved network is joined, the hotspot shuts down right away if
+//    it's empty, or after HOTSPOT_CLOSE_MS if a phone is still on it (phones
+//    often stay on a no-internet network until it disappears).
 //  - A DNS server answers every name with the hotspot IP, so phones show the
 //    setup page automatically (captive portal).
 
@@ -24,6 +25,7 @@ namespace net {
 static constexpr uint32_t CONNECT_TIMEOUT_MS  = 30000;
 static constexpr uint32_t LOST_TIMEOUT_MS     = 30000;
 static constexpr uint32_t HOTSPOT_RETRY_MS    = 60000;
+static constexpr uint32_t HOTSPOT_CLOSE_MS    = 60000;
 static const IPAddress    HOTSPOT_IP(192, 168, 4, 1);
 
 static Preferences prefs;
@@ -35,6 +37,7 @@ static uint32_t    s_lostSince  = 0;     // when a connected link dropped (0 = n
 static uint32_t    s_lastRetry  = 0;
 static bool        s_hotspotUp  = false;
 static bool        s_mdnsUp     = false;
+static uint32_t    s_closeAt    = 0;     // hotspot close deadline after joining (0 = none)
 
 // pending requests from the web task
 static volatile bool s_pendingConnect = false, s_pendingForget = false, s_pendingHost = false;
@@ -72,6 +75,7 @@ static void startHotspot() {
 }
 
 static void stopHotspot() {
+  s_closeAt = 0;
   if (!s_hotspotUp) return;
   dns.stop();
   WiFi.softAPdisconnect(true);
@@ -168,12 +172,21 @@ void loop() {
 
     case Mode::Hotspot:
       if (s_ssid.length() && linked) {
-        if (WiFi.softAPgetStationNum() == 0) {
+        const bool empty = WiFi.softAPgetStationNum() == 0;
+        if (!empty && !s_closeAt) {
+          s_closeAt = now + HOTSPOT_CLOSE_MS;
+          logf("joined \"%s\" (IP %s); hotspot closes in %lus",
+               s_ssid.c_str(), WiFi.localIP().toString().c_str(), HOTSPOT_CLOSE_MS / 1000);
+        }
+        if (empty || (s_closeAt && (int32_t)(now - s_closeAt) >= 0)) {
           stopHotspot();
           s_mode = Mode::Connected; s_stateSince = now;
           logf("connected to \"%s\", IP %s", s_ssid.c_str(), WiFi.localIP().toString().c_str());
           startMdns();
         }
+      } else if (s_closeAt) {
+        s_closeAt = 0;   // lost the network again before closing; keep the hotspot
+        logf("lost \"%s\" before hotspot closed; keeping hotspot", s_ssid.c_str());
       } else if (s_ssid.length() && WiFi.softAPgetStationNum() == 0 &&
                  now - s_lastRetry > HOTSPOT_RETRY_MS) {
         s_lastRetry = now;
@@ -201,6 +214,11 @@ String hotspotSsid() {
 }
 IPAddress ip() { return WiFi.status() == WL_CONNECTED ? WiFi.localIP() : HOTSPOT_IP; }
 int rssi() { return WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0; }
+int hotspotClosesIn() {
+  if (!s_closeAt) return -1;
+  int32_t ms = (int32_t)(s_closeAt - millis());
+  return ms > 0 ? (ms + 999) / 1000 : 0;
+}
 
 void requestConnect(const String &ssid, const String &pass) {
   s_newSsid = ssid; s_newPass = pass; s_pendingConnect = true;
