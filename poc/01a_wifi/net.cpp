@@ -19,6 +19,7 @@
 #include <ESPmDNS.h>
 #include <DNSServer.h>
 #include <Preferences.h>
+#include <esp_idf_version.h>
 
 namespace net {
 
@@ -63,8 +64,17 @@ static void startMdns() {
 static void startHotspot() {
   if (s_hotspotUp) return;
   WiFi.mode(s_ssid.length() ? WIFI_AP_STA : WIFI_AP);
-  WiFi.softAPConfig(HOTSPOT_IP, HOTSPOT_IP, IPAddress(255, 255, 255, 0));
+  // Hand out our own IP as the DNS server. Without the last argument the
+  // core offers no DNS at all, so phones can't look up their "is there
+  // internet?" check address and never show the sign-in pop-up.
+  WiFi.softAPConfig(HOTSPOT_IP, HOTSPOT_IP, IPAddress(255, 255, 255, 0),
+                    IPAddress((uint32_t)0), HOTSPOT_IP);
   WiFi.softAP(hotspotSsid().c_str());   // open network: easy to join for first-time setup
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 2)
+  // Also advertise the setup page directly in DHCP (RFC 8910). Android 11+
+  // and iOS 14+ use this to show the "Sign in to network" prompt.
+  WiFi.AP.enableDhcpCaptivePortal();
+#endif
   dns.start(53, "*", HOTSPOT_IP);
   s_hotspotUp = true;
   s_mode = Mode::Hotspot;
