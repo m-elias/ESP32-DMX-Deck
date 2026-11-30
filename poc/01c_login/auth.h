@@ -43,6 +43,10 @@ String approvalStart(String &idOut);
 String approvalPoll(const String &id, String &cookieOut);
 bool   approvalPending();          // for the LED / deck key
 
+// Approve button hold, for the LED: 0 not held, 1 held (<10 s),
+// 2 passwords cleared, keep holding for a full reset (10-30 s).
+int buttonStage();
+
 void logout(AsyncWebServerRequest *r, AsyncWebServerResponse *res);
 void signOutAll();                 // every device, including this one
 int  sessionCount();

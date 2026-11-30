@@ -1,6 +1,7 @@
 // ESP32-DMX-Deck — web login (Stage 1c)
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "auth.h"
+#include "settings.h"
 #include <ESPAsyncWebServer.h>
 #include <Preferences.h>
 #include <SHA2Builder.h>
@@ -21,6 +22,7 @@ static constexpr uint32_t SESSION_DAYS     = 30;
 static constexpr uint32_t APPROVAL_WAIT_MS = 60000;   // press the button within this
 static constexpr uint32_t PICKUP_WAIT_MS   = 30000;   // browser collects its cookie
 static constexpr uint32_t RESET_HOLD_MS    = 10000;   // hold to clear passwords
+static constexpr uint32_t FACTORY_HOLD_MS  = 30000;   // keep holding: erase everything
 static constexpr int      PBKDF2_ITER      = 2000;
 static constexpr int      MAX_FAILS        = 5;
 static constexpr uint32_t LOCKOUT_MS       = 30000;
@@ -40,6 +42,7 @@ static bool     s_statusPublic = false;
 static int      s_fails = 0;
 static uint32_t s_lockUntil = 0;
 
+static volatile int s_buttonStage = 0;
 static struct {
   char     id[33];
   uint32_t startMs;
@@ -166,7 +169,8 @@ void begin() {
 void loop() {
   const uint32_t ms = millis();
 
-  // Approve button: short press approves; holding 10 s clears passwords.
+  // Approve button: short press approves; holding 10 s clears passwords;
+  // holding 30 s erases every setting (factory reset).
   static bool     wasDown = false;
   static uint32_t downAt = 0;
   static bool     resetDone = false;
@@ -180,8 +184,13 @@ void loop() {
     s_appr.state = 0;
     resetDone = true;
     logf("approve button held 10 s: passwords cleared, everyone signed out. "
-         "Open the web page to set a new admin password.");
+         "Keep holding to 30 s to erase ALL settings.");
   }
+  if (down && resetDone && ms - downAt >= FACTORY_HOLD_MS) {
+    logf("approve button held 30 s: factory reset");
+    settings::factoryReset();            // does not return
+  }
+  s_buttonStage = !down ? 0 : resetDone ? 2 : 1;
   if (!down && wasDown && ms - downAt > 30 && ms - downAt < 1500) {
     std::lock_guard<std::mutex> lk(mtx);
     if (s_appr.state == 1) {
@@ -216,6 +225,7 @@ bool adminSet()            { std::lock_guard<std::mutex> lk(mtx); return s_admin
 bool operatorPasswordSet() { std::lock_guard<std::mutex> lk(mtx); return s_operHash.length(); }
 bool statusPublic()        { return s_statusPublic; }
 bool approvalPending()     { return s_appr.state == 1; }
+int  buttonStage()         { return s_buttonStage; }
 
 int sessionCount() {
   std::lock_guard<std::mutex> lk(mtx);

@@ -5,4 +5,5 @@
 namespace web {
 void begin();
 bool started();
+void loop();      // runs a factory reset requested from the web page
 }

@@ -375,7 +375,7 @@ const char SETUP_PAGE[] PROGMEM = PAGE_HEAD("Setup - DMX Deck") R"rawliteral(
     </div>
     <button class="touch-button" id="go" onclick="create()">Create &amp; continue</button>
   </div>
-  <div class="info"><p>Forgot it later? Hold the device's approve button for 10 seconds to clear the passwords. Wi-Fi and other settings are kept.</p></div>
+  <div class="info"><p>Forgot it later? Hold the device's approve button for 10 seconds to clear the passwords (Wi-Fi and other settings are kept), or 30 seconds to erase everything.</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -499,11 +499,23 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - DMX Deck") R"rawliteral(
       <input type="password" id="nw2" maxlength="64" autocomplete="new-password"></div>
     <button class="touch-button" onclick="setAdmin()">Change admin password</button>
   </div>
-  <div class="info"><p>Forgot the admin password? Hold the device's approve button for 10 seconds to clear all passwords and sign everyone out. Wi-Fi and other settings are kept.</p></div>
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Factory reset</h2>
+    <p class="hint">Erases every setting: Wi-Fi, device name, passwords and sign-ins. The firmware stays. The device restarts with its open setup hotspot.</p>
+    <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
+  </div>
+  <div class="info"><p>Forgot the admin password? Hold the device's approve button for 10 seconds to clear all passwords and sign everyone out; Wi-Fi and other settings are kept. Keep holding to 30 seconds to erase everything.</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
+async function factoryReset(){
+  const c=prompt('This erases ALL settings, including Wi-Fi. Type RESET to confirm.');
+  if(c===null)return;
+  const r=await post('/api/users/factoryreset',{confirm:c.trim().toUpperCase()});
+  if(!r.ok){msg(r.text,false);return;}
+  msg('Erasing and restarting. Join the DMX-Deck hotspot and open http://192.168.4.1/ to set it up again.',true);
+}
 async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};}
 async function load(){
   try{

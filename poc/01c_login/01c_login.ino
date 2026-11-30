@@ -14,9 +14,11 @@
 //  5. Restart / power-cycle: signed-in devices stay signed in.
 //  6. "Sign out all devices": everyone, this device included, is signed out.
 //  7. "Status visible without sign-in": status page shows without signing in.
-//  8. Hold BOOT 10 s (LED solid while held): passwords cleared, everyone
-//     signed out, Wi-Fi kept; the page asks for a new admin password.
-//  9. An OTA update keeps passwords and sign-ins.
+//  8. Hold BOOT 10 s (LED solid, then fast blink): passwords cleared,
+//     everyone signed out, Wi-Fi kept; the page asks for a new admin password.
+//  9. Keep holding to 30 s: every setting erased, restarts with the open
+//     setup hotspot. Same from the Users page "Factory reset" button.
+// 10. An OTA update keeps passwords and sign-ins.
 //
 // Stage 1b test plan:
 //  1. Flash this over USB once. Firmware page shows the version, "Confirmed"
@@ -41,7 +43,8 @@
 //     shuts down once your phone leaves it.
 //  5. Power-cycle: it rejoins the saved network on its own.
 //
-// LED: solid = approve (BOOT) button held, long-on flicker = sign-in waiting
+// LED: solid = approve (BOOT) button held, fast blink = held past 10 s
+//      (passwords cleared; keep holding to 30 s for a full reset), long-on flicker = sign-in waiting
 //      for approval, fast blink = joining, short blip every 2 s = connected,
 //      double blink = setup hotspot.
 
@@ -62,7 +65,10 @@
 static void updateLed() {
   const uint32_t t = millis();
   bool on;
-  if (digitalRead(0) == LOW) { digitalWrite(LED_BUILTIN, HIGH); return; }   // button held
+  switch (auth::buttonStage()) {
+    case 1: digitalWrite(LED_BUILTIN, HIGH); return;                  // BOOT held
+    case 2: digitalWrite(LED_BUILTIN, (t / 80) % 2); return;          // past 10 s: keep holding for full reset
+  }
   if (auth::approvalPending()) { digitalWrite(LED_BUILTIN, (t % 500) < 400); return; }  // waiting for approval
   switch (net::mode()) {
     case net::Mode::Connecting: on = (t / 100) % 2; break;                          // fast blink
@@ -93,6 +99,7 @@ void loop() {
   net::loop();
   ota::loop(web::started());
   auth::loop();
+  web::loop();
   updateLed();
 
 #ifdef OTA_TEST_CRASH

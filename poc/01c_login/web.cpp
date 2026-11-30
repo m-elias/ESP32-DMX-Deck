@@ -6,6 +6,7 @@
 #include "web_pages.h"
 #include "ota.h"
 #include "auth.h"
+#include "settings.h"
 #include <ESPAsyncWebServer.h>
 #include <WiFi.h>
 
@@ -23,8 +24,13 @@ static AsyncWebServer server(80);
 static String s_uploadError;
 static bool   s_uploadDone = false;
 static bool   s_started = false;
+static volatile uint32_t s_factoryResetAt = 0;
 
 bool started() { return s_started; }
+
+void loop() {
+  if (s_factoryResetAt && (int32_t)(millis() - s_factoryResetAt) >= 0) settings::factoryReset();
+}
 
 static void sendProgmem(AsyncWebServerRequest *req, const char *type, const char *data, bool cache) {
   AsyncWebServerResponse *r = req->beginResponse(200, type, (const uint8_t *)data, strlen_P(data));
@@ -187,6 +193,11 @@ static void addAuthRoutes() {
   server.on("/api/users/statuspublic", HTTP_POST, [](AsyncWebServerRequest *r) {
     auth::setStatusPublic(formArg(r, "on") == "1");
     r->send(200, "text/plain", "ok");
+  });
+  server.on("/api/users/factoryreset", HTTP_POST, [](AsyncWebServerRequest *r) {
+    if (formArg(r, "confirm") != "RESET") { r->send(400, "text/plain", "Type RESET to confirm."); return; }
+    r->send(200, "text/plain", "ok");
+    s_factoryResetAt = millis() + 1500;   // after the reply has gone out
   });
   server.on("/api/users/signoutall", HTTP_POST, [](AsyncWebServerRequest *r) {
     auth::signOutAll();
