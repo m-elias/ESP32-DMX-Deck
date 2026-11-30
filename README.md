@@ -48,7 +48,12 @@ Outputs in `build/`:
 - `*.bin` — app image, for updating through the web UI (Firmware page)
 - `*.merged.bin` — complete image to write at address `0x0` for the first USB flash
 
-## First flash over USB
+## First flash / full reset over USB
+
+> USB flashing the `.merged.bin` writes the whole flash, so it **resets all
+> settings** (Wi-Fi, device name, and later scenes and passwords). Use it
+> for the first install or a complete reset. For normal updates use the
+> Firmware page, which keeps your settings.
 
 Use Chrome or Edge on a computer:
 

@@ -188,9 +188,17 @@ async function join(){
   else msg(r.text,false);
 }
 async function saveHost(){
-  const r=await post('/api/hostname',{name:$('host').value.trim()});
-  msg(r.ok?'Saved. The device is now '+$('host').value.trim().toLowerCase()+'.local':r.text,r.ok);
-  load();
+  const name=$('host').value.trim().toLowerCase();
+  const r=await post('/api/hostname',{name});
+  if(!r.ok){msg(r.text,false);return;}
+  // If this page was opened by its .local name, follow the device to its new name.
+  if(location.hostname.endsWith('.local') && location.hostname!==name+'.local'){
+    msg('Saved. Moving to http://'+name+'.local …',true);
+    setTimeout(()=>{location.href='http://'+name+'.local'+location.pathname;},2500);
+  } else {
+    msg('Saved. The device is now '+name+'.local',true);
+    load();
+  }
 }
 async function forget(){
   if(!confirm('Forget the saved network and start the setup hotspot?'))return;
