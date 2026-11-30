@@ -19,7 +19,6 @@
 #include <ESPmDNS.h>
 #include "captive_dns.h"
 #include <Preferences.h>
-#include <esp_idf_version.h>
 #include <esp_mac.h>
 #include <esp_wifi.h>
 
@@ -79,11 +78,10 @@ static void startHotspot() {
   // Most compatible radio settings for older laptop adapters: 20 MHz, b/g/n.
   esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW20);
   esp_wifi_set_protocol(WIFI_IF_AP, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N);
-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 2)
-  // Also advertise the setup page directly in DHCP (RFC 8910). Android 11+
-  // and iOS 14+ use this to show the "Sign in to network" prompt.
-  WiFi.AP.enableDhcpCaptivePortal();
-#endif
+  // Note: we deliberately do NOT announce a captive-portal URL in DHCP
+  // (RFC 8910, WiFi.AP.enableDhcpCaptivePortal()). On Android 17 that made
+  // the phone probe http://192.168.4.1/ instead of its usual generate_204
+  // check, and it then reported "no internet" with no sign-in prompt.
   captive_dns::start(HOTSPOT_IP);
   s_hotspotUp = true;
   s_mode = Mode::Hotspot;
