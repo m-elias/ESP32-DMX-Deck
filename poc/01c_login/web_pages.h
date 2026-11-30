@@ -387,7 +387,9 @@ async function create(){
   if(pw.length<8){msg('Use at least 8 characters.',false);return;}
   if(pw!==$('pw2').value){msg('The two passwords don\'t match.',false);return;}
   $('go').disabled=true; msg('Saving…',true);
-  const r=await fetch('/api/setup',{method:'POST',body:new URLSearchParams({pw})});
+  let r;
+  try{ r=await fetch('/api/setup',{method:'POST',body:new URLSearchParams({pw}),signal:AbortSignal.timeout(10000)}); }
+  catch(e){ $('go').disabled=false; msg('Lost contact with the device. If it restarted with its setup hotspot, join "DMX-Deck-…" and open http://192.168.4.1/',false); return; }
   if(!r.ok){$('go').disabled=false;msg(await r.text(),false);return;}
   let s=null; try{s=await (await fetch('/api/status')).json();}catch(e){}
   location.href=(s&&!s.ssid)?'/network':'/';

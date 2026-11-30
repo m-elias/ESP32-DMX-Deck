@@ -14,10 +14,12 @@
 //  5. Restart / power-cycle: signed-in devices stay signed in.
 //  6. "Sign out all devices": everyone, this device included, is signed out.
 //  7. "Status visible without sign-in": status page shows without signing in.
-//  8. Hold BOOT 10 s (LED solid, then fast blink): passwords cleared,
-//     everyone signed out, Wi-Fi kept; the page asks for a new admin password.
-//  9. Keep holding to 30 s: every setting erased, restarts with the open
-//     setup hotspot. Same from the Users page "Factory reset" button.
+//  8. Hold BOOT 10 s (LED solid, then fast blink) and let go: passwords
+//     cleared, everyone signed out, Wi-Fi kept; the page asks for a new
+//     admin password.
+//  9. Keep holding to 30 s instead: every setting erased (passwords are not
+//     cleared first), restarts with the open setup hotspot. Same from the
+//     Users page "Factory reset" button.
 // 10. An OTA update keeps passwords and sign-ins.
 //
 // Stage 1b test plan:
@@ -44,7 +46,7 @@
 //  5. Power-cycle: it rejoins the saved network on its own.
 //
 // LED: solid = approve (BOOT) button held, fast blink = held past 10 s
-//      (passwords cleared; keep holding to 30 s for a full reset), long-on flicker = sign-in waiting
+//      (let go = clear passwords; keep holding to 30 s = full reset), long-on flicker = sign-in waiting
 //      for approval, fast blink = joining, short blip every 2 s = connected,
 //      double blink = setup hotspot.
 

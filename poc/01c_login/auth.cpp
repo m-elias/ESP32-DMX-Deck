@@ -169,29 +169,35 @@ void begin() {
 void loop() {
   const uint32_t ms = millis();
 
-  // Approve button: short press approves; holding 10 s clears passwords;
-  // holding 30 s erases every setting (factory reset).
+  // Approve button. Acts on release, so holding on to the next stage never
+  // does the earlier one first:
+  //   short press      approve a waiting sign-in
+  //   release 10-30 s  clear passwords and sign everyone out
+  //   held 30 s        erase every setting (factory reset), right away
   static bool     wasDown = false;
   static uint32_t downAt = 0;
-  static bool     resetDone = false;
   bool down = digitalRead(APPROVE_PIN) == LOW;
-  if (down && !wasDown) { downAt = ms; resetDone = false; }
-  if (down && !resetDone && ms - downAt >= RESET_HOLD_MS) {
+  if (down && !wasDown) {
+    downAt = ms;
+    logf("approve button pressed");
+  }
+  const uint32_t held = ms - downAt;
+  if (down && held >= RESET_HOLD_MS && s_buttonStage != 2)
+    logf("held 10 s: let go now to clear passwords, or keep holding to 30 s to erase ALL settings");
+  if (down && held >= FACTORY_HOLD_MS) {
+    logf("approve button held 30 s: factory reset");
+    settings::factoryReset();            // does not return
+  }
+  s_buttonStage = !down ? 0 : held >= RESET_HOLD_MS ? 2 : 1;
+  if (!down && wasDown && held >= RESET_HOLD_MS) {
     std::lock_guard<std::mutex> lk(mtx);
     prefs.remove("admin"); prefs.remove("oper");
     s_adminHash = ""; s_operHash = "";
     clearSessions();
     s_appr.state = 0;
-    resetDone = true;
-    logf("approve button held 10 s: passwords cleared, everyone signed out. "
-         "Keep holding to 30 s to erase ALL settings.");
+    logf("passwords cleared, everyone signed out. Open the web page to set a new admin password.");
   }
-  if (down && resetDone && ms - downAt >= FACTORY_HOLD_MS) {
-    logf("approve button held 30 s: factory reset");
-    settings::factoryReset();            // does not return
-  }
-  s_buttonStage = !down ? 0 : resetDone ? 2 : 1;
-  if (!down && wasDown && ms - downAt > 30 && ms - downAt < 1500) {
+  if (!down && wasDown && held > 30 && held < 1500) {
     std::lock_guard<std::mutex> lk(mtx);
     if (s_appr.state == 1) {
       strcpy(s_appr.tok, newSession(Role::Operator));
