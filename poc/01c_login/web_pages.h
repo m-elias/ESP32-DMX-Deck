@@ -15,7 +15,11 @@
   "<title>" title "</title><link rel='stylesheet' href='/touch.css?v=" FW_VERSION "'>" \
   "<script>{const f=window.fetch;window.fetch=async(...a)=>{const r=await f(...a);" \
   "if(r.status==401&&!location.pathname.startsWith('/login'))" \
-  "location.href='/login?next='+encodeURIComponent(location.pathname);return r;};}</script></head>"
+  "location.href='/login?next='+encodeURIComponent(location.pathname);return r;};" \
+  "document.addEventListener('keydown',e=>{const t=e.target;" \
+  "if(e.key!='Enter'||t.tagName!='INPUT'||t.type=='checkbox'||t.type=='file')return;" \
+  "const c=t.closest('.card'),b=c&&c.querySelector('button.touch-button:not(.secondary):not(.danger)');" \
+  "if(b&&!b.disabled){e.preventDefault();b.click();}});}</script></head>"
 
 const char HOME_PAGE[] PROGMEM = PAGE_HEAD("DMX Deck") R"rawliteral(
 <body><div class="container">
@@ -219,10 +223,11 @@ async function saveHost(){
   const name=$('host').value.trim().toLowerCase();
   const r=await post('/api/hostname',{name});
   if(!r.ok){msg(r.text,false);return;}
-  // If this page was opened by its .local name, follow the device to its new name.
+  // If this page was opened by its .local name, follow the device to its new
+  // name. Sign-ins belong to an address, so the new name asks for sign-in again.
   if(location.hostname.endsWith('.local') && location.hostname!==name+'.local'){
-    msg('Saved. Moving to http://'+name+'.local …',true);
-    setTimeout(()=>{location.href='http://'+name+'.local'+location.pathname;},2500);
+    msg('Saved. Moving to http://'+name+'.local … you\'ll need to sign in again there.',true);
+    setTimeout(()=>{location.href='http://'+name+'.local/';},2500);
   } else {
     msg('Saved. The device is now '+name+'.local',true);
     load();
@@ -394,7 +399,6 @@ async function create(){
   let s=null; try{s=await (await fetch('/api/status')).json();}catch(e){}
   location.href=(s&&!s.ssid)?'/network':'/';
 }
-$('pw2').addEventListener('keydown',e=>{if(e.key=='Enter')create();});
 </script></body></html>)rawliteral";
 
 
@@ -438,7 +442,6 @@ async function login(){
   const role=r.headers.get('X-Role');
   location.href=(role!='admin'&&ADMIN_PAGES.includes(next))?'/':next;
 }
-$('pw').addEventListener('keydown',e=>{if(e.key=='Enter')login();});
 let waiting=false;
 async function ask(){
   if(waiting)return;
