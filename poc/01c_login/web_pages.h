@@ -552,5 +552,5 @@ async function setAdmin(){
   msg(r.ok?'Admin password changed.':r.text,r.ok);
   if(r.ok){$('cur').value='';$('nw').value='';$('nw2').value='';}
 }
-load();
+load(); setInterval(load,3000);
 </script></body></html>)rawliteral";
