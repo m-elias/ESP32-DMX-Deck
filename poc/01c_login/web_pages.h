@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <Arduino.h>
+#include "app_config.h"
 
 #ifndef FW_VERSION
 #define FW_VERSION "dev"
@@ -24,9 +25,9 @@
   "const b=c.querySelector('button.touch-button:not(.secondary):not(.danger)');" \
   "if(b&&!b.disabled)b.click();});}</script></head>"
 
-const char HOME_PAGE[] PROGMEM = PAGE_HEAD("DMX Deck") R"rawliteral(
+const char HOME_PAGE[] PROGMEM = PAGE_HEAD(APP_NAME) R"rawliteral(
 <body><div class="container">
-  <h1>DMX Deck</h1>
+  )rawliteral" "<h1>" APP_NAME "</h1>" R"rawliteral(
 
   <div class="card">
     <div class="status-item"><span>Wi-Fi</span><span id="mode">…</span></div>
@@ -108,7 +109,7 @@ async function whoAction(){
 loadMe(); poll(); setInterval(poll,2000);
 </script></body></html>)rawliteral";
 
-const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - DMX Deck") R"rawliteral(
+const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - " APP_NAME) R"rawliteral(
 <body><div class="container">
   <a class="touch-button secondary home-btn" href="/">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="white" style="margin-right:8px">
@@ -239,13 +240,13 @@ async function saveHost(){
 async function forget(){
   if(!confirm('Forget the saved network and start the setup hotspot?'))return;
   const r=await post('/api/forget',{});
-  msg(r.ok?'Forgotten. Connect to the DMX-Deck hotspot to set it up again.':r.text,r.ok);
+  msg(r.ok?'Forgotten. Connect to the )rawliteral" APP_HOTSPOT_PREFIX R"rawliteral(… hotspot to set it up again.':r.text,r.ok);
 }
 load(); setInterval(load,2000);
 </script></body></html>)rawliteral";
 
 
-const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware - DMX Deck") R"rawliteral(
+const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware - " APP_NAME) R"rawliteral(
 <body><div class="container">
   <a class="touch-button secondary home-btn" href="/">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="white" style="margin-right:8px">
@@ -286,6 +287,11 @@ let info=null, busy=false;
 async function load(){
   try{
     const f=await (await fetch('/api/fw',{cache:'no-store'})).json();
+    render(f);
+    return f;
+  }catch(e){return null;}
+}
+function render(f){
     info=f;
     $('ver').textContent=f.version; $('built').textContent=f.built; $('chip').textContent=f.chip;
     $('state').innerHTML=f.pendingVerify?'<span class="badge warn">New: confirming…</span>':'<span class="badge ok">Confirmed</span>';
@@ -299,8 +305,6 @@ async function load(){
       $('rbHint').textContent=bad?'That version was never confirmed (it crashed, hung, or was switched away from within 30 s). Upload it again to use it.':
         'Restarts into the previous firmware. Your settings are kept.';
     } else $('backupCard').style.display='none';
-    return f;
-  }catch(e){return null;}
 }
 function done(text,ok){
   msg(text,ok); busy=false;
@@ -322,12 +326,13 @@ function follow(prevVer,prevSlot){
       $('progText').textContent='Restarting… '+secs+' s';
       if(f && (wentDown||secs>8)){
         if(f.running.label===prevSlot){ done('Still running '+prevVer+'. The new firmware did not start and was rolled back.',false); return; }
-        newVer=f.version;
+        newVer=f.version; render(f);
         if(!f.pendingVerify){ done('Now running '+newVer+'.',true); return; }
         phase='confirm';
       }
     } else {
       $('progText').textContent='Started '+newVer+', confirming it runs properly… '+secs+' s';
+      if(f) render(f);
       if(f && f.running.label===prevSlot){ done(newVer+' failed to start and was rolled back to '+prevVer+'.',false); return; }
       if(f && !f.pendingVerify){ done(newVer+' installed and confirmed.',true); return; }
     }
@@ -368,7 +373,7 @@ load(); setInterval(()=>{ if(!busy) load(); },5000);
 </script></body></html>)rawliteral";
 
 
-const char SETUP_PAGE[] PROGMEM = PAGE_HEAD("Setup - DMX Deck") R"rawliteral(
+const char SETUP_PAGE[] PROGMEM = PAGE_HEAD("Setup - " APP_NAME) R"rawliteral(
 <body><div class="container">
   <h1>Welcome</h1>
   <div id="msg" class="status"></div>
@@ -397,7 +402,7 @@ async function create(){
   $('go').disabled=true; msg('Saving…',true);
   let r;
   try{ r=await fetch('/api/setup',{method:'POST',body:new URLSearchParams({pw}),signal:AbortSignal.timeout(10000)}); }
-  catch(e){ $('go').disabled=false; msg('Lost contact with the device. If it restarted with its setup hotspot, join "DMX-Deck-…" and open http://192.168.4.1/',false); return; }
+  catch(e){ $('go').disabled=false; msg('Lost contact with the device. If it restarted with its setup hotspot, join ")rawliteral" APP_HOTSPOT_PREFIX R"rawliteral(…" and open http://192.168.4.1/',false); return; }
   if(!r.ok){$('go').disabled=false;msg(await r.text(),false);return;}
   let s=null; try{s=await (await fetch('/api/status')).json();}catch(e){}
   location.href=(s&&!s.ssid)?'/network':'/';
@@ -405,9 +410,9 @@ async function create(){
 </script></body></html>)rawliteral";
 
 
-const char LOGIN_PAGE[] PROGMEM = PAGE_HEAD("Sign in - DMX Deck") R"rawliteral(
+const char LOGIN_PAGE[] PROGMEM = PAGE_HEAD("Sign in - " APP_NAME) R"rawliteral(
 <body><div class="container">
-  <h1>DMX Deck</h1>
+  )rawliteral" "<h1>" APP_NAME "</h1>" R"rawliteral(
   <div id="msg" class="status"></div>
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Sign in</h2>
@@ -470,7 +475,7 @@ async function ask(){
 </script></body></html>)rawliteral";
 
 
-const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - DMX Deck") R"rawliteral(
+const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
 <body><div class="container">
   <a class="touch-button secondary home-btn" href="/">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="white" style="margin-right:8px">
@@ -530,7 +535,7 @@ async function factoryReset(){
   if(c===null)return;
   const r=await post('/api/users/factoryreset',{confirm:c.trim().toUpperCase()});
   if(!r.ok){msg(r.text,false);return;}
-  msg('Erasing and restarting. Join the DMX-Deck hotspot and open http://192.168.4.1/ to set it up again.',true);
+  msg('Erasing and restarting. Join the )rawliteral" APP_HOTSPOT_PREFIX R"rawliteral(… hotspot and open http://192.168.4.1/ to set it up again.',true);
 }
 async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};}
 async function load(){

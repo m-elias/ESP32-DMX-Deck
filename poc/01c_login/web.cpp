@@ -6,6 +6,7 @@
 #include "web_pages.h"
 #include "ota.h"
 #include "auth.h"
+#include "app_config.h"
 #include "settings.h"
 #include <ESPAsyncWebServer.h>
 #include <WiFi.h>
@@ -71,7 +72,7 @@ static const char *const PROBE_PATHS[] = {
 
 static void redirectToPortal(AsyncWebServerRequest *r) {
   AsyncWebServerResponse *res = r->beginResponse(302, "text/html",
-      "<html><body><a href='http://192.168.4.1/'>DMX Deck setup</a></body></html>");
+      "<html><body><a href='http://192.168.4.1/'>" APP_NAME " setup</a></body></html>");
   res->addHeader("Location", "http://" + net::ip().toString() + "/");
   res->addHeader("Cache-Control", "no-store");
   r->send(res);

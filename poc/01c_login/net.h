@@ -1,6 +1,7 @@
 // ESP32-DMX-Deck — Wi-Fi manager (station + fallback hotspot)
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "app_config.h"
 #include <Arduino.h>
 
 namespace net {
@@ -11,7 +12,7 @@ enum class Mode : uint8_t {
   Hotspot       // fallback access point up (still retrying the saved network)
 };
 
-constexpr const char *DEFAULT_HOSTNAME = "dmx-deck";
+constexpr const char *DEFAULT_HOSTNAME = APP_HOSTNAME;
 
 void begin();
 void loop();

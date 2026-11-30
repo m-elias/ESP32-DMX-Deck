@@ -12,6 +12,7 @@
 //    bootloader marks it bad and boots the previous firmware.
 
 #include "ota.h"
+#include "app_config.h"
 #include <Update.h>
 #include <esp_ota_ops.h>
 #include <esp_app_format.h>
@@ -26,10 +27,10 @@
 // (C linkage: the core declares the weak default in a C file.)
 extern "C" bool verifyRollbackLater() { return true; }
 
-// Version marker embedded in every DMX-Deck firmware image. The uploader
+// Version marker embedded in every firmware image of this project. The uploader
 // scans incoming files for it, to show which version sits in each slot and
-// to refuse .bin files that aren't DMX-Deck firmware.
-extern "C" const char DMXDECK_FW_MARKER[] __attribute__((used)) = "DMXDECK-FW-VERSION=" FW_VERSION;
+// to refuse .bin files that aren't this project's firmware.
+extern "C" const char APP_FW_MARKER_STR[] __attribute__((used)) = APP_FW_MARKER "=" FW_VERSION;
 
 namespace ota {
 
@@ -44,7 +45,7 @@ static String   s_error;
 
 // marker scanner state (pattern stored without the '=' so this code's own
 // string doesn't look like a marker)
-static const char MARK[] = "DMXDECK-FW-VERSION";
+static const char MARK[] = APP_FW_MARKER;
 static size_t   s_markPos = 0;       // chars of MARK matched so far (+1 once '=' matched)
 static bool     s_inVersion = false;
 static String   s_newVersion;
@@ -102,7 +103,7 @@ void begin() {
   const esp_partition_t *running = esp_ota_get_running_partition();
   if (slotVersion(running->label) != FW_VERSION) setSlotVersion(running->label, FW_VERSION);
   // Use the marker at runtime so the linker can't drop it from the image.
-  logf("version marker: %s", DMXDECK_FW_MARKER + sizeof("DMXDECK-FW-VERSION=") - 1);
+  logf("version marker: %s", APP_FW_MARKER_STR + sizeof(APP_FW_MARKER "=") - 1);
   esp_ota_img_states_t st;
   if (esp_ota_get_state_partition(running, &st) == ESP_OK) {
     s_pendingVerify = (st == ESP_OTA_IMG_PENDING_VERIFY);
@@ -200,7 +201,7 @@ String uploadChunk(uint8_t *data, size_t len, size_t index) {
 String uploadFinish() {
   if (s_newVersion.isEmpty()) {
     Update.abort();
-    return "This .bin isn't DMX-Deck firmware (no version marker found).";
+    return "This .bin isn't " APP_NAME " firmware (no version marker found).";
   }
   if (!Update.end(true)) {
     String e = String("Update failed: ") + Update.errorString();

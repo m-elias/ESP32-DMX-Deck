@@ -1,6 +1,7 @@
 // ESP32-DMX-Deck — web login (Stage 1c)
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "auth.h"
+#include "app_config.h"
 #include "settings.h"
 #include <ESPAsyncWebServer.h>
 #include <Preferences.h>
@@ -16,7 +17,7 @@
 
 namespace auth {
 
-static constexpr const char *COOKIE        = "dmxdeck";
+static constexpr const char *COOKIE        = APP_COOKIE;
 static constexpr int      MAX_SESSIONS     = 16;
 static constexpr uint32_t SESSION_DAYS     = 30;
 static constexpr uint32_t APPROVAL_WAIT_MS = 60000;   // press the button within this

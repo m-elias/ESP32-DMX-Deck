@@ -227,7 +227,7 @@ String hotspotSsid() {
   // Factory MAC from the chip's eFuse: always valid, regardless of radio mode.
   uint8_t mac[6] = {0};
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
-  char buf[24]; snprintf(buf, sizeof(buf), "DMX-Deck-%02X%02X", mac[4], mac[5]);
+  char buf[24]; snprintf(buf, sizeof(buf), APP_HOTSPOT_PREFIX "%02X%02X", mac[4], mac[5]);
   return buf;
 }
 IPAddress ip() { return WiFi.status() == WL_CONNECTED ? WiFi.localIP() : HOTSPOT_IP; }

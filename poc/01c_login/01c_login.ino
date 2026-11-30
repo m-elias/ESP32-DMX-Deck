@@ -56,6 +56,7 @@
 #include "ota.h"
 #include "settings.h"
 #include "auth.h"
+#include "app_config.h"
 
 #ifndef FW_VERSION
 #define FW_VERSION "dev"
@@ -87,7 +88,7 @@ void setup() {
   while (!Serial && millis() - t0 < 3000) delay(10);
   delay(300);
   Serial.print("\r\n========================================\r\n");
-  Serial.printf(" ESP32-DMX-Deck  |  Stage 1c: web sign-in\r\n Firmware: %s\r\n", FW_VERSION);
+  Serial.printf(" " APP_BANNER "  |  Stage 1c: web sign-in\r\n Firmware: %s\r\n", FW_VERSION);
   Serial.print("========================================\r\n");
 
   settings::begin();
