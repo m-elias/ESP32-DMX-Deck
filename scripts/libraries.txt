@@ -1,0 +1,1 @@
+# Arduino libraries installed by CI (one per line, "Name@version")
