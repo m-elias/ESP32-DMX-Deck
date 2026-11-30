@@ -1,9 +1,9 @@
 # ESP32-DMX-Deck
 
-A volunteer-friendly DMX lighting preset controller for Winkler Mennonite Church.
-An ESP32 with an isolated DMX shield sits in the DMX line next to the existing
-lighting console (Leviton MC 7016). An Elgato Stream Deck MK.2 provides
-one-touch scene buttons, and a phone-friendly web UI handles setup.
+A volunteer-friendly DMX lighting preset controller. An ESP32 with an
+isolated DMX shield sits in the DMX line next to an existing lighting
+console. An Elgato Stream Deck MK.2 provides one-touch scene buttons, and a
+phone-friendly web UI handles setup.
 
 When the console is switched on, the box detects its DMX and steps aside
 (listen-only). When the console goes quiet, the box takes over again.
@@ -59,8 +59,6 @@ Use Chrome or Edge on a computer:
 The Arduino IDE also works if you prefer.
 
 ## Development stages
-
-See the design spec and plan in the WMC Tech project. In short:
 
 0. Toolchain + hello sketch ← **current**
 1. Web UI, Wi-Fi (with fallback hotspot), OTA updates, settings, login
