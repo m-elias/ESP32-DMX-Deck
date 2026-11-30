@@ -416,6 +416,11 @@ const char LOGIN_PAGE[] PROGMEM = PAGE_HEAD("Sign in - DMX Deck") R"rawliteral(
     <p class="hint" id="apprHint">Ask at the device: press this, then press the device's approve button within 60 seconds. Signs this device in as operator.</p>
     <button class="touch-button secondary" id="apprBtn" onclick="ask()">Ask for approval</button>
   </div>
+  <div class="card" id="viewCard" style="display:none">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Just looking?</h2>
+    <a class="touch-button secondary" href="/">View status without signing in</a>
+    <p class="hint">Read-only. Nothing can be changed.</p>
+  </div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -423,6 +428,7 @@ const q=new URLSearchParams(location.search);
 const next=(q.get('next')||'/').startsWith('/')?(q.get('next')||'/'):'/';
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
 if(q.get('admin')) msg('That page needs the admin password.',false);
+fetch('/api/me').then(r=>r.json()).then(m=>{ if(m.statusPublic) $('viewCard').style.display=''; }).catch(()=>{});
 const ADMIN_PAGES=['/network','/firmware','/users'];
 async function login(){
   $('go').disabled=true;
