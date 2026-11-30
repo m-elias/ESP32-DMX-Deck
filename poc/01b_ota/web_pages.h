@@ -257,10 +257,10 @@ async function load(){
     if(o&&o.hasImage){
       $('backupCard').style.display='block';
       const bad=o.state=='invalid'||o.state=='aborted';
-      $('otherVer').innerHTML=(o.version||'unknown')+(bad?' <span class="badge warn">failed to start</span>':'');
+      $('otherVer').innerHTML=(o.version||'unknown')+(bad?' <span class="badge warn">not confirmed</span>':'');
       $('rbBtn').style.display=bad?'none':'';
       $('rbBtn').textContent='Switch back to '+(o.version||'previous');
-      $('rbHint').textContent=bad?'The previous version failed to start, so there is nothing to switch back to.':
+      $('rbHint').textContent=bad?'That version was never confirmed (it crashed, hung, or was switched away from within 30 s). Upload it again to use it.':
         'Restarts into the previous firmware. Your settings are kept.';
     } else $('backupCard').style.display='none';
     return f;

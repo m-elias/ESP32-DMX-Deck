@@ -118,7 +118,7 @@ void begin() {
   if (last_invalid) {
     esp_app_desc_t d;
     if (esp_ota_get_partition_description(last_invalid, &d) == ESP_OK) {
-      logf("note: firmware in slot %s was rolled back (it failed to start)", last_invalid->label);
+      logf("note: firmware in slot %s was not confirmed (crash, hang, or switched away within the check)", last_invalid->label);
     }
   }
 }
@@ -264,7 +264,7 @@ String rollBackNow() {
   }
   if (esp_ota_get_state_partition(other, &st) == ESP_OK &&
       (st == ESP_OTA_IMG_INVALID || st == ESP_OTA_IMG_ABORTED)) {
-    return "The other firmware slot holds a version that failed to start.";
+    return "The other firmware slot holds a version that was never confirmed. Upload it again to use it.";
   }
   if (esp_ota_set_boot_partition(other) != ESP_OK) {
     return "Could not switch firmware slots.";
