@@ -61,10 +61,23 @@ The Arduino IDE also works if you prefer.
 ## Wi-Fi setup
 
 On first boot (or when the saved network can't be reached for 30 s) the
-device starts an open setup hotspot named `DMX-Deck-XXXX` (no password).
-Join it and the setup page opens (or browse to
-`http://192.168.4.1/`). Pick your network on the Network page; after that
+device starts an open setup hotspot named `DMX-Deck-XXXX` (no password;
+`XXXX` is the end of the board's MAC address). Join it, then open
+`http://192.168.4.1/`. Some phones and laptops also pop up the setup page
+on their own, but don't count on it (see Known issues). Pick your network on the Network page; after that
 the device is at `http://dmx-deck.local/` (the name can be changed).
+
+## Known issues
+
+- **No automatic "Sign in to network" pop-up on recent Android** (seen on
+  Android 17 / Galaxy S24). The hotspot answers every DNS lookup with its
+  own address and redirects the usual OS check URLs (`/generate_204`,
+  `/hotspot-detect.html`, `/connecttest.txt`, ...), and also answers RFC 8908
+  captive-portal API requests, but this Android version reports
+  "connected without internet" and never shows the prompt. Opening
+  `http://192.168.4.1/` by hand always works. Build with `-DCAPTIVE_DIAG=1`
+  to log every DNS lookup and HTTP request on the hotspot if you want to
+  dig into it — contributions welcome.
 
 ## Development stages
 

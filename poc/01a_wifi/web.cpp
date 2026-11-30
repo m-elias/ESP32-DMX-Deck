@@ -7,6 +7,10 @@
 #include <ESPAsyncWebServer.h>
 #include <WiFi.h>
 
+#ifndef CAPTIVE_DIAG
+#define CAPTIVE_DIAG 0   // 1 = log every HTTP request while the hotspot is up
+#endif
+
 #ifndef FW_VERSION
 #define FW_VERSION "dev"
 #endif
@@ -62,8 +66,9 @@ static void redirectToPortal(AsyncWebServerRequest *r) {
 
 void begin() {
   // Diagnostic: log every request while the setup hotspot is up
+  // (build with -DCAPTIVE_DIAG=1 to enable)
   server.addMiddleware([](AsyncWebServerRequest *r, ArMiddlewareNext next) {
-    if (net::mode() == net::Mode::Hotspot) {
+    if (CAPTIVE_DIAG && net::mode() == net::Mode::Hotspot) {
       String ua = r->hasHeader("User-Agent") ? r->getHeader("User-Agent")->value() : String("-");
       if (ua.length() > 70) ua = ua.substring(0, 70) + "...";
       String accept = r->hasHeader("Accept") ? r->getHeader("Accept")->value() : String("-");
@@ -92,7 +97,7 @@ void begin() {
       AsyncWebServerResponse *res = r->beginResponse(200, "application/captive+json", j);
       res->addHeader("Cache-Control", "private, no-store");
       r->send(res);
-      Serial.printf("[%7.1fs] http: answered captive-portal API -> %s\r\n", millis() / 1000.0, j.c_str());
+      if (CAPTIVE_DIAG) Serial.printf("[%7.1fs] http: answered captive-portal API -> %s\r\n", millis() / 1000.0, j.c_str());
       return;
     }
     sendProgmem(r, "text/html", HOME_PAGE, false);

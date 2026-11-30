@@ -15,7 +15,10 @@ namespace captive_dns {
 static AsyncUDP  udp;
 static IPAddress s_ip;
 static bool      s_running = false;
-static bool      s_log = true;
+#ifndef CAPTIVE_DIAG
+#define CAPTIVE_DIAG 0   // 1 = log every DNS lookup / HTTP request on the hotspot
+#endif
+static bool      s_log = CAPTIVE_DIAG;
 
 // tiny de-dup so a phone retrying the same name doesn't flood the log
 static char     s_lastName[64] = "";
