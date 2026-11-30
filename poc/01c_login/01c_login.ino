@@ -1,0 +1,115 @@
+// ESP32-DMX-Deck — Stage 1c POC: web sign-in (admin / operator)
+// Builds on Stage 1a (Wi-Fi) and 1b (firmware updates over Wi-Fi).
+// Copyright (C) 2026 Matt Elias
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Stage 1c test plan:
+//  1. USB-flash the .merged.bin (full reset). Join the hotspot: every page
+//     leads to "Create the admin password"; then the Network page.
+//  2. Sign out: pages need sign-in again. Wrong password 5 times: paused 30 s.
+//  3. Users page: set an operator password; sign in with it on another
+//     device: status only, no Network/Firmware/Users. Remove it again.
+//  4. "Ask for approval" on the sign-in page: LED flashes fast; a short press
+//     of BOOT signs that device in as operator. No press in 60 s: refused.
+//  5. Restart / power-cycle: signed-in devices stay signed in.
+//  6. "Sign out all devices": everyone, this device included, is signed out.
+//  7. "Status visible without sign-in": status page shows without signing in.
+//  8. Hold BOOT 10 s (LED solid while held): passwords cleared, everyone
+//     signed out, Wi-Fi kept; the page asks for a new admin password.
+//  9. An OTA update keeps passwords and sign-ins.
+//
+// Stage 1b test plan:
+//  1. Flash this over USB once. Firmware page shows the version, "Confirmed"
+//     after 30 s, and no previous version yet.
+//  2. Upload a newer .bin: progress bar, restart, page shows the new version;
+//     "New: confirming…" turns to "Confirmed" after 30 s.
+//  3. Upload a crash-test build (built with -DOTA_TEST_CRASH): it crashes
+//     ~10 s after starting, the bootloader rolls back, and the page reports
+//     the old version with the crash build marked "failed to start".
+//  4. Upload a non-firmware file / a .merged.bin / a file from another board:
+//     rejected with a clear message, nothing changes.
+//  5. "Switch back" button restarts into the previous version.
+//
+// Stage 1a test plan:
+//  1. Fresh board (no saved network): hotspot "DMX-Deck-XXXX" appears
+//     (open, no password). Join it; the setup page should pop up, or
+//     open http://192.168.4.1/
+//  2. Network page: Scan, pick your Wi-Fi, enter the password, Save & connect.
+//     Rejoin your phone to that Wi-Fi and open http://dmx-deck.local/
+//  3. Enter a wrong password: after ~30 s the hotspot comes back.
+//  4. Fix the password from the hotspot; the device joins and the hotspot
+//     shuts down once your phone leaves it.
+//  5. Power-cycle: it rejoins the saved network on its own.
+//
+// LED: solid = approve (BOOT) button held, long-on flicker = sign-in waiting
+//      for approval, fast blink = joining, short blip every 2 s = connected,
+//      double blink = setup hotspot.
+
+#include <Arduino.h>
+#include "net.h"
+#include "web.h"
+#include "ota.h"
+#include "settings.h"
+#include "auth.h"
+
+#ifndef FW_VERSION
+#define FW_VERSION "dev"
+#endif
+#ifndef LED_BUILTIN
+#define LED_BUILTIN 13
+#endif
+
+static void updateLed() {
+  const uint32_t t = millis();
+  bool on;
+  if (digitalRead(0) == LOW) { digitalWrite(LED_BUILTIN, HIGH); return; }   // button held
+  if (auth::approvalPending()) { digitalWrite(LED_BUILTIN, (t % 500) < 400); return; }  // waiting for approval
+  switch (net::mode()) {
+    case net::Mode::Connecting: on = (t / 100) % 2; break;                          // fast blink
+    case net::Mode::Connected:  on = (t % 2000) < 60; break;                        // heartbeat
+    default: { uint32_t p = t % 1500; on = p < 100 || (p >= 250 && p < 350); }      // double blink
+  }
+  digitalWrite(LED_BUILTIN, on);
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(LED_BUILTIN, OUTPUT);
+  uint32_t t0 = millis();
+  while (!Serial && millis() - t0 < 3000) delay(10);
+  delay(300);
+  Serial.print("\r\n========================================\r\n");
+  Serial.printf(" ESP32-DMX-Deck  |  Stage 1c: web sign-in\r\n Firmware: %s\r\n", FW_VERSION);
+  Serial.print("========================================\r\n");
+
+  settings::begin();
+  ota::begin();
+  auth::begin();
+  net::begin();
+  web::begin();
+}
+
+void loop() {
+  net::loop();
+  ota::loop(web::started());
+  auth::loop();
+  updateLed();
+
+#ifdef OTA_TEST_CRASH
+  // Rollback test build: crash 10 s after boot, before the 30 s confirmation.
+  if (millis() > 10000) {
+    Serial.print("\r\n*** OTA_TEST_CRASH: crashing on purpose to test rollback ***\r\n");
+    Serial.flush();
+    abort();
+  }
+#endif
+
+  static uint32_t lastBeat = 0;
+  if (millis() - lastBeat >= 30000) {
+    lastBeat = millis();
+    Serial.printf("[%7.1fs] status: %s, %s, heap %lu KB\r\n", millis() / 1000.0,
+                  net::modeName(), net::ip().toString().c_str(),
+                  (unsigned long)(ESP.getFreeHeap() / 1024));
+  }
+  delay(2);
+}
