@@ -140,16 +140,20 @@ void loop(bool webServerUp) {
   }
 }
 
+// Confirm the running firmware before a restart the user asked for (Switch
+// back, finished upload). It clearly works: it served the page and handled
+// the request. Must run BEFORE the boot slot changes: once another slot is
+// selected, the IDF refuses to confirm this one, and the bootloader later
+// treats it as a failed start.
+static void confirmBeforePlannedSwitch() {
+  if (!s_pendingVerify) return;
+  esp_err_t e = esp_ota_mark_app_valid_cancel_rollback();
+  if (e == ESP_OK) logf("firmware %s confirmed good before planned switch", FW_VERSION);
+  else             logf("ERROR: could not confirm firmware (%s)", esp_err_to_name(e));
+  s_pendingVerify = false;
+}
+
 void scheduleRestart(uint32_t delayMs) {
-  // A restart the user asked for (Switch back, finished upload) proves this
-  // firmware works: it served the page and handled the request. Confirm it
-  // first, or the bootloader would count the restart as a failed start.
-  if (s_pendingVerify) {
-    if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
-      logf("firmware %s confirmed good before planned restart", FW_VERSION);
-    }
-    s_pendingVerify = false;
-  }
   s_restartAtMs = millis() + delayMs;
   s_restartAt = true;
 }
@@ -176,6 +180,7 @@ String uploadStart(const String &filename, size_t contentLength) {
            " KB > " + String(next->size / 1024) + " KB).";
   }
   if (Update.isRunning()) Update.abort();
+  confirmBeforePlannedSwitch();
   if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
     return String("Could not start update: ") + Update.errorString();
   }
@@ -275,6 +280,7 @@ String rollBackNow() {
       (st == ESP_OTA_IMG_INVALID || st == ESP_OTA_IMG_ABORTED)) {
     return "The other firmware slot holds a version that failed to start.";
   }
+  confirmBeforePlannedSwitch();
   if (esp_ota_set_boot_partition(other) != ESP_OK) {
     return "Could not switch firmware slots.";
   }
