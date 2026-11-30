@@ -14,7 +14,15 @@
   "<meta name='viewport' content='width=device-width, initial-scale=1.0'>" \
   "<meta name='apple-mobile-web-app-capable' content='yes'>" \
   "<title>" title "</title><link rel='stylesheet' href='/touch.css?v=" FW_VERSION "'>" \
-  "<script>{const f=window.fetch;window.fetch=async(...a)=>{const r=await f(...a);" \
+  "<script>var quietLost=false;" \
+  "function lostContact(on){let b=document.getElementById('lostBanner');if(!on&&!b)return;" \
+  "if(!b){b=document.createElement('div');b.id='lostBanner';b.className='status error';" \
+  "b.style.cssText='position:sticky;top:0;z-index:9';" \
+  "b.textContent='Lost contact with the device. Retrying\u2026';document.body.prepend(b);}" \
+  "b.style.display=on&&!quietLost?'block':'none';}" \
+  "{const f=window.fetch;window.fetch=async(u,o={})=>{" \
+  "if(!o.signal)o={...o,signal:AbortSignal.timeout(6000)};let r;" \
+  "try{r=await f(u,o);}catch(e){lostContact(true);throw e;}lostContact(false);" \
   "if(r.status==401&&!location.pathname.startsWith('/login'))" \
   "location.href='/login?next='+encodeURIComponent(location.pathname);return r;};" \
   "document.addEventListener('keydown',e=>{const t=e.target;" \
@@ -313,7 +321,7 @@ function render(f){
     } else $('backupCard').style.display='none';
 }
 function done(text,ok){
-  msg(text,ok); busy=false;
+  msg(text,ok); busy=false; quietLost=false;
   $('progWrap').style.display='none'; $('progText').textContent=''; $('upBtn').disabled=false; load();
 }
 // Follow an update or switch-back through the restart and, for a new
@@ -321,7 +329,7 @@ function done(text,ok){
 // Compares firmware slots, not version names, so re-installing the same
 // version (or a build with an unchanged name) is followed correctly.
 function follow(prevVer,prevSlot){
-  busy=true;
+  busy=true; quietLost=true;
   const t0=Date.now(); let wentDown=false, phase='restart', newVer=null;
   const tick=async()=>{
     const secs=Math.round((Date.now()-t0)/1000);
