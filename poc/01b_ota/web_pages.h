@@ -240,16 +240,17 @@ const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware - DMX Deck") R"rawliter
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Previous version</h2>
     <div class="status-item"><span>Backup slot</span><span id="otherVer">…</span></div>
     <button class="touch-button secondary" id="rbBtn" onclick="rollback()">Switch back</button>
-    <p class="hint">Restarts into the previous firmware. Your settings are kept.</p>
+    <p class="hint" id="rbHint">Restarts into the previous firmware. Your settings are kept.</p>
   </div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
-let startVer=null;
+let info=null, busy=false;
 async function load(){
   try{
-    const f=await (await fetch('/api/fw')).json();
+    const f=await (await fetch('/api/fw',{cache:'no-store'})).json();
+    info=f;
     $('ver').textContent=f.version; $('built').textContent=f.built; $('chip').textContent=f.chip;
     $('state').innerHTML=f.pendingVerify?'<span class="badge warn">New: confirming…</span>':'<span class="badge ok">Confirmed</span>';
     const o=f.other;
@@ -257,49 +258,73 @@ async function load(){
       $('backupCard').style.display='block';
       const bad=o.state=='invalid'||o.state=='aborted';
       $('otherVer').innerHTML=(o.version||'unknown')+(bad?' <span class="badge warn">failed to start</span>':'');
-      $('rbBtn').disabled=bad; $('rbBtn').textContent='Switch back to '+(o.version||'previous');
+      $('rbBtn').style.display=bad?'none':'';
+      $('rbBtn').textContent='Switch back to '+(o.version||'previous');
+      $('rbHint').textContent=bad?'The previous version failed to start, so there is nothing to switch back to.':
+        'Restarts into the previous firmware. Your settings are kept.';
     } else $('backupCard').style.display='none';
     return f;
   }catch(e){return null;}
 }
-function waitForRestart(prevVer){
-  const t0=Date.now(); let wentDown=false;
+function done(text,ok){
+  msg(text,ok); busy=false;
+  $('progWrap').style.display='none'; $('progText').textContent=''; $('upBtn').disabled=false; load();
+}
+// Follow an update or switch-back through the restart and, for a new
+// install, through the 30 s confirmation (or the automatic rollback).
+function follow(prevVer){
+  busy=true;
+  const t0=Date.now(); let wentDown=false, phase='restart', newVer=null;
   const tick=async()=>{
     const secs=Math.round((Date.now()-t0)/1000);
-    $('progText').textContent='Restarting… '+secs+' s';
-    let f=null; try{const r=await fetch('/api/fw',{cache:'no-store'}); if(r.ok) f=await r.json();}catch(e){wentDown=true;}
-    if(f && (wentDown||secs>8)){
-      if(f.version!==prevVer) msg('Updated: now running '+f.version+'. It will be confirmed after 30 s of normal running.',true);
-      else msg('Still running '+f.version+'. If you just installed an update, it failed to start and was rolled back.',false);
-      $('progWrap').style.display='none'; $('progText').textContent=''; $('upBtn').disabled=false; load(); return;
+    let f=null;
+    try{const r=await fetch('/api/fw',{cache:'no-store'}); if(r.ok) f=await r.json();}catch(e){}
+    if(!f) wentDown=true;
+    if(phase=='restart'){
+      $('progText').textContent='Restarting… '+secs+' s';
+      if(f && (wentDown||secs>8)){
+        if(f.version===prevVer){ done('Still running '+prevVer+'. The new firmware did not start and was rolled back.',false); return; }
+        newVer=f.version;
+        if(!f.pendingVerify){ done('Now running '+newVer+'.',true); return; }
+        phase='confirm';
+      }
+    } else {
+      $('progText').textContent='Started '+newVer+', confirming it runs properly… '+secs+' s';
+      if(f && f.version===prevVer){ done(newVer+' failed to start and was rolled back to '+prevVer+'.',false); return; }
+      if(f && f.version===newVer && !f.pendingVerify){ done(newVer+' installed and confirmed.',true); return; }
     }
-    if(secs>90){msg('The device hasn\'t come back after 90 s. Check its power and Wi-Fi, then reload this page.',false);$('upBtn').disabled=false;return;}
+    if(secs>150){ done('The device hasn\'t settled after 150 s. Check its power and Wi-Fi, then reload this page.',false); return; }
     setTimeout(tick,1500);
   };
   setTimeout(tick,2500);
 }
-function upload(){
+async function upload(){
   const f=$('file').files[0];
   if(!f){msg('Choose a .bin file first.',false);return;}
   if(/\.merged\.bin$/i.test(f.name)){msg('That\'s the USB image (.merged.bin). Choose the plain .bin file.',false);return;}
+  if(info && info.other && info.other.size && f.size>info.other.size){
+    msg('File is too big for this board ('+Math.round(f.size/1024)+' KB; the limit is '+Math.round(info.other.size/1024)+' KB).',false);return;}
+  const first=new Uint8Array(await f.slice(0,1).arrayBuffer());
+  if(first[0]!==0xE9){msg('This isn\'t ESP32 firmware.',false);return;}
   const fd=new FormData(); fd.append('firmware',f,f.name);
   const x=new XMLHttpRequest();
   x.open('POST','/api/fw/upload');
-  $('upBtn').disabled=true; $('progWrap').style.display='block'; $('bar').style.width='0%';
+  $('upBtn').disabled=true; busy=true; $('progWrap').style.display='block'; $('bar').style.width='0%';
+  $('msg').style.display='none';
   x.upload.onprogress=e=>{ if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);
     $('bar').style.width=p+'%'; $('progText').textContent='Uploading… '+p+'%';}};
   x.onload=()=>{
-    if(x.status==200){ $('bar').style.width='100%'; const prev=$('ver').textContent; waitForRestart(prev); }
-    else { msg(x.responseText||('Upload failed ('+x.status+')'),false); $('upBtn').disabled=false; $('progWrap').style.display='none'; $('progText').textContent=''; }
+    if(x.status==200){ $('bar').style.width='100%'; follow($('ver').textContent); }
+    else done(x.responseText||('Upload failed ('+x.status+')'),false);
   };
-  x.onerror=()=>{ msg('Upload interrupted. Check the Wi-Fi connection and try again.',false); $('upBtn').disabled=false; };
+  x.onerror=()=>done('Upload interrupted. Check the Wi-Fi connection and try again.',false);
   x.send(fd);
 }
 async function rollback(){
   if(!confirm('Restart into the previous firmware?'))return;
   const prev=$('ver').textContent;
   const r=await fetch('/api/fw/rollback',{method:'POST'});
-  if(r.ok){ $('upBtn').disabled=true; waitForRestart(prev); } else msg(await r.text(),false);
+  if(r.ok){ $('upBtn').disabled=true; $('progWrap').style.display='none'; follow(prev); } else msg(await r.text(),false);
 }
-load(); setInterval(()=>{ if(!$('upBtn').disabled) load(); },5000);
+load(); setInterval(()=>{ if(!busy) load(); },5000);
 </script></body></html>)rawliteral";
