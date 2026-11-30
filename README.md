@@ -58,10 +58,18 @@ Use Chrome or Edge on a computer:
 
 The Arduino IDE also works if you prefer.
 
+## Wi-Fi setup
+
+On first boot (or when the saved network can't be reached for 30 s) the
+device starts a setup hotspot named `DMX-Deck-XXXX` with the password
+`dmxdeck-setup`. Join it and the setup page opens (or browse to
+`http://192.168.4.1/`). Pick your network on the Network page; after that
+the device is at `http://dmx-deck.local/` (the name can be changed).
+
 ## Development stages
 
-0. Toolchain + hello sketch ← **current**
-1. Web UI, Wi-Fi (with fallback hotspot), OTA updates, settings, login
+0. Toolchain + hello sketch ✅
+1. Web UI, Wi-Fi (with fallback hotspot), OTA updates, settings, login ← **current**
 2. DMX transmit, listen, gap-listening, automatic console hand-off, fades
 3. Stream Deck over USB host (S3 only)
 4. Port to the ESP32-S3 Feather

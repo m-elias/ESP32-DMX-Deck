@@ -13,7 +13,7 @@ BOARD="${2:?board: thingplus | feather-s3}"
 VERSION="${3:-$(git -C "$(dirname "$0")/.." describe --tags --always --dirty 2>/dev/null || echo dev)}"
 
 case "$BOARD" in
-  thingplus)  FQBN="esp32:esp32:esp32:FlashSize=4M,PartitionScheme=default" ;;  # generic WROOM-32, 4MB-safe until real flash size is confirmed
+  thingplus)  FQBN="esp32:esp32:esp32thing_plus" ;;  # 16 MB flash confirmed
   feather-s3) FQBN="esp32:esp32:adafruit_feather_esp32s3:CDCOnBoot=cdc" ;;
   *) echo "unknown board '$BOARD'" >&2; exit 1 ;;
 esac

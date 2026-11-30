@@ -45,24 +45,24 @@ void printBanner() {
   Serial.println();
   Serial.println(F("======================================"));
   Serial.println(F(" ESP32-DMX-Deck  |  Stage 0: hello"));
-  Serial.printf (" Firmware:   %s (built %s %s)\n", FW_VERSION, __DATE__, __TIME__);
+  Serial.printf (" Firmware:   %s (built %s %s)\r\n", FW_VERSION, __DATE__, __TIME__);
   Serial.println(F("--------------------------------------"));
-  Serial.printf (" Chip:       %s rev %d, %d core(s) @ %lu MHz\n",
-                 ESP.getChipModel(), chip.revision, chip.cores,
+  Serial.printf (" Chip:       %s v%d.%d, %d core(s) @ %lu MHz\r\n",
+                 ESP.getChipModel(), chip.revision / 100, chip.revision % 100, chip.cores,
                  (unsigned long)ESP.getCpuFreqMHz());
   uint32_t physFlash = 0;
   esp_flash_get_physical_size(NULL, &physFlash);
-  Serial.printf (" Flash:      %lu MB physical (%lu MB in build settings)\n",
+  Serial.printf (" Flash:      %lu MB physical (%lu MB in build settings)\r\n",
                  (unsigned long)(physFlash / (1024 * 1024)),
                  (unsigned long)(ESP.getFlashChipSize() / (1024 * 1024)));
-  Serial.printf (" PSRAM:      %lu KB\n", (unsigned long)(ESP.getPsramSize() / 1024));
-  Serial.printf (" Free heap:  %lu KB\n", (unsigned long)(ESP.getFreeHeap() / 1024));
-  Serial.printf (" Sketch:     %lu KB used, %lu KB free for OTA\n",
+  Serial.printf (" PSRAM:      %lu KB\r\n", (unsigned long)(ESP.getPsramSize() / 1024));
+  Serial.printf (" Free heap:  %lu KB\r\n", (unsigned long)(ESP.getFreeHeap() / 1024));
+  Serial.printf (" Sketch:     %lu KB used, %lu KB free for OTA\r\n",
                  (unsigned long)(ESP.getSketchSize() / 1024),
                  (unsigned long)(ESP.getFreeSketchSpace() / 1024));
-  Serial.printf (" Wi-Fi MAC:  %02X:%02X:%02X:%02X:%02X:%02X\n",
+  Serial.printf (" Wi-Fi MAC:  %02X:%02X:%02X:%02X:%02X:%02X\r\n",
                  mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-  Serial.printf (" Reset:      %s\n", resetReasonText(esp_reset_reason()));
+  Serial.printf (" Reset:      %s\r\n", resetReasonText(esp_reset_reason()));
   Serial.println(F("======================================"));
 }
 
@@ -88,7 +88,7 @@ void loop() {
   }
   if (now - lastBeat >= 5000) {
     lastBeat = now;
-    Serial.printf("[%7lus] alive, free heap %lu KB\n",
+    Serial.printf("[%7lus] alive, free heap %lu KB\r\n",
                   (unsigned long)(now / 1000), (unsigned long)(ESP.getFreeHeap() / 1024));
   }
 }
