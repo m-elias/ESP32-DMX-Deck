@@ -86,7 +86,8 @@ The upload is rejected if the file isn't DMX-Deck firmware, is the
   `/hotspot-detect.html`, `/connecttest.txt`, ...), and also answers RFC 8908
   captive-portal API requests, but this Android version reports
   "connected without internet" and never shows the prompt. Opening
-  `http://192.168.4.1/` by hand always works. Build with `-DCAPTIVE_DIAG=1`
+  `http://192.168.4.1/` by hand always works, and Windows shows its
+  sign-in page once it has no other internet connection. Build with `-DCAPTIVE_DIAG=1`
   to log every DNS lookup and HTTP request on the hotspot if you want to
   dig into it — contributions welcome.
 
