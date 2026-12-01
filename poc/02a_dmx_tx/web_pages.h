@@ -618,7 +618,7 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <label for="start">First channel (the light's DMX address)</label>
       <div class="row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
         <button class="touch-button" style="min-height:52px;padding:10px 16px" onclick="setStart()">Show</button></div>
-      <p class="hint">The sliders control this channel and the 15 after it. Drag sideways to change a level; swipe up or down to scroll.</p>
+      <p class="hint">The sliders control this channel and the 15 after it. Drag sideways to change a level; swipe up or down to scroll. While dragging, move your finger up or down away from the fader for finer control.</p>
     </div>
     <div id="sliders"></div>
   </div>
@@ -648,21 +648,29 @@ function build(start){
 }
 // Touch-friendly fader: a vertical swipe scrolls the page; only a sideways
 // drag moves the level, relative to where it was (a tap never jumps it).
+// Fine control: once dragging, move your finger up or down away from the
+// fader and it moves 1/2, 1/4 or 1/8 as fast (like pro audio apps).
 function fader(row,s,i){
   let d=null;
+  const label=row.querySelector('b'), name=label.textContent;
+  const gainFor=dy=>{ dy=Math.abs(dy); return dy<50?1:dy<110?2:dy<170?4:8; };
   row.onpointerdown=e=>{ if(s.disabled) return; d={id:e.pointerId,x:e.clientX,y:e.clientY,v:+s.value,on:false}; };
   row.onpointermove=e=>{
     if(!d||e.pointerId!==d.id) return;
     const dx=e.clientX-d.x, dy=e.clientY-d.y;
     if(!d.on){
       if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(dy)) return;   // not (yet) a sideways drag
-      d.on=true; d.x=e.clientX; dragging=i; row.setPointerCapture(e.pointerId);
+      d.on=true; d.x=e.clientX; d.y0=row.getBoundingClientRect().top+row.offsetHeight/2;
+      dragging=i; row.setPointerCapture(e.pointerId);
       return;
     }
-    const v=Math.max(0,Math.min(255,Math.round(d.v+(e.clientX-d.x)*255/s.clientWidth)));
+    const g=gainFor(e.clientY-d.y0);
+    d.v=Math.max(0,Math.min(255,d.v+(e.clientX-d.x)*255/s.clientWidth/g)); d.x=e.clientX;
+    label.textContent=g>1?'1/'+g+' ×':name;
+    const v=Math.round(d.v);
     if(v!=s.value){ s.value=v; $('v'+i).textContent=v; pending[st.start+i]=v; }
   };
-  row.onpointerup=row.onpointercancel=()=>{ d=null; if(dragging===i) dragging=-1; };
+  row.onpointerup=row.onpointercancel=()=>{ d=null; label.textContent=name; if(dragging===i) dragging=-1; };
 }
 // Slider moves go out over the live connection, newest value per channel, every 40 ms.
 setInterval(()=>{
