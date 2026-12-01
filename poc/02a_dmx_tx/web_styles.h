@@ -377,7 +377,8 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
 .strips.rows .fader::before { left:0; right:0; top:18px; height:8px; }
 .strips.rows .fader .fill { left:0; top:18px; height:8px; width:calc(20px + (100% - 40px) * var(--f)); }
 .strips.rows .fader .knob { top:2px; left:calc((100% - 40px) * var(--f)); }
-.strips.cols { display:grid; grid-template-columns:repeat(auto-fill, minmax(50px, 1fr)); gap:14px 4px; }
+.strips.cols { display:grid; grid-template-columns:repeat(8, 1fr); gap:14px 4px; }   /* 2 rows of 8 */
+.strips.cols.c16 { grid-template-columns:repeat(16, 1fr); }                           /* 1 row of 16 */
 .strips.cols .strip { display:flex; flex-direction:column; align-items:center; gap:6px; font-size:.85em; }
 .strips.cols .fader { width:44px; height:220px; touch-action:none; }
 .strips.cols .fader::before { top:0; bottom:0; left:18px; width:8px; }

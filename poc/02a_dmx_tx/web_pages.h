@@ -644,9 +644,12 @@ async function post(url,data){return fetch(url,{method:'POST',body:new URLSearch
 let st=null, dragging=-1, pending={}, ws=null, vals=new Array(16).fill(0);
 // ---- layout: rows (phone) or columns like a console (tablet/desktop) ----
 let layout='auto'; try{ layout=localStorage.getItem('faderLayout')||'auto'; }catch(e){}
+// Columns come as 1 row of 16 or 2 rows of 8 (each strip needs ~50 px);
+// Auto uses rows when even 8 across won't fit.
 function applyLayout(){
-  const cols=layout=='cols'||(layout=='auto'&&window.innerWidth>=700);
-  $('sliders').className='strips '+(cols?'cols':'rows');
+  const w=$('sliders').clientWidth, fit16=w>=16*50+15*4, fit8=w>=8*50+7*4;
+  const cols=layout=='cols'||(layout=='auto'&&fit8);
+  $('sliders').className='strips '+(cols?'cols'+(fit16?' c16':''):'rows');
   document.querySelectorAll('#layout button').forEach(b=>b.className=b.dataset.l==layout?'on':'');
 }
 document.querySelectorAll('#layout button').forEach(b=>b.onclick=()=>{
