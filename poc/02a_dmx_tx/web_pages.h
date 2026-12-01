@@ -646,10 +646,20 @@ let st=null, dragging=-1, pending={}, ws=null, vals=new Array(16).fill(0);
 let layout='auto'; try{ layout=localStorage.getItem('faderLayout')||'auto'; }catch(e){}
 // Columns come as 1 row of 16 or 2 rows of 8 (each strip needs ~50 px);
 // Auto uses rows when even 8 across won't fit.
+// The handle shrinks to fit the spacing (22-40 px) and the grab area is up to
+// 1.5x the handle without reaching the neighbouring fader.
 function applyLayout(){
-  const w=$('sliders').clientWidth, fit16=w>=16*50+15*4, fit8=w>=8*50+7*4;
+  const el=$('sliders'), w=el.clientWidth, fit16=w>=16*50+15*4, fit8=w>=8*44+7*4;
   const cols=layout=='cols'||(layout=='auto'&&fit8);
-  $('sliders').className='strips '+(cols?'cols'+(fit16?' c16':''):'rows');
+  el.className='strips '+(cols?'cols'+(fit16?' c16':''):'rows');
+  let k=40, g=52;
+  if(cols){
+    const n=fit16?16:8, pitch=(w-(n-1)*4)/n;
+    k=Math.max(22,Math.min(40,pitch-8)); g=Math.min(1.5*k,pitch);
+  } else {
+    k=w<500?32:40; g=k+4;                       // rows sit right on top of each other
+  }
+  el.style.setProperty('--k',k+'px'); el.style.setProperty('--g',g+'px');
   document.querySelectorAll('#layout button').forEach(b=>b.className=b.dataset.l==layout?'on':'');
 }
 document.querySelectorAll('#layout button').forEach(b=>b.onclick=()=>{
@@ -677,7 +687,7 @@ function fader(i){
     if((st&&st.walk===st.start+i)||!e.target.closest('.knob')) return;
     const cols=$('sliders').classList.contains('cols'), r=el.getBoundingClientRect();
     d={id:e.pointerId,cols,x:e.clientX,y:e.clientY,v:vals[i],
-       mid:cols?r.left+r.width/2:r.top+r.height/2, len:(cols?r.height:r.width)-40};
+       mid:cols?r.left+r.width/2:r.top+r.height/2, len:(cols?r.height:r.width)-el.querySelector('.knob').offsetWidth};
     dragging=i; el.setPointerCapture(e.pointerId);
   };
   el.onpointermove=e=>{
