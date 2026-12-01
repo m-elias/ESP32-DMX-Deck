@@ -71,6 +71,7 @@
 #include "auth.h"
 #include "app_config.h"
 #include "dmx.h"
+#include "scenes.h"
 
 #ifndef FW_VERSION
 #define FW_VERSION "dev"
@@ -109,6 +110,7 @@ void setup() {
   dmx::begin();                   // first: output off, line released
   ota::begin();
   auth::begin();
+  scenes::begin();
   net::begin();
   web::begin();
 }

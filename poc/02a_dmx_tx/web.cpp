@@ -9,6 +9,7 @@
 #include "app_config.h"
 #include "settings.h"
 #include "dmx.h"
+#include "scenes.h"
 #include <Preferences.h>
 #include <ESPAsyncWebServer.h>
 #include <WiFi.h>
@@ -87,11 +88,12 @@ static void redirectToPortal(AsyncWebServerRequest *r) {
 
 // ---- access control ---------------------------------------------------------
 
-enum class Need { Public, Status, Admin };
+enum class Need { Public, Status, Operator, Admin };
 
 static Need needFor(const String &url) {
   if (url == "/" || url == "/api/status") return Need::Status;
-  if (url == "/network" || url == "/firmware" || url == "/users" || url == "/dmx" || url == "/ws")
+  if (url == "/scenes" || url.startsWith("/api/scenes") || url == "/ws") return Need::Operator;
+  if (url == "/network" || url == "/firmware" || url == "/users" || url == "/dmx" || url == "/settings")
     return Need::Admin;
   if (url.startsWith("/api/")) {
     if (url == "/api/me" || url == "/api/setup" || url == "/api/logout" ||
@@ -126,9 +128,9 @@ static void guard(AsyncWebServerRequest *r, ArMiddlewareNext next) {
     return;
   }
   const auth::Role role = auth::roleOf(r);
-  const bool ok = need == Need::Status
-      ? (role >= auth::Role::Operator || auth::statusPublic())
-      : role == auth::Role::Admin;
+  const bool ok = need == Need::Status   ? (role >= auth::Role::Operator || auth::statusPublic())
+                : need == Need::Operator ? role >= auth::Role::Operator
+                :                          role == auth::Role::Admin;
   if (ok) { next(); return; }
   if (api) r->send(role == auth::Role::None ? 401 : 403, "text/plain",
                    role == auth::Role::None ? "Please sign in." : "Admin sign-in needed.");
@@ -203,7 +205,7 @@ static void wsLoop() {
 static void addDmxRoutes() {
   ws.onEvent(wsEvent);
   // Double check at connect time (the access check also covers /ws).
-  ws.handleHandshake([](AsyncWebServerRequest *r) { return auth::roleOf(r) == auth::Role::Admin; });
+  ws.handleHandshake([](AsyncWebServerRequest *r) { return auth::roleOf(r) >= auth::Role::Operator; });
   server.addHandler(&ws);
   dmxPrefs.begin("dmx", false);
   s_dmxStart = dmxPrefs.getInt("start", 1);
@@ -230,6 +232,43 @@ static void addDmxRoutes() {
   });
   // After the /api/dmx/... POST routes: a plain "/api/dmx" handler also matches "/api/dmx/...".
   server.on("/api/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, dmxJson()); });
+}
+
+// ---- scenes and DMX settings ------------------------------------------------
+
+static void addSceneRoutes() {
+  server.on("/faders.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", FADERS_JS, true); });
+  server.on("/scenes", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", SCENES_PAGE, false); });
+  server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", SETTINGS_PAGE, false); });
+  server.on("/api/scenes", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, scenes::json(auth::roleOf(r))); });
+  server.on("/api/scenes/recall", HTTP_POST, [](AsyncWebServerRequest *r) {
+    scenes::recall(intArg(r, "n", 0));
+    sendJson(r, scenes::json(auth::roleOf(r)));
+  });
+  server.on("/api/scenes/save", HTTP_POST, [](AsyncWebServerRequest *r) {
+    uint8_t lv[scenes::CHANNELS] = {0};
+    String csv = formArg(r, "levels");
+    for (int i = 0, from = 0; i < scenes::CHANNELS && from <= (int)csv.length(); i++) {
+      int c = csv.indexOf(',', from);
+      lv[i] = (uint8_t)constrain(csv.substring(from, c < 0 ? csv.length() : c).toInt(), 0, 255);
+      if (c < 0) break;
+      from = c + 1;
+    }
+    String fade = formArg(r, "fade"); fade.trim();
+    uint16_t fadeDs = fade.isEmpty() ? scenes::FADE_DEFAULT : (uint16_t)lroundf(fade.toFloat() * 10);
+    String op = formArg(r, "op");
+    String e = scenes::save(intArg(r, "n", 0), formArg(r, "name"), lv, fadeDs,
+                            op.isEmpty() ? -1 : (op == "1"), auth::roleOf(r));
+    if (e.length()) r->send(400, "text/plain", e); else sendJson(r, scenes::json(auth::roleOf(r)));
+  });
+  server.on("/api/settings/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, scenes::settingsJson()); });
+  server.on("/api/settings/dmx", HTTP_POST, [](AsyncWebServerRequest *r) {
+    String names[scenes::CHANNELS];
+    for (int i = 0; i < scenes::CHANNELS; i++) names[i] = formArg(r, ("n" + String(i)).c_str());
+    String fade = formArg(r, "fade");
+    String e = scenes::saveSettings(intArg(r, "first", 1), names, (uint16_t)lroundf(fade.toFloat() * 10));
+    if (e.length()) r->send(400, "text/plain", e); else sendJson(r, scenes::settingsJson());
+  });
 }
 
 static void addAuthRoutes() {
@@ -317,6 +356,7 @@ void begin() {
   server.addMiddleware(guard);
   addAuthRoutes();
   addDmxRoutes();
+  addSceneRoutes();
 
   for (const char *path : PROBE_PATHS) {
     server.on(path, HTTP_ANY, [](AsyncWebServerRequest *r) {

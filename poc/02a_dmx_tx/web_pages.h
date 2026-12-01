@@ -49,6 +49,16 @@ const char HOME_PAGE[] PROGMEM = PAGE_HEAD(APP_NAME) R"rawliteral(
     <div class="status-item"><span>Signal</span><span id="rssi">…</span></div>
   </div>
 
+  <div id="opNav" style="display:none">
+  <h2>Lights</h2>
+  <nav class="nav-menu">
+    <li><a href="/scenes">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="white" style="margin-right:10px">
+        <path d="M4 4h7v7H4V4m9 0h7v7h-7V4M4 13h7v7H4v-7m9 0h7v7h-7v-7Z"/>
+      </svg>Scenes</a></li>
+  </nav>
+  </div>
+
   <div id="adminNav" style="display:none">
   <h2>Configuration</h2>
   <nav class="nav-menu">
@@ -68,6 +78,10 @@ const char HOME_PAGE[] PROGMEM = PAGE_HEAD(APP_NAME) R"rawliteral(
       <svg width="24" height="24" viewBox="0 0 24 24" fill="white" style="margin-right:10px">
         <path d="M12 2a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2ZM9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9v1Z"/>
       </svg>DMX Test</a></li>
+    <li><a href="/settings">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="white" style="margin-right:10px">
+        <path d="M3 17v2h6v-2H3M3 5v2h10V5H3m10 16v-2h8v-2h-8v-2h-2v6h2M7 9v2H3v2h4v2h2V9H7m14 4v-2H11v2h10m-6-4h2V7h4V5h-4V3h-2v6Z"/>
+      </svg>Settings</a></li>
   </nav>
   </div>
 
@@ -114,6 +128,7 @@ async function loadMe(){
   try{
     me=await (await fetch('/api/me')).json();
     document.getElementById('adminNav').style.display=me.role=='admin'?'':'none';
+    document.getElementById('opNav').style.display=me.role!='none'?'':'none';
     document.getElementById('who').textContent=me.role=='none'?'Not signed in (status only)':
       me.role=='admin'?'Admin':'Operator';
     document.getElementById('whoBtn').textContent=me.role=='none'?'Sign in':'Sign out';
@@ -637,69 +652,18 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
     <p class="hint">Walk: each of the 16 channels goes to full for 2 s in turn, on top of the slider levels. Raise a light's master/dimmer channel first so you can see the colours.</p>
   </div>
 </div>
+<script src="/faders.js?v=)rawliteral" FW_VERSION R"rawliteral("></script>
 <script>
 const $=id=>document.getElementById(id);
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
 async function post(url,data){return fetch(url,{method:'POST',body:new URLSearchParams(data)});}
-let st=null, dragging=-1, pending={}, ws=null, vals=new Array(16).fill(0);
-// ---- layout: rows (phone) or columns like a console (tablet/desktop) ----
-let layout='auto'; try{ layout=localStorage.getItem('faderLayout')||'auto'; }catch(e){}
-// Columns come as 1 row of 16 or 2 rows of 8 (each strip needs ~50 px);
-// Auto uses rows when even 8 across won't fit.
-// The handle shrinks to fit the spacing (22-40 px) and the grab area is up to
-// 1.5x the handle without reaching the neighbouring fader.
-function applyLayout(){
-  const el=$('sliders'), w=el.clientWidth, fit16=w>=16*50+15*4, fit8=w>=8*44+7*4;
-  const cols=layout=='cols'||(layout=='auto'&&fit8);
-  el.className='strips '+(cols?'cols'+(fit16?' c16':''):'rows');
-  let k=40, g=52;
-  if(cols){
-    const n=fit16?16:8, pitch=(w-(n-1)*4)/n;
-    k=Math.max(22,Math.min(40,pitch-8)); g=Math.min(1.5*k,pitch);
-  } else {
-    k=w<500?32:40; g=k+4;                       // rows sit right on top of each other
-  }
-  el.style.setProperty('--k',k+'px'); el.style.setProperty('--g',g+'px');
-  document.querySelectorAll('#layout button').forEach(b=>b.className=b.dataset.l==layout?'on':'');
-}
-document.querySelectorAll('#layout button').forEach(b=>b.onclick=()=>{
-  layout=b.dataset.l; try{ localStorage.setItem('faderLayout',layout); }catch(e){} applyLayout(); });
-window.addEventListener('resize',applyLayout); applyLayout();
-
+let st=null, pending={}, ws=null, names=null;
+const strips=Strips($('sliders'),$('layout'),(i,v)=>{ pending[st.start+i]=v; });
+// Channel names from Settings show for channels inside the scene range.
+fetch('/api/settings/dmx').then(r=>r.json()).then(s=>{ names=s; if(st) build(st.start); }).catch(()=>{});
 function build(start){
-  let h='';
-  for(let i=0;i<16;i++) h+=`<div class="strip" id="row${i}"><b>Ch ${start+i}</b>`+
-    `<div class="fader" id="f${i}"><div class="fill"></div><div class="knob"></div></div><span class="v" id="v${i}">0</span></div>`;
-  $('sliders').innerHTML=h;
-  for(let i=0;i<16;i++) fader(i);
-}
-function setVal(i,v){ vals[i]=v; $('f'+i).style.setProperty('--f',v/255); $('v'+i).textContent=v; }
-
-// Fader drag, like a physical fader: grab the round handle and slide it.
-// Touches anywhere else scroll the page. The level moves relative to where
-// it was, and moving your finger away from the fader while dragging gives
-// 1/2, 1/4, 1/8 speed for fine control.
-function fader(i){
-  const el=$('f'+i), label=$('row'+i).querySelector('b'), name=label.textContent;
-  let d=null;
-  const gainFor=off=>{ off=Math.abs(off); return off<50?1:off<110?2:off<170?4:8; };
-  el.onpointerdown=e=>{
-    if((st&&st.walk===st.start+i)||!e.target.closest('.knob')) return;
-    const cols=$('sliders').classList.contains('cols'), r=el.getBoundingClientRect();
-    d={id:e.pointerId,cols,x:e.clientX,y:e.clientY,v:vals[i],
-       mid:cols?r.left+r.width/2:r.top+r.height/2, len:(cols?r.height:r.width)-el.querySelector('.knob').offsetWidth};
-    dragging=i; el.setPointerCapture(e.pointerId);
-  };
-  el.onpointermove=e=>{
-    if(!d||e.pointerId!==d.id) return;
-    const along=d.cols?d.y-e.clientY:e.clientX-d.x;
-    const g=gainFor((d.cols?e.clientX:e.clientY)-d.mid);
-    d.v=Math.max(0,Math.min(255,d.v+along*255/d.len/g)); d.x=e.clientX; d.y=e.clientY;
-    label.textContent=g>1?'1/'+g+'×':name;
-    const v=Math.round(d.v);
-    if(v!=vals[i]){ setVal(i,v); pending[st.start+i]=v; }
-  };
-  el.onpointerup=el.onpointercancel=()=>{ d=null; label.textContent=name; if(dragging===i) dragging=-1; };
+  strips.build([...Array(16)].map((_,i)=>{ const ch=start+i, k=names?ch-names.first:-1;
+    return {ch, name:(names&&k>=0&&k<16)?names.names[k]:''}; }));
 }
 // Slider moves go out over the live connection, newest value per channel, every 40 ms.
 setInterval(()=>{
@@ -715,8 +679,8 @@ function show(s){
   for(let i=0;i<16;i++){
     // The walk channel shows what is actually sent (full); its own level comes back after.
     const w=s.walk===s.start+i;
-    if(i!==dragging && !((s.start+i) in pending)) setVal(i,w?255:s.levels[i]);
-    $('row'+i).className='strip'+(w?' walk':'');
+    if(strips.held()!==i && !((s.start+i) in pending)) strips.set(i,w?255:s.levels[i]);
+    strips.mark(i,'walk',w); strips.lock(i,w);
   }
   $('walkBtn').textContent=s.walk?'Stop walk (now Ch '+s.walk+')':'Channel walk';
 }
@@ -737,4 +701,249 @@ function setStart(){ const v=parseInt($('start').value); if(!(v>=1&&v<=497)){msg
 function all_(v){ act('/api/dmx/all',{v}); }
 function walk(){ act('/api/dmx/walk',{on:st&&st.walk?'0':'1',ms:2000}); }
 connect();
+</script></body></html>)rawliteral";
+
+
+// Shared fader strips: DMX Test page and scene editor.
+const char FADERS_JS[] PROGMEM = R"rawliteral(
+// ESP32-DMX-Deck fader strips. SPDX-License-Identifier: GPL-3.0-or-later
+// Strips(box, layoutBar, onChange) -> {build(labels), set(i,v), values(), held(), lock(i,on), mark(i,cls,on)}
+// Like a physical fader: grab the round handle and slide it; touches elsewhere
+// scroll the page. Moving your finger away from the fader while dragging gives
+// 1/2, 1/4, 1/8 speed. Layout: rows (phone) or columns as 1x16 / 2x8,
+// Auto / Rows / Columns remembered per browser.
+function Strips(box,bar,onChange){
+  const N=16, vals=new Array(N).fill(0), locked=new Array(N).fill(false), rows=[], faders=[];
+  let held=-1, layout='auto';
+  try{ layout=localStorage.getItem('faderLayout')||'auto'; }catch(e){}
+  function apply(){
+    const w=box.clientWidth, fit16=w>=16*50+15*4, fit8=w>=8*44+7*4;
+    const cols=layout=='cols'||(layout=='auto'&&fit8);
+    box.className='strips '+(cols?'cols'+(fit16?' c16':''):'rows');
+    let k=40, g=52;
+    if(cols){ const n=fit16?16:8, pitch=(w-(n-1)*4)/n; k=Math.max(22,Math.min(40,pitch-8)); g=Math.min(1.5*k,pitch); }
+    else { k=w<500?32:40; g=k+4; }
+    box.style.setProperty('--k',k+'px'); box.style.setProperty('--g',g+'px');
+    if(bar) bar.querySelectorAll('button').forEach(b=>b.className=b.dataset.l==layout?'on':'');
+  }
+  if(bar) bar.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    layout=b.dataset.l; try{ localStorage.setItem('faderLayout',layout); }catch(e){} apply(); });
+  window.addEventListener('resize',apply);
+  const esc=t=>{const d=document.createElement('div');d.textContent=t;return d.innerHTML;};
+  function build(labels){
+    box.innerHTML=labels.map(l=>`<div class="strip"><div class="lbl"><span class="num">${l.name?l.ch:''}</span>`+
+      `<span class="nm">${l.name?esc(l.name):'Ch '+l.ch}</span></div>`+
+      `<div class="fader"><div class="fill"></div><div class="knob"></div></div><span class="v">0</span></div>`).join('');
+    box.querySelectorAll('.strip').forEach((row,i)=>{ rows[i]=row; faders[i]=row.querySelector('.fader'); drag(i); set(i,vals[i]); });
+    apply();
+  }
+  function set(i,v){ vals[i]=v; if(!rows[i]) return; faders[i].style.setProperty('--f',v/255); rows[i].querySelector('.v').textContent=v; }
+  function drag(i){
+    const el=faders[i], num=rows[i].querySelector('.num');
+    let d=null, numText='';
+    const gainFor=off=>{ off=Math.abs(off); return off<50?1:off<110?2:off<170?4:8; };
+    el.onpointerdown=e=>{
+      if(locked[i]||!e.target.closest('.knob')) return;
+      const cols=box.classList.contains('cols'), r=el.getBoundingClientRect();
+      d={id:e.pointerId,cols,x:e.clientX,y:e.clientY,v:vals[i],
+         mid:cols?r.left+r.width/2:r.top+r.height/2, len:(cols?r.height:r.width)-el.querySelector('.knob').offsetWidth};
+      numText=num.textContent; held=i; el.setPointerCapture(e.pointerId);
+    };
+    el.onpointermove=e=>{
+      if(!d||e.pointerId!==d.id) return;
+      const along=d.cols?d.y-e.clientY:e.clientX-d.x, g=gainFor((d.cols?e.clientX:e.clientY)-d.mid);
+      d.v=Math.max(0,Math.min(255,d.v+along*255/d.len/g)); d.x=e.clientX; d.y=e.clientY;
+      num.textContent=g>1?'1/'+g+'×':numText;
+      const v=Math.round(d.v);
+      if(v!=vals[i]){ set(i,v); onChange(i,v); }
+    };
+    el.onpointerup=el.onpointercancel=()=>{ if(d) num.textContent=numText; d=null; if(held===i) held=-1; };
+  }
+  return { build, set, values:()=>vals.slice(), held:()=>held,
+    lock:(i,on)=>{ locked[i]=on; if(rows[i]) rows[i].classList.toggle('locked',on); },
+    mark:(i,cls,on)=>{ if(rows[i]) rows[i].classList.toggle(cls,on); } };
+}
+)rawliteral";
+
+
+const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawliteral(
+<body><div class="container">
+  <a class="touch-button secondary home-btn" href="/">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="white" style="margin-right:8px">
+      <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home</a>
+  <h1>Settings</h1>
+  <div id="msg" class="status"></div>
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">DMX</h2>
+    <div class="form-group">
+      <label for="first">First DMX channel for scenes</label>
+      <input type="number" id="first" min="1" max="497" inputmode="numeric">
+      <p class="hint" id="firstHint">Scenes use this channel and the 15 after it.</p>
+    </div>
+    <div class="form-group">
+      <label for="fade">Default fade time (seconds)</label>
+      <input type="number" id="fade" min="0" max="60" step="0.1" inputmode="decimal">
+      <p class="hint">Used by scenes without their own fade time. (Fades arrive in a later update; scenes switch instantly for now.)</p>
+    </div>
+    <h2 style="color:#2c3e50;border-color:#ecf0f1;margin-top:20px">Channel names</h2>
+    <p class="hint">Shown on the faders instead of channel numbers, e.g. "Choir L". Up to 12 characters; long names wrap to two lines. Leave blank to show the number.</p>
+    <div class="names" id="names"></div>
+    <button class="touch-button" onclick="save()">Save DMX settings</button>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
+function show(s){
+  $('first').value=s.first; $('fade').value=s.fade;
+  $('names').innerHTML=s.names.map((n,i)=>`<div class="form-group"><label for="n${i}">Ch ${i+1} <small>(DMX ${s.first+i})</small></label>`+
+    `<input type="text" id="n${i}" maxlength="12" autocomplete="off"></div>`).join('');
+  s.names.forEach((n,i)=>$('n'+i).value=n);
+}
+async function load(){ try{ show(await (await fetch('/api/settings/dmx')).json()); }catch(e){} }
+async function save(){
+  const d={first:$('first').value,fade:$('fade').value};
+  for(let i=0;i<16;i++) d['n'+i]=$('n'+i).value;
+  const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
+  if(!r.ok){ msg(await r.text(),false); return; }
+  show(await r.json()); msg('DMX settings saved.',true);
+}
+load();
+</script></body></html>)rawliteral";
+
+
+const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
+<body><div class="container">
+  <a class="touch-button secondary home-btn" href="/">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="white" style="margin-right:8px">
+      <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home</a>
+  <h1>Scenes</h1>
+  <div id="msg" class="status"></div>
+  <div class="status warn-box" id="outWarn" style="display:none">DMX output is off, so nothing reaches the lights. Switch it on on the DMX Test page.</div>
+
+  <div id="list"></div>
+
+  <div class="card" id="editor" style="display:none">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1"><span id="edTitle"></span> <span id="dirty" class="dirty" title="Unsaved changes" style="display:none">●</span></h2>
+    <div class="row" style="align-items:flex-start;gap:14px">
+      <div class="key" id="keyPrev"></div>
+      <div class="form-group" style="flex:1">
+        <label for="name">Name (shown on the deck key)</label>
+        <input type="text" id="name" maxlength="14" autocomplete="off">
+        <p class="hint">Up to 14 characters; wraps to two lines on the key.</p>
+      </div>
+    </div>
+    <div class="status-item"><span>Preview on stage</span>
+      <label class="toggle-switch"><input type="checkbox" id="prev" onchange="setPreview()"><span class="toggle-slider"></span></label></div>
+    <p class="hint" id="prevHint">Off: you're editing blind and the stage doesn't change. On: the lights follow the faders; switching it off or cancelling puts the stage back.</p>
+    <div class="seg" id="layout" style="margin:10px 0 14px">
+      <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>
+    </div>
+    <div id="faders" class="strips rows"></div>
+    <div class="btn-row" style="margin-top:14px">
+      <button class="touch-button secondary" onclick="capture()">Capture stage</button>
+      <select id="copyFrom" onchange="copyFrom()" style="flex:1;min-width:140px"></select>
+    </div>
+    <div class="form-group" style="margin-top:14px">
+      <label for="fadeT">Fade time (seconds)</label>
+      <input type="number" id="fadeT" min="0" max="60" step="0.1" inputmode="decimal">
+      <p class="hint" id="fadeHint"></p>
+    </div>
+    <label class="row" id="opRow" style="justify-content:space-between;cursor:pointer;margin-bottom:14px">
+      <span>Operators can edit this scene</span>
+      <input type="checkbox" id="opEdit" onchange="markDirty()" style="width:28px;height:28px;flex:none">
+    </label>
+    <div class="btn-row">
+      <button class="touch-button" onclick="save()">Save</button>
+      <button class="touch-button secondary" onclick="closeEditor(true)">Cancel</button>
+    </div>
+  </div>
+</div>
+<script src="/faders.js?v=)rawliteral" FW_VERSION R"rawliteral("></script>
+<script>
+const $=id=>document.getElementById(id);
+const esc=t=>{const d=document.createElement('div');d.textContent=t;return d.innerHTML;};
+function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
+async function post(url,data){return fetch(url,{method:'POST',body:new URLSearchParams(data)});}
+let data=null, ed=null, ws=null, pending={}, snapshot=null;
+const strips=Strips($('faders'),$('layout'),(i,v)=>{ markDirty(); if($('prev').checked) pending[data.settings.first+i]=v; });
+
+function keyHtml(name,active){ return `<div class="key${active?' active':''}">${esc(name)}</div>`; }
+function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed(1)+' s)':'fade '+f.toFixed(1)+' s'; }
+function render(){
+  $('outWarn').style.display=data.output?'none':'block';
+  $('list').innerHTML=data.scenes.map(s=>`<div class="card scene">${keyHtml(s.name,s.n==data.active)}
+    <div class="scene-info"><b>${s.n}. ${esc(s.name)}</b>
+      <div class="hint">${s.n==1?'Blackout (fixed)':fadeText(s.fade)}${s.n>1&&!s.op?' · <span class="badge warn">admin only</span>':''}</div>
+      <div class="btn-row" style="margin-top:8px">
+        <button class="touch-button" onclick="recall(${s.n})">Recall</button>
+        ${s.edit?`<button class="touch-button secondary" onclick="openEditor(${s.n})">Edit</button>`:''}
+      </div></div></div>`).join('');
+}
+async function load(){ try{ data=await (await fetch('/api/scenes')).json(); render(); }catch(e){} }
+async function recall(n){
+  if(ed&&$('dirty').style.display!='none'&&!confirm('Recalling a scene drops the preview of your unsaved edits. Continue?')) return;
+  if(ed&&$('prev').checked){ $('prev').checked=false; snapshot=null; }
+  const r=await post('/api/scenes/recall',{n}); if(r.ok){ data=await r.json(); render(); }
+}
+
+// ---- editor ----
+function labels(){ return data.settings.names.map((nm,i)=>({ch:data.settings.first+i,name:nm})); }
+function openEditor(n){
+  if(ed) closeEditor(true);
+  const s=data.scenes[n-1]; ed={n};
+  $('edTitle').textContent='Edit scene '+n;
+  $('name').value=s.name; $('fadeT').value=s.fade==null?'':s.fade;
+  $('fadeHint').textContent='Blank = default ('+data.settings.fade.toFixed(1)+' s).';
+  $('opRow').style.display=data.role=='admin'?'':'none'; $('opEdit').checked=s.op;
+  $('copyFrom').innerHTML='<option value="">Copy levels from…</option>'+
+    data.scenes.filter(x=>x.n!=n).map(x=>`<option value="${x.n}">${x.n}. ${esc(x.name)}</option>`).join('');
+  $('prev').checked=false; snapshot=null; pending={};
+  $('editor').style.display='block';
+  strips.build(labels()); s.levels.forEach((v,i)=>strips.set(i,v));
+  updateKey(); $('dirty').style.display='none';
+  $('editor').scrollIntoView({behavior:'smooth'});
+}
+function closeEditor(restore){
+  if(restore && snapshot) sendLevels(snapshot);     // put the stage back after a preview
+  ed=null; snapshot=null; $('prev').checked=false; $('editor').style.display='none';
+}
+function markDirty(){ if(ed) $('dirty').style.display=''; }
+function updateKey(){ $('keyPrev').textContent=$('name').value||' '; }
+$('name').oninput=()=>{ updateKey(); markDirty(); };
+$('fadeT').oninput=markDirty;
+function setLevels(lv){ lv.forEach((v,i)=>strips.set(i,v)); markDirty(); if($('prev').checked) sendLevels(lv); }
+function sendLevels(lv){ lv.forEach((v,i)=>pending[data.settings.first+i]=v); }
+async function capture(){ await load(); setLevels(data.stage); msg('Captured what is on stage now.',true); }
+function copyFrom(){ const n=+$('copyFrom').value; if(!n) return; setLevels(data.scenes[n-1].levels); $('copyFrom').value=''; }
+async function setPreview(){
+  if($('prev').checked){
+    if(!data.output) msg('DMX output is off, so the preview won\'t reach the lights.',false);
+    await load(); snapshot=data.stage.slice(); sendLevels(strips.values());
+  } else if(snapshot){ sendLevels(snapshot); snapshot=null; }
+}
+async function save(){
+  const d={n:ed.n,name:$('name').value,levels:strips.values().join(','),fade:$('fadeT').value};
+  if(data.role=='admin') d.op=$('opEdit').checked?'1':'0';
+  const r=await post('/api/scenes/save',d);
+  if(!r.ok){ msg(await r.text(),false); return; }
+  data=await r.json(); render(); snapshot=null; closeEditor(false);
+  msg('Scene '+d.n+' saved.',true);
+}
+
+// Preview levels go out over the live connection every 40 ms.
+setInterval(()=>{
+  if(!ws||ws.readyState!==1) return;
+  for(const ch in pending){ ws.send(ch+'='+pending[ch]); delete pending[ch]; }
+},40);
+function connect(){
+  ws=new WebSocket('ws://'+location.host+'/ws');
+  ws.onopen=()=>lostContact(false);
+  ws.onclose=()=>{
+    fetch('/api/scenes').catch(()=>{}).finally(()=>{ if(ws.readyState!==1) lostContact(true); });
+    setTimeout(connect,1500);
+  };
+}
+load().then(connect);
+setInterval(()=>{ if(!ed) load(); },3000);
 </script></body></html>)rawliteral";
