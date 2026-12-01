@@ -13,6 +13,10 @@
 //    often stay on a no-internet network until it disappears).
 //  - A DNS server answers every name with the hotspot IP, so phones show the
 //    setup page automatically (captive portal).
+//  - Strongest access point: when several APs share the network name, join
+//    the strongest. While connected, if the signal is below "Good", scan
+//    every minute and move to an AP that is clearly stronger (roaming; the
+//    ESP32 doesn't do this on its own).
 
 #include "net.h"
 #include <WiFi.h>
@@ -28,6 +32,11 @@ static constexpr uint32_t CONNECT_TIMEOUT_MS  = 30000;
 static constexpr uint32_t LOST_TIMEOUT_MS     = 30000;
 static constexpr uint32_t HOTSPOT_RETRY_MS    = 60000;
 static constexpr uint32_t HOTSPOT_CLOSE_MS    = 60000;
+static constexpr uint32_t LOST_REJOIN_MS      = 10000;   // lost this long: rejoin, picking the strongest AP
+static constexpr uint32_t ROAM_FIRST_MS       = 15000;   // first roaming check after connecting
+static constexpr uint32_t ROAM_EVERY_MS       = 60000;   // then this often, while the signal is weak
+static constexpr int      ROAM_BELOW_DBM      = -67;     // only look for a better AP below this
+static constexpr int      ROAM_GAIN_DB        = 10;      // move only if the other AP is this much stronger
 static const IPAddress    HOTSPOT_IP(192, 168, 4, 1);
 
 static Preferences prefs;
@@ -39,6 +48,9 @@ static uint32_t    s_lastRetry  = 0;
 static bool        s_hotspotUp  = false;
 static bool        s_mdnsUp     = false;
 static uint32_t    s_closeAt    = 0;     // hotspot close deadline after joining (0 = none)
+static bool        s_rejoined   = false; // already rejoined during this outage
+static uint32_t    s_nextRoam   = 0;     // next roaming check (millis)
+static volatile bool s_roamScan = false; // a roaming scan is running (not a web-page scan)
 
 // pending requests from the web task
 static volatile bool s_pendingConnect = false, s_pendingForget = false, s_pendingHost = false;
@@ -162,6 +174,41 @@ static void applyPending() {
   }
 }
 
+// While connected with a below-"Good" signal, look for a clearly stronger AP
+// with the same network name and move to it.
+static void roamCheck(uint32_t now) {
+  if (s_roamScan) {
+    int n = WiFi.scanComplete();
+    if (n == WIFI_SCAN_RUNNING) return;
+    s_roamScan = false;
+    if (n < 0) return;                       // a web-page scan took the results
+    const int cur = WiFi.RSSI();
+    const String curB = WiFi.BSSIDstr();
+    int best = -1;
+    for (int i = 0; i < n; i++) {
+      if (WiFi.SSID(i) != s_ssid || WiFi.BSSIDstr(i) == curB) continue;
+      if (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best)) best = i;
+    }
+    if (best >= 0 && WiFi.RSSI(best) >= cur + ROAM_GAIN_DB) {
+      uint8_t bssid[6]; memcpy(bssid, WiFi.BSSID(best), 6);
+      const int ch = WiFi.channel(best);
+      logf("roaming: %s (%d dBm) -> %s ch %d (%d dBm)", curB.c_str(), cur,
+           WiFi.BSSIDstr(best).c_str(), ch, WiFi.RSSI(best));
+      WiFi.scanDelete();
+      WiFi.begin(s_ssid.c_str(), s_pass.c_str(), ch, bssid);
+    } else {
+      WiFi.scanDelete();
+    }
+    s_nextRoam = now + ROAM_EVERY_MS;
+    return;
+  }
+  if ((int32_t)(now - s_nextRoam) < 0) return;
+  s_nextRoam = now + ROAM_EVERY_MS;
+  if (WiFi.RSSI() >= ROAM_BELOW_DBM) return;  // signal is fine
+  if (WiFi.scanComplete() == WIFI_SCAN_RUNNING) return;   // a web-page scan is running
+  s_roamScan = WiFi.scanNetworks(true) == WIFI_SCAN_RUNNING;
+}
+
 void loop() {
   applyPending();
   const uint32_t now = millis();
@@ -172,8 +219,10 @@ void loop() {
     case Mode::Connecting:
       if (linked) {
         s_mode = Mode::Connected; s_stateSince = now; s_lostSince = 0;
-        logf("connected to \"%s\", IP %s, signal %d dBm",
-             s_ssid.c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
+        logf("connected to \"%s\" via %s ch %d, IP %s, signal %d dBm",
+             s_ssid.c_str(), WiFi.BSSIDstr().c_str(), WiFi.channel(),
+             WiFi.localIP().toString().c_str(), WiFi.RSSI());
+        s_nextRoam = now + ROAM_FIRST_MS;
         startMdns();
       } else if (now - s_stateSince > CONNECT_TIMEOUT_MS) {
         logf("could not join \"%s\" within %lus", s_ssid.c_str(), CONNECT_TIMEOUT_MS / 1000);
@@ -183,9 +232,20 @@ void loop() {
 
     case Mode::Connected:
       if (linked) {
-        if (s_lostSince) { logf("link back"); s_lostSince = 0; }
+        if (s_lostSince) {
+          logf("link back via %s ch %d, signal %d dBm", WiFi.BSSIDstr().c_str(), WiFi.channel(), WiFi.RSSI());
+          s_lostSince = 0; s_nextRoam = now + ROAM_FIRST_MS;
+        }
+        roamCheck(now);
       } else {
-        if (!s_lostSince) { s_lostSince = now; logf("link lost, waiting for auto-reconnect"); }
+        if (!s_lostSince) { s_lostSince = now; s_rejoined = false; logf("link lost, waiting for auto-reconnect"); }
+        else if (!s_rejoined && now - s_lostSince > LOST_REJOIN_MS) {
+          // Auto-reconnect retries the same AP; a fresh join picks the strongest
+          // one still on the air (and drops any AP chosen by roaming).
+          s_rejoined = true;
+          logf("still lost; rejoining \"%s\" via the strongest access point", s_ssid.c_str());
+          startStation();
+        }
         else if (now - s_lostSince > LOST_TIMEOUT_MS) { s_lostSince = 0; startHotspot(); }
       }
       break;
@@ -275,6 +335,7 @@ String jsonEscape(const String &s) {
 }
 
 String scanJson() {
+  if (s_roamScan) return "{\"scanning\":true}";   // roaming check in progress; results next time
   int n = WiFi.scanComplete();
   if (n == WIFI_SCAN_FAILED) {             // not started yet
     WiFi.scanNetworks(true);
