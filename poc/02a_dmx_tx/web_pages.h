@@ -617,8 +617,8 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
     <div class="form-group">
       <label for="start">First channel (the light's DMX address)</label>
       <div class="row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
-        <button class="touch-button" style="min-height:52px;padding:10px 16px" onclick="setStart()">Show</button></div>
-      <p class="hint">The faders control this channel and the 15 after it. Drag along a fader to change it; while dragging, move your finger away from the fader for finer control.</p>
+        <button class="touch-button" style="min-height:52px;padding:10px 16px" onclick="setStart()">Set</button></div>
+      <p class="hint">The 16 faders below control this channel and the 15 after it. In columns, drag a fader by its round handle; in rows, drag sideways. While dragging, move your finger away from the fader for finer control.</p>
     </div>
     <div class="seg" id="layout" style="margin-bottom:14px">
       <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>
@@ -678,7 +678,10 @@ function fader(i){
     const cols=$('sliders').classList.contains('cols'), r=el.getBoundingClientRect();
     d={id:e.pointerId,cols,x:e.clientX,y:e.clientY,v:vals[i],on:false,
        mid:cols?r.left+r.width/2:r.top+r.height/2, len:(cols?r.height:r.width)-40};
-    if(cols){ d.on=true; dragging=i; el.setPointerCapture(e.pointerId); }   // vertical drags belong to the fader
+    if(cols){                       // columns: only the handle grabs; anywhere else scrolls the page
+      if(!e.target.closest('.knob')){ d=null; return; }
+      d.on=true; dragging=i; el.setPointerCapture(e.pointerId);
+    }
   };
   el.onpointermove=e=>{
     if(!d||e.pointerId!==d.id) return;
