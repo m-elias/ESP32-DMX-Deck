@@ -53,6 +53,8 @@ static String statusJson() {
   j += "\"ip\":\"" + net::ip().toString() + "\",";
   j += "\"linked\":" + String(WiFi.status() == WL_CONNECTED ? "true" : "false") + ",";
   j += "\"rssi\":" + String(net::rssi()) + ",";
+  if (WiFi.status() == WL_CONNECTED)
+    j += "\"bssid\":\"" + WiFi.BSSIDstr() + "\",\"channel\":" + String(WiFi.channel()) + ",";
   j += "\"closesIn\":" + String(net::hotspotClosesIn()) + ",";
   j += "\"uptime\":" + String(millis() / 1000) + ",";
   j += "\"heap\":" + String(ESP.getFreeHeap());

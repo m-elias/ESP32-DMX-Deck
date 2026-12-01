@@ -134,6 +134,7 @@ const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - " APP_NAME) R"rawlitera
     <div class="status-item"><span>Status</span><span id="mode">…</span></div>
     <div class="status-item"><span>Saved network</span><span id="saved">…</span></div>
     <div class="status-item"><span>Signal</span><span id="rssi">…</span></div>
+    <div class="status-item"><span>Access point</span><span id="ap">…</span></div>
     <div class="status-item"><span>Address</span><span id="addr">…</span></div>
   </div>
 
@@ -201,6 +202,7 @@ async function load(){
     $('mode').innerHTML=badgeFor(s);
     $('saved').textContent=s.ssid||'none';
     $('rssi').innerHTML=s.linked?sigHtml(s.rssi):'—';
+    $('ap').textContent=s.bssid?s.bssid+' · channel '+s.channel:'—';
     $('addr').innerHTML=addrLinks(s);
     if(joining && s.linked && s.ssid==joining && s.mode=='hotspot'){
       const m=$('msg');m.className='status success';m.style.display='block';
@@ -220,7 +222,7 @@ async function scan(){
     if(r.networks){
       r.networks.sort((a,b)=>b.rssi-a.rssi);
       $('nets').innerHTML=r.networks.map(n=>
-        `<li data-ssid="${esc(n.ssid)}"><span>${esc(n.ssid)}${n.open?'':' 🔒'}</span><span class="rssi">${sigHtml(n.rssi)}</span></li>`).join('')
+        `<li data-ssid="${esc(n.ssid)}"><span>${esc(n.ssid)}${n.open?'':' 🔒'}${n.aps>1?` <small>(${n.aps} access points, best on ch ${n.ch})</small>`:` <small>(ch ${n.ch})</small>`}</span><span class="rssi">${sigHtml(n.rssi)}</span></li>`).join('')
         ||'<li>No networks found</li>';
       document.querySelectorAll('#nets li[data-ssid]').forEach(li=>li.onclick=()=>{
         $('ssid').value=li.dataset.ssid;$('pass').value='';$('pass').focus();});

@@ -105,6 +105,10 @@ static void startStation() {
   WiFi.setHostname(s_host.c_str());
   if (!s_hotspotUp) WiFi.mode(WIFI_STA);
   WiFi.disconnect(false, false);
+  // Scan every channel and join the strongest access point with this name
+  // (the default joins the first one found, which may be a distant one).
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
   WiFi.begin(s_ssid.c_str(), s_pass.c_str());
   logf("joining \"%s\"", s_ssid.c_str());
 }
@@ -285,6 +289,8 @@ String scanJson() {
     String ssid = WiFi.SSID(i);
     if (ssid.isEmpty()) continue;
     bool dup = false;
+    int aps = 0;
+    for (int j = 0; j < n; j++) if (WiFi.SSID(j) == ssid) aps++;
     for (int j = 0; j < n; j++) {
       if (j != i && WiFi.SSID(j) == ssid &&
           (WiFi.RSSI(j) > WiFi.RSSI(i) || (WiFi.RSSI(j) == WiFi.RSSI(i) && j < i))) { dup = true; break; }
@@ -293,6 +299,7 @@ String scanJson() {
     if (!first) out += ',';
     first = false;
     out += "{\"ssid\":\"" + jsonEscape(ssid) + "\",\"rssi\":" + String(WiFi.RSSI(i)) +
+           ",\"ch\":" + String(WiFi.channel(i)) + ",\"aps\":" + String(aps) +
            ",\"open\":" + (WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "true" : "false") + "}";
   }
   out += "]}";
