@@ -32,6 +32,18 @@
   "if(n<f.length-1){f[n+1].focus();f[n+1].select();return;}" \
   "const b=c.querySelector('button.touch-button:not(.secondary):not(.danger)');" \
   "if(b&&!b.disabled)b.click();});}" \
+  "function steppers(){document.querySelectorAll('input[type=number]:not(.stepped)').forEach(inp=>{" \
+  "inp.classList.add('stepped');const w=document.createElement('div');w.className='stepper';" \
+  "inp.parentNode.insertBefore(w,inp);const dn=document.createElement('button'),up=document.createElement('button');" \
+  "dn.type=up.type='button';dn.textContent='\u2212';up.textContent='+';w.append(dn,inp,up);" \
+  "const step=d=>{const s=parseFloat(inp.dataset.bstep||inp.step)||1,mn=inp.min===''?-1e9:+inp.min,mx=inp.max===''?1e9:+inp.max;" \
+  "let v=inp.value===''?(parseFloat(inp.placeholder)||0):parseFloat(inp.value);" \
+  "v=Math.min(mx,Math.max(mn,Math.round((v+d*s)/s)*s));inp.value=+v.toFixed(3);" \
+  "inp.dispatchEvent(new Event('input',{bubbles:true}));};" \
+  "[[dn,-1],[up,1]].forEach(([b,d])=>{let t=null;const stop=()=>{clearTimeout(t);clearInterval(t);t=null;};" \
+  "b.onpointerdown=e=>{e.preventDefault();step(d);t=setTimeout(()=>{t=setInterval(()=>step(d),80);},400);};" \
+  "b.onpointerup=b.onpointerleave=b.onpointercancel=stop;});});}" \
+  "document.addEventListener('DOMContentLoaded',steppers);" \
   "function sigHtml(r){if(!r)return '—';" \
   "const L=r>=-55?['Excellent','#27ae60']:r>=-67?['Good','#7cb342']:r>=-75?['Weak','#f39c12']:['Poor','#e74c3c'];" \
   "const w=Math.max(5,Math.min(100,(r+90)*2));" \
@@ -483,7 +495,8 @@ async function login(){
   $('go').disabled=false;
   if(!r.ok){msg(await r.text(),false);$('pw').select();return;}
   const role=r.headers.get('X-Role');
-  location.href=(role!='admin'&&ADMIN_PAGES.includes(next))?'/':next;
+  // Operators go straight to the scenes; admins to where they were heading.
+  location.href=(role!='admin'&&(next=='/'||ADMIN_PAGES.includes(next)))?'/scenes':next;
 }
 let waiting=false;
 async function ask(){
@@ -498,7 +511,7 @@ async function ask(){
     $('apprBtn').textContent='Waiting for the approve button… '+Math.max(left,0)+' s';
     let st='pending';
     try{st=await (await fetch('/api/login/approve?id='+id,{cache:'no-store'})).text();}catch(e){}
-    if(st=='approved'){ location.href=ADMIN_PAGES.includes(next)?'/':next; return; }
+    if(st=='approved'){ location.href=(next=='/'||ADMIN_PAGES.includes(next))?'/scenes':next; return; }
     if(st=='expired'||left<=0){
       waiting=false; $('apprBtn').disabled=false; $('apprBtn').textContent='Ask for approval';
       msg('Not approved in time (or another device asked after you). Try again.',false); return;
@@ -782,7 +795,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     </div>
     <div class="form-group">
       <label for="fade">Default fade time (seconds)</label>
-      <input type="number" id="fade" min="0" max="60" step="0.1" inputmode="decimal">
+      <input type="number" id="fade" min="0" max="60" step="0.1" data-bstep="0.5" inputmode="decimal">
       <p class="hint">Used by scenes without their own fade time. (Fades arrive in a later update; scenes switch instantly for now.)</p>
     </div>
     <h2 style="color:#2c3e50;border-color:#ecf0f1;margin-top:20px">Channel names</h2>
@@ -841,12 +854,13 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
     </div>
     <div id="faders" class="strips rows"></div>
     <div class="btn-row" style="margin-top:14px">
-      <button class="touch-button secondary" onclick="capture()">Capture stage</button>
+      <button class="touch-button secondary" onclick="capture()">Capture Ext Mixer</button>
       <select id="copyFrom" onchange="copyFrom()" style="flex:1;min-width:140px"></select>
     </div>
-    <div class="form-group" style="margin-top:14px">
+    <p class="ed-note" id="edNote"></p>
+    <div class="form-group" style="margin-top:8px">
       <label for="fadeT">Fade time (seconds)</label>
-      <input type="number" id="fadeT" min="0" max="60" step="0.1" inputmode="decimal">
+      <input type="number" id="fadeT" min="0" max="60" step="0.1" data-bstep="0.5" inputmode="decimal">
       <p class="hint" id="fadeHint"></p>
     </div>
     <label class="row" id="opRow" style="justify-content:space-between;cursor:pointer;margin-bottom:14px">
@@ -874,18 +888,22 @@ function render(){
   $('outWarn').style.display=data.output?'none':'block';
   $('list').innerHTML=data.scenes.map(s=>`<div class="card scene">${keyHtml(s.name,s.n==data.active)}
     <div class="scene-info"><b>${s.n}. ${esc(s.name)}</b>
-      <div class="hint">${s.n==1?'Blackout (fixed)':fadeText(s.fade)}${s.n>1&&!s.op?' · <span class="badge warn">admin only</span>':''}</div>
+      <div class="hint">${s.n==1?'Blackout <span class="badge warn">fixed</span>':fadeText(s.fade)}</div>
       <div class="btn-row" style="margin-top:8px">
         <button class="touch-button" onclick="recall(${s.n})">Recall</button>
-        ${s.edit?`<button class="touch-button secondary" onclick="openEditor(${s.n})">Edit</button>`:''}
+        ${s.edit?`<button class="touch-button secondary" onclick="openEditor(${s.n})">Edit${!s.op?' <span class="badge warn">admin only</span>':''}</button>`:''}
       </div></div></div>`).join('');
 }
 async function load(){ try{ data=await (await fetch('/api/scenes')).json(); render(); }catch(e){} }
 async function recall(n){
-  if(ed&&$('dirty').style.display!='none'&&!confirm('Recalling a scene drops the preview of your unsaved edits. Continue?')) return;
+  if(ed&&$('prev').checked&&$('dirty').style.display!='none'&&!confirm('Recalling a scene replaces the preview of your unsaved edits. Continue?')) return;
   if(ed&&$('prev').checked){ $('prev').checked=false; snapshot=null; }
+  if(ws&&ws.readyState===1){ ws.send('r='+n); return; }      // instant; the device pushes the new state
   const r=await post('/api/scenes/recall',{n}); if(r.ok){ data=await r.json(); render(); }
 }
+// Messages about the editor show inside it, so the page doesn't jump to the top.
+let noteT=null;
+function note(t){ $('edNote').textContent=t; clearTimeout(noteT); noteT=setTimeout(()=>$('edNote').textContent='',3000); }
 
 // ---- editor ----
 function labels(){ return data.settings.names.map((nm,i)=>({ch:data.settings.first+i,name:nm})); }
@@ -895,6 +913,7 @@ function openEditor(n){
   $('edTitle').textContent='Edit scene '+n;
   $('name').value=s.name; $('fadeT').value=s.fade==null?'':s.fade;
   $('fadeHint').textContent='Blank = default ('+data.settings.fade.toFixed(1)+' s).';
+  $('fadeT').placeholder=data.settings.fade.toFixed(1);
   $('opRow').style.display=data.role=='admin'?'':'none'; $('opEdit').checked=s.op;
   $('copyFrom').innerHTML='<option value="">Copy levels from…</option>'+
     data.scenes.filter(x=>x.n!=n).map(x=>`<option value="${x.n}">${x.n}. ${esc(x.name)}</option>`).join('');
@@ -914,19 +933,20 @@ $('name').oninput=()=>{ updateKey(); markDirty(); };
 $('fadeT').oninput=markDirty;
 function setLevels(lv){ lv.forEach((v,i)=>strips.set(i,v)); markDirty(); if($('prev').checked) sendLevels(lv); }
 function sendLevels(lv){ lv.forEach((v,i)=>pending[data.settings.first+i]=v); }
-async function capture(){ await load(); setLevels(data.stage); msg('Captured what is on stage now.',true); }
+function capture(){ setLevels(data.stage); note('Captured the levels on stage now.'); }
 function copyFrom(){ const n=+$('copyFrom').value; if(!n) return; setLevels(data.scenes[n-1].levels); $('copyFrom').value=''; }
 async function setPreview(){
   if($('prev').checked){
-    if(!data.output) msg('DMX output is off, so the preview won\'t reach the lights.',false);
-    await load(); snapshot=data.stage.slice(); sendLevels(strips.values());
+    if(!data.output) note('DMX output is off, so the preview won\'t reach the lights.');
+    snapshot=data.stage.slice(); sendLevels(strips.values());
   } else if(snapshot){ sendLevels(snapshot); snapshot=null; }
 }
 async function save(){
   const d={n:ed.n,name:$('name').value,levels:strips.values().join(','),fade:$('fadeT').value};
+  if($('prev').checked) d.activate='1';      // previewed on stage: it becomes the active scene
   if(data.role=='admin') d.op=$('opEdit').checked?'1':'0';
   const r=await post('/api/scenes/save',d);
-  if(!r.ok){ msg(await r.text(),false); return; }
+  if(!r.ok){ note(await r.text()); return; }
   data=await r.json(); render(); snapshot=null; closeEditor(false);
   msg('Scene '+d.n+' saved.',true);
 }
@@ -936,14 +956,21 @@ setInterval(()=>{
   if(!ws||ws.readyState!==1) return;
   for(const ch in pending){ ws.send(ch+'='+pending[ch]); delete pending[ch]; }
 },40);
+// Live connection: recalls from any device (and later the deck) show at once.
 function connect(){
   ws=new WebSocket('ws://'+location.host+'/ws');
   ws.onopen=()=>lostContact(false);
+  ws.onmessage=e=>{
+    let s; try{ s=JSON.parse(e.data); }catch(x){ return; }
+    if(!data) return;
+    data.stage=s.stage;
+    if(s.sv!==data.sv){ load(); return; }                  // a scene or setting was saved somewhere
+    if(s.active!==data.active||s.on!==data.output){ data.active=s.active; data.output=s.on; render(); }
+  };
   ws.onclose=()=>{
     fetch('/api/scenes').catch(()=>{}).finally(()=>{ if(ws.readyState!==1) lostContact(true); });
     setTimeout(connect,1500);
   };
 }
 load().then(connect);
-setInterval(()=>{ if(!ed) load(); },3000);
 </script></body></html>)rawliteral";

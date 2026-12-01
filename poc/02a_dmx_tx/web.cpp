@@ -167,6 +167,10 @@ static String dmxJson() {
   j += ",\"fps\":" + String(dmx::framesPerSecond(), 1);
   j += ",\"levels\":[";
   for (int i = 0; i < 16; i++) { if (i) j += ','; j += String(dmx::get(s_dmxStart + i)); }
+  // Scenes page: active scene, scene-list version, and the scene channels on stage
+  j += "],\"active\":" + String(scenes::active()) + ",\"sv\":" + String(scenes::version());
+  j += ",\"stage\":[";
+  for (int i = 0; i < scenes::CHANNELS; i++) { if (i) j += ','; j += String(dmx::get(scenes::firstChannel() + i)); }
   return j + "]}";
 }
 
@@ -187,7 +191,8 @@ static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type
     char *eq = strchr(buf, '=');
     if (!eq) return;
     *eq = 0;
-    dmx::set(atoi(buf), (uint8_t)constrain(atoi(eq + 1), 0, 255));
+    if (!strcmp(buf, "r")) scenes::recall(atoi(eq + 1));          // "r=<scene>": recall
+    else dmx::set(atoi(buf), (uint8_t)constrain(atoi(eq + 1), 0, 255));   // "<channel>=<level>"
   }
 }
 
@@ -259,6 +264,8 @@ static void addSceneRoutes() {
     String op = formArg(r, "op");
     String e = scenes::save(intArg(r, "n", 0), formArg(r, "name"), lv, fadeDs,
                             op.isEmpty() ? -1 : (op == "1"), auth::roleOf(r));
+    // Saved while previewed on stage: the stage now shows this scene.
+    if (e.isEmpty() && formArg(r, "activate") == "1") scenes::setActive(intArg(r, "n", 0));
     if (e.length()) r->send(400, "text/plain", e); else sendJson(r, scenes::json(auth::roleOf(r)));
   });
   server.on("/api/settings/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, scenes::settingsJson()); });

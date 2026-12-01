@@ -12,6 +12,7 @@ static Preferences prefs;
 static std::mutex  mtx;
 static Scene       s_scene[COUNT];
 static int         s_active = 0;
+static volatile uint32_t s_version = 1;
 static int         s_first = 1;
 static String      s_chName[CHANNELS];
 static uint16_t    s_defaultFade = 30;      // 3.0 s
@@ -76,6 +77,7 @@ String save(int n, const String &name, const uint8_t *levels, uint16_t fadeDs,
   if (operatorEdit >= 0 && role == auth::Role::Admin) s.operatorEdit = operatorEdit ? 1 : 0;
   char key[4]; snprintf(key, sizeof(key), "s%d", n);
   prefs.putBytes(key, &s, sizeof(s));
+  s_version++;
   logf("scene %d \"%s\" saved", n, s.name);
   return String();
 }
@@ -89,6 +91,8 @@ void recall(int n) {
 }
 
 int active() { return s_active; }
+void setActive(int n) { if (n >= 1 && n <= COUNT) s_active = n; }
+uint32_t version() { return s_version; }
 
 int      firstChannel()       { return s_first; }
 String   channelName(int i)   { return (i >= 0 && i < CHANNELS) ? s_chName[i] : String(); }
@@ -116,6 +120,7 @@ String saveSettings(int first, const String names[CHANNELS], uint16_t defaultFad
   prefs.putInt("first", s_first);
   prefs.putUShort("fade", s_defaultFade);
   prefs.putString("chnames", joined);
+  s_version++;
   logf("DMX settings saved: channels %d-%d, default fade %.1f s", s_first, s_first + CHANNELS - 1, s_defaultFade / 10.0);
   return String();
 }
@@ -137,7 +142,7 @@ String json(auth::Role role) {
   for (int i = 0; i < CHANNELS; i++) stage[i] = dmx::get(s_first + i);
   String j = "{\"role\":\"" + String(auth::roleName(role)) + "\"";
   j += ",\"output\":" + String(dmx::output() ? "true" : "false");
-  j += ",\"active\":" + String(s_active);
+  j += ",\"active\":" + String(s_active) + ",\"sv\":" + String(s_version);
   j += ",\"settings\":" + settingsJson();
   j += ",\"stage\":" + levelsJson(stage);
   j += ",\"scenes\":[";

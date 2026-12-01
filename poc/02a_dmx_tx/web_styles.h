@@ -405,7 +405,14 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
 .dirty { color:#e67e22; font-size:.8em; }
 .warn-box { display:block; background:#f39c12; color:#fff; }
 .names { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:0 12px; }
-.seg { border-radius:8px; overflow:hidden; border:1px solid #bdc3c7; }
+.stepper { display:flex; align-items:stretch; gap:6px; flex:1; min-width:0; }
+.stepper input { flex:1; min-width:0; text-align:center; -moz-appearance:textfield; }
+.stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+.stepper button { width:56px; flex:none; border:0; border-radius:10px; background:#3498db; color:#fff;
+  font-size:28px; line-height:1; cursor:pointer; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+.stepper button:active { background:#2980b9; }
+.ed-note { color:#27ae60; font-weight:bold; min-height:1.3em; margin:6px 0 0; }
+.seg { display:flex; border-radius:8px; overflow:hidden; border:1px solid #bdc3c7; }
 .seg button { flex:1; border:0; padding:10px; background:#fff; color:#2c3e50; font-size:1em; cursor:pointer; }
 .seg button.on { background:#3498db; color:#fff; }
 .btn-row { display:flex; gap:10px; flex-wrap:wrap; }

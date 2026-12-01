@@ -35,6 +35,8 @@ String save(int n, const String &name, const uint8_t *levels, uint16_t fadeDs,
 
 void recall(int n);               // sets the 16 channels right away
 int  active();                    // last recalled scene, 0 = none
+void setActive(int n);            // e.g. a scene saved while previewed on stage
+uint32_t version();               // changes whenever a scene or setting is saved
 
 // DMX settings
 int    firstChannel();            // scenes use firstChannel() .. +15
