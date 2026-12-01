@@ -664,8 +664,11 @@ function show(s){
   $('fps').textContent=s.on?s.fps.toFixed(1):'— (output off)';
   $('slots').textContent=s.slots;
   for(let i=0;i<16;i++){
-    if(i!==dragging && !((s.start+i) in pending)){ $('s'+i).value=s.levels[i]; $('v'+i).textContent=s.levels[i]; }
-    $('row'+i).className='ch'+(s.walk===s.start+i?' walk':'');
+    // The walk channel shows what is actually sent (full); its own level comes back after.
+    const w=s.walk===s.start+i;
+    if(i!==dragging && !((s.start+i) in pending)){ $('s'+i).value=w?255:s.levels[i]; $('v'+i).textContent=w?255:s.levels[i]; }
+    $('s'+i).disabled=w;
+    $('row'+i).className='ch'+(w?' walk':'');
   }
   $('walkBtn').textContent=s.walk?'Stop walk (now Ch '+s.walk+')':'Channel walk';
 }
@@ -675,5 +678,6 @@ function setOut(){ act('/api/dmx/output',{on:$('on').checked?'1':'0'}); }
 function setStart(){ const v=parseInt($('start').value); if(!(v>=1&&v<=497)){msg('Use a channel from 1 to 497.',false);return;} act('/api/dmx/start',{ch:v}); }
 function all_(v){ act('/api/dmx/all',{v}); }
 function walk(){ act('/api/dmx/walk',{on:st&&st.walk?'0':'1',ms:2000}); }
-load(); setInterval(load,1000);
+// Poll faster during a walk so the moving channel shows promptly.
+(async function tick(){ await load(); setTimeout(tick,st&&st.walk?300:1000); })();
 </script></body></html>)rawliteral";
