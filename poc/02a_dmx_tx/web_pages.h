@@ -618,7 +618,7 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <label for="start">First channel (the light's DMX address)</label>
       <div class="row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
         <button class="touch-button" style="min-height:52px;padding:10px 16px" onclick="setStart()">Show</button></div>
-      <p class="hint">The sliders control this channel and the 15 after it.</p>
+      <p class="hint">The sliders control this channel and the 15 after it. Drag sideways to change a level; swipe up or down to scroll.</p>
     </div>
     <div id="sliders"></div>
   </div>
@@ -644,9 +644,25 @@ function build(start){
   for(let i=0;i<16;i++) h+=`<div class="ch" id="row${i}"><b>Ch ${start+i}</b>`+
     `<input type="range" min="0" max="255" id="s${i}"><span class="v" id="v${i}">0</span></div>`;
   $('sliders').innerHTML=h;
-  for(let i=0;i<16;i++){const s=$('s'+i);
-    s.oninput=()=>{ $('v'+i).textContent=s.value; pending[st.start+i]=s.value; };
-    s.onpointerdown=()=>dragging=i; s.onpointerup=s.onpointercancel=()=>dragging=-1; }
+  for(let i=0;i<16;i++) fader($('row'+i),$('s'+i),i);
+}
+// Touch-friendly fader: a vertical swipe scrolls the page; only a sideways
+// drag moves the level, relative to where it was (a tap never jumps it).
+function fader(row,s,i){
+  let d=null;
+  row.onpointerdown=e=>{ if(s.disabled) return; d={id:e.pointerId,x:e.clientX,y:e.clientY,v:+s.value,on:false}; };
+  row.onpointermove=e=>{
+    if(!d||e.pointerId!==d.id) return;
+    const dx=e.clientX-d.x, dy=e.clientY-d.y;
+    if(!d.on){
+      if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(dy)) return;   // not (yet) a sideways drag
+      d.on=true; d.x=e.clientX; dragging=i; row.setPointerCapture(e.pointerId);
+      return;
+    }
+    const v=Math.max(0,Math.min(255,Math.round(d.v+(e.clientX-d.x)*255/s.clientWidth)));
+    if(v!=s.value){ s.value=v; $('v'+i).textContent=v; pending[st.start+i]=v; }
+  };
+  row.onpointerup=row.onpointercancel=()=>{ d=null; if(dragging===i) dragging=-1; };
 }
 // Slider moves go out over the live connection, newest value per channel, every 40 ms.
 setInterval(()=>{

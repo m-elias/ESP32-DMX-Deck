@@ -359,7 +359,8 @@ th, td {
 input[type="range"]::-webkit-slider-runnable-track { height:8px; background:#bdc3c7; border-radius:4px; }
 input[type="range"]::-moz-range-track { height:8px; background:#bdc3c7; border-radius:4px; }
 input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; background:#3498db; border-radius:50%; }
-.ch { display:flex; align-items:center; gap:10px; }
+.ch { display:flex; align-items:center; gap:10px; touch-action:pan-y; user-select:none; -webkit-user-select:none; }
+.ch input[type="range"] { pointer-events:none; }   /* the row handles touches: see DMX page script */
 .ch b { width:56px; flex:none; }
 .ch .v { width:36px; flex:none; text-align:right; font-variant-numeric:tabular-nums; }
 .ch.walk b, .ch.walk .v { color:#e67e22; }
