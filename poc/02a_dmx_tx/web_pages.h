@@ -637,26 +637,22 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
 <script>
 const $=id=>document.getElementById(id);
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
-async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return r;}
-let st=null, dragging=-1, pending={}, sending=false;
+async function post(url,data){return fetch(url,{method:'POST',body:new URLSearchParams(data)});}
+let st=null, dragging=-1, pending={}, ws=null;
 function build(start){
   let h='';
   for(let i=0;i<16;i++) h+=`<div class="ch" id="row${i}"><b>Ch ${start+i}</b>`+
-    `<input type="range" min="0" max="255" id="s${i}" data-i="${i}"><span class="v" id="v${i}">0</span></div>`;
+    `<input type="range" min="0" max="255" id="s${i}"><span class="v" id="v${i}">0</span></div>`;
   $('sliders').innerHTML=h;
   for(let i=0;i<16;i++){const s=$('s'+i);
-    s.oninput=()=>{ $('v'+i).textContent=s.value; pending[st.start+i]=s.value; flush(); };
+    s.oninput=()=>{ $('v'+i).textContent=s.value; pending[st.start+i]=s.value; };
     s.onpointerdown=()=>dragging=i; s.onpointerup=s.onpointercancel=()=>dragging=-1; }
 }
-// Send slider changes, newest value per channel, one request at a time.
-async function flush(){
-  if(sending) return; sending=true;
-  while(Object.keys(pending).length){
-    const ch=Object.keys(pending)[0], v=pending[ch]; delete pending[ch];
-    try{ await post('/api/dmx/set',{ch,v}); }catch(e){}
-  }
-  sending=false;
-}
+// Slider moves go out over the live connection, newest value per channel, every 40 ms.
+setInterval(()=>{
+  if(!ws||ws.readyState!==1) return;
+  for(const ch in pending){ ws.send(ch+'='+pending[ch]); delete pending[ch]; }
+},40);
 function show(s){
   if(!st||st.start!=s.start){ build(s.start); if(document.activeElement!==$('start')) $('start').value=s.start; }
   st=s;
@@ -672,12 +668,21 @@ function show(s){
   }
   $('walkBtn').textContent=s.walk?'Stop walk (now Ch '+s.walk+')':'Channel walk';
 }
-async function load(){ try{ show(await (await fetch('/api/dmx')).json()); }catch(e){} }
+// Live connection: the device pushes every change. Reconnects on its own.
+function connect(){
+  ws=new WebSocket('ws://'+location.host+'/ws');
+  ws.onopen=()=>lostContact(false);
+  ws.onmessage=e=>{ try{ show(JSON.parse(e.data)); }catch(x){} };
+  ws.onclose=()=>{
+    // If signed out, this request takes you to the sign-in page.
+    fetch('/api/dmx').catch(()=>{}).finally(()=>{ if(ws.readyState!==1) lostContact(true); });
+    setTimeout(connect,1500);
+  };
+}
 async function act(url,data){ const r=await post(url,data); if(r.ok) show(await r.json()); }
 function setOut(){ act('/api/dmx/output',{on:$('on').checked?'1':'0'}); }
 function setStart(){ const v=parseInt($('start').value); if(!(v>=1&&v<=497)){msg('Use a channel from 1 to 497.',false);return;} act('/api/dmx/start',{ch:v}); }
 function all_(v){ act('/api/dmx/all',{v}); }
 function walk(){ act('/api/dmx/walk',{on:st&&st.walk?'0':'1',ms:2000}); }
-// Poll faster during a walk so the moving channel shows promptly.
-(async function tick(){ await load(); setTimeout(tick,st&&st.walk?300:1000); })();
+connect();
 </script></body></html>)rawliteral";

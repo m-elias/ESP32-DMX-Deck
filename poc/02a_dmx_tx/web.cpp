@@ -31,7 +31,10 @@ static volatile uint32_t s_factoryResetAt = 0;
 
 bool started() { return s_started; }
 
+static void wsLoop();
+
 void loop() {
+  wsLoop();
   if (s_factoryResetAt && (int32_t)(millis() - s_factoryResetAt) >= 0) settings::factoryReset();
 }
 
@@ -88,7 +91,8 @@ enum class Need { Public, Status, Admin };
 
 static Need needFor(const String &url) {
   if (url == "/" || url == "/api/status") return Need::Status;
-  if (url == "/network" || url == "/firmware" || url == "/users" || url == "/dmx") return Need::Admin;
+  if (url == "/network" || url == "/firmware" || url == "/users" || url == "/dmx" || url == "/ws")
+    return Need::Admin;
   if (url.startsWith("/api/")) {
     if (url == "/api/me" || url == "/api/setup" || url == "/api/logout" ||
         url.startsWith("/api/login")) return Need::Public;
@@ -164,7 +168,43 @@ static String dmxJson() {
   return j + "]}";
 }
 
+// Live updates for the DMX page: the device pushes its state when it
+// changes (at most every 50 ms, and at least every second for the frame
+// rate); the page sends slider moves as "<channel>=<level>".
+static AsyncWebSocket ws("/ws");
+static uint32_t s_wsLastPush = 0;
+static String   s_wsLast;
+
+static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type, void *arg, uint8_t *data, size_t len) {
+  if (type == WS_EVT_CONNECT) {
+    c->text(dmxJson());
+  } else if (type == WS_EVT_DATA) {
+    AwsFrameInfo *fi = (AwsFrameInfo *)arg;
+    if (!fi->final || fi->index != 0 || fi->len != len || fi->opcode != WS_TEXT || len > 16) return;
+    char buf[17]; memcpy(buf, data, len); buf[len] = 0;
+    char *eq = strchr(buf, '=');
+    if (!eq) return;
+    *eq = 0;
+    dmx::set(atoi(buf), (uint8_t)constrain(atoi(eq + 1), 0, 255));
+  }
+}
+
+static void wsLoop() {
+  static uint32_t lastCleanup = 0;
+  const uint32_t now = millis();
+  if (now - lastCleanup > 1000) { lastCleanup = now; ws.cleanupClients(4); }
+  if (!ws.count() || now - s_wsLastPush < 50) return;
+  String j = dmxJson();
+  if (j == s_wsLast && now - s_wsLastPush < 1000) return;
+  s_wsLastPush = now; s_wsLast = j;
+  ws.textAll(j);
+}
+
 static void addDmxRoutes() {
+  ws.onEvent(wsEvent);
+  // Double check at connect time (the access check also covers /ws).
+  ws.handleHandshake([](AsyncWebServerRequest *r) { return auth::roleOf(r) == auth::Role::Admin; });
+  server.addHandler(&ws);
   dmxPrefs.begin("dmx", false);
   s_dmxStart = dmxPrefs.getInt("start", 1);
   server.on("/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", DMX_PAGE, false); });
