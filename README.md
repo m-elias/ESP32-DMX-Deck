@@ -26,6 +26,8 @@ When the console is switched on, the box detects its DMX and steps aside
 
 ```
 poc/        Proof-of-concept sketches, one per development step
+            (01c_login has the reusable Wi-Fi / update / sign-in core;
+            project names are in its app_config.h)
 firmware/   The combined firmware (from Stage 5)
 scripts/    build.sh, pinned core version, library list
 .github/    CI: builds every sketch, publishes releases on v* tags
@@ -69,8 +71,43 @@ On first boot (or when the saved network can't be reached for 30 s) the
 device starts an open setup hotspot named `DMX-Deck-XXXX` (no password;
 `XXXX` is the end of the board's MAC address). Join it, then open
 `http://192.168.4.1/`. Some phones and laptops also pop up the setup page
-on their own, but don't count on it (see Known issues). Pick your network on the Network page; after that
-the device is at `http://dmx-deck.local/` (the name can be changed).
+on their own, but don't count on it (see Known issues).
+
+The first page asks you to **create the admin password**, then pick your
+network on the Network page. After that the device is at
+`http://dmx-deck.local/` (the name can be changed).
+
+When several access points share the network name, the device joins the
+strongest. While connected with a weak signal it checks every minute and
+moves to an access point that is clearly stronger; after a 10 s dropout it
+rejoins through the strongest one still on the air.
+
+## Sign-in
+
+| Role | How to sign in | Can do |
+|------|----------------|--------|
+| Admin | Admin password | Everything: network, firmware, users |
+| Operator | Operator password (optional), or **Ask for approval** and press the device's approve button within 60 s | Status now; scenes and the Live page later |
+| Not signed in | — | Sign-in page only, or read-only status if the admin turns that on |
+
+- Sign-ins are remembered per browser for 30 days from last use (16 at most).
+  Each address (`.local` name or IP) is a separate sign-in.
+- **Users & Sign-in** page (admin): operator password, status without
+  sign-in, number of signed-in devices, **Sign out all devices**, change the
+  admin password, **Factory reset**.
+- Five wrong passwords pause sign-in for 30 s.
+- The web pages use plain HTTP: keep the device on a staff/AV network, not
+  guest Wi-Fi.
+
+### Approve button (BOOT for now)
+
+| Press | Result |
+|-------|--------|
+| Short press | Approves the waiting sign-in request |
+| Hold 10–30 s, then let go | Clears all passwords and signs everyone out. Wi-Fi and other settings are kept |
+| Hold 30 s | Factory reset: erases every setting and restarts with the open setup hotspot |
+
+The LED is solid while the button is held and blinks fast after 10 s.
 
 ## Updating over Wi-Fi
 
@@ -80,7 +117,8 @@ it after 30 s of normal running. If the new firmware crashes or resets
 before then, the device automatically goes back to the previous version.
 The Firmware page also offers **Switch back** to the previous version.
 
-The upload is rejected if the file isn't DMX-Deck firmware, is the
+Updates keep all settings, passwords and sign-ins. The upload needs the
+admin sign-in, and is rejected if the file isn't DMX-Deck firmware, is the
 `.merged.bin` USB image, or was built for a different ESP32 model.
 
 ## Known issues
@@ -99,8 +137,8 @@ The upload is rejected if the file isn't DMX-Deck firmware, is the
 ## Development stages
 
 0. Toolchain + hello sketch ✅
-1. Web UI, Wi-Fi (with fallback hotspot), OTA updates, settings, login ← **current**
-2. DMX transmit, listen, gap-listening, automatic console hand-off, fades
+1. Web UI, Wi-Fi (with fallback hotspot), OTA updates, settings, sign-in ✅
+2. DMX transmit, listen, gap-listening, automatic console hand-off, fades ← **next**
 3. Stream Deck over USB host (S3 only)
 4. Port to the ESP32-S3 Feather
 5. Integration, one feature at a time, then a soak test
