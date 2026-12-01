@@ -618,7 +618,7 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <label for="start">First channel (the light's DMX address)</label>
       <div class="row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
         <button class="touch-button" style="min-height:52px;padding:10px 16px" onclick="setStart()">Set</button></div>
-      <p class="hint">The 16 faders below control this channel and the 15 after it. In columns, drag a fader by its round handle; in rows, drag sideways. While dragging, move your finger away from the fader for finer control.</p>
+      <p class="hint">The 16 faders below control this channel and the 15 after it. Drag a fader by its round handle; touches elsewhere scroll the page. While dragging, move your finger away from the fader for finer control.</p>
     </div>
     <div class="seg" id="layout" style="margin-bottom:14px">
       <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>
@@ -665,32 +665,24 @@ function build(start){
 }
 function setVal(i,v){ vals[i]=v; $('f'+i).style.setProperty('--f',v/255); $('v'+i).textContent=v; }
 
-// Fader drag. Rows: a vertical swipe scrolls the page and only a sideways drag
-// moves the level. Columns: drag up/down on the fader. Either way the level
-// moves relative to where it was (a tap never jumps it), and moving your
-// finger away from the fader while dragging gives 1/2, 1/4, 1/8 speed.
+// Fader drag, like a physical fader: grab the round handle and slide it.
+// Touches anywhere else scroll the page. The level moves relative to where
+// it was, and moving your finger away from the fader while dragging gives
+// 1/2, 1/4, 1/8 speed for fine control.
 function fader(i){
   const el=$('f'+i), label=$('row'+i).querySelector('b'), name=label.textContent;
   let d=null;
   const gainFor=off=>{ off=Math.abs(off); return off<50?1:off<110?2:off<170?4:8; };
   el.onpointerdown=e=>{
-    if(st&&st.walk===st.start+i) return;
+    if((st&&st.walk===st.start+i)||!e.target.closest('.knob')) return;
     const cols=$('sliders').classList.contains('cols'), r=el.getBoundingClientRect();
-    d={id:e.pointerId,cols,x:e.clientX,y:e.clientY,v:vals[i],on:false,
+    d={id:e.pointerId,cols,x:e.clientX,y:e.clientY,v:vals[i],
        mid:cols?r.left+r.width/2:r.top+r.height/2, len:(cols?r.height:r.width)-40};
-    if(cols){                       // columns: only the handle grabs; anywhere else scrolls the page
-      if(!e.target.closest('.knob')){ d=null; return; }
-      d.on=true; dragging=i; el.setPointerCapture(e.pointerId);
-    }
+    dragging=i; el.setPointerCapture(e.pointerId);
   };
   el.onpointermove=e=>{
     if(!d||e.pointerId!==d.id) return;
-    const along=d.cols?d.y-e.clientY:e.clientX-d.x, across=d.cols?e.clientX-d.x:e.clientY-d.y;
-    if(!d.on){
-      if(Math.abs(along)<8||Math.abs(along)<Math.abs(across)) return;   // not (yet) a drag along the fader
-      d.on=true; d.x=e.clientX; d.y=e.clientY; dragging=i; el.setPointerCapture(e.pointerId);
-      return;
-    }
+    const along=d.cols?d.y-e.clientY:e.clientX-d.x;
     const g=gainFor((d.cols?e.clientX:e.clientY)-d.mid);
     d.v=Math.max(0,Math.min(255,d.v+along*255/d.len/g)); d.x=e.clientX; d.y=e.clientY;
     label.textContent=g>1?'1/'+g+'×':name;

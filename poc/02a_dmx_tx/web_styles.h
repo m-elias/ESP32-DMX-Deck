@@ -381,8 +381,8 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
 .strips.cols.c16 { grid-template-columns:repeat(16, 1fr); }                           /* 1 row of 16 */
 .strips.cols .strip { display:flex; flex-direction:column; align-items:center; gap:6px; font-size:.85em; }
 .strips.cols .fader { width:44px; height:220px; touch-action:pan-y; }   /* swipes on the track scroll the page */
-.strips.cols .fader .knob { touch-action:none; }                          /* only the handle grabs */
-.strips.cols .fader .knob::after { content:""; position:absolute; inset:-6px; border-radius:50%; }  /* a bit bigger to grab, no overlap */
+.fader .knob { touch-action:none; }                                     /* only the handle grabs */
+.fader .knob::after { content:""; position:absolute; inset:-6px; border-radius:50%; }  /* a bit bigger to grab, no overlap */
 .strips.cols .fader::before { top:0; bottom:0; left:18px; width:8px; }
 .strips.cols .fader .fill { left:18px; width:8px; bottom:0; height:calc(20px + (100% - 40px) * var(--f)); }
 .strips.cols .fader .knob { left:2px; bottom:calc((100% - 40px) * var(--f)); }
