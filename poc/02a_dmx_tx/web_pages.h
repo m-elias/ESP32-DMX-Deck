@@ -618,9 +618,12 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <label for="start">First channel (the light's DMX address)</label>
       <div class="row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
         <button class="touch-button" style="min-height:52px;padding:10px 16px" onclick="setStart()">Show</button></div>
-      <p class="hint">The sliders control this channel and the 15 after it. Drag sideways to change a level; swipe up or down to scroll. While dragging, move your finger up or down away from the fader for finer control.</p>
+      <p class="hint">The faders control this channel and the 15 after it. Drag along a fader to change it; while dragging, move your finger away from the fader for finer control.</p>
     </div>
-    <div id="sliders"></div>
+    <div class="seg" id="layout" style="margin-bottom:14px">
+      <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>
+    </div>
+    <div id="sliders" class="strips rows"></div>
   </div>
 
   <div class="card">
@@ -638,39 +641,57 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
 const $=id=>document.getElementById(id);
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
 async function post(url,data){return fetch(url,{method:'POST',body:new URLSearchParams(data)});}
-let st=null, dragging=-1, pending={}, ws=null;
+let st=null, dragging=-1, pending={}, ws=null, vals=new Array(16).fill(0);
+// ---- layout: rows (phone) or columns like a console (tablet/desktop) ----
+let layout='auto'; try{ layout=localStorage.getItem('faderLayout')||'auto'; }catch(e){}
+function applyLayout(){
+  const cols=layout=='cols'||(layout=='auto'&&window.innerWidth>=700);
+  $('sliders').className='strips '+(cols?'cols':'rows');
+  document.querySelectorAll('#layout button').forEach(b=>b.className=b.dataset.l==layout?'on':'');
+}
+document.querySelectorAll('#layout button').forEach(b=>b.onclick=()=>{
+  layout=b.dataset.l; try{ localStorage.setItem('faderLayout',layout); }catch(e){} applyLayout(); });
+window.addEventListener('resize',applyLayout); applyLayout();
+
 function build(start){
   let h='';
-  for(let i=0;i<16;i++) h+=`<div class="ch" id="row${i}"><b>Ch ${start+i}</b>`+
-    `<input type="range" min="0" max="255" id="s${i}"><span class="v" id="v${i}">0</span></div>`;
+  for(let i=0;i<16;i++) h+=`<div class="strip" id="row${i}"><b>Ch ${start+i}</b>`+
+    `<div class="fader" id="f${i}"><div class="fill"></div><div class="knob"></div></div><span class="v" id="v${i}">0</span></div>`;
   $('sliders').innerHTML=h;
-  for(let i=0;i<16;i++) fader($('row'+i),$('s'+i),i);
+  for(let i=0;i<16;i++) fader(i);
 }
-// Touch-friendly fader: a vertical swipe scrolls the page; only a sideways
-// drag moves the level, relative to where it was (a tap never jumps it).
-// Fine control: once dragging, move your finger up or down away from the
-// fader and it moves 1/2, 1/4 or 1/8 as fast (like pro audio apps).
-function fader(row,s,i){
+function setVal(i,v){ vals[i]=v; $('f'+i).style.setProperty('--f',v/255); $('v'+i).textContent=v; }
+
+// Fader drag. Rows: a vertical swipe scrolls the page and only a sideways drag
+// moves the level. Columns: drag up/down on the fader. Either way the level
+// moves relative to where it was (a tap never jumps it), and moving your
+// finger away from the fader while dragging gives 1/2, 1/4, 1/8 speed.
+function fader(i){
+  const el=$('f'+i), label=$('row'+i).querySelector('b'), name=label.textContent;
   let d=null;
-  const label=row.querySelector('b'), name=label.textContent;
-  const gainFor=dy=>{ dy=Math.abs(dy); return dy<50?1:dy<110?2:dy<170?4:8; };
-  row.onpointerdown=e=>{ if(s.disabled) return; d={id:e.pointerId,x:e.clientX,y:e.clientY,v:+s.value,on:false}; };
-  row.onpointermove=e=>{
+  const gainFor=off=>{ off=Math.abs(off); return off<50?1:off<110?2:off<170?4:8; };
+  el.onpointerdown=e=>{
+    if(st&&st.walk===st.start+i) return;
+    const cols=$('sliders').classList.contains('cols'), r=el.getBoundingClientRect();
+    d={id:e.pointerId,cols,x:e.clientX,y:e.clientY,v:vals[i],on:false,
+       mid:cols?r.left+r.width/2:r.top+r.height/2, len:(cols?r.height:r.width)-40};
+    if(cols){ d.on=true; dragging=i; el.setPointerCapture(e.pointerId); }   // vertical drags belong to the fader
+  };
+  el.onpointermove=e=>{
     if(!d||e.pointerId!==d.id) return;
-    const dx=e.clientX-d.x, dy=e.clientY-d.y;
+    const along=d.cols?d.y-e.clientY:e.clientX-d.x, across=d.cols?e.clientX-d.x:e.clientY-d.y;
     if(!d.on){
-      if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(dy)) return;   // not (yet) a sideways drag
-      d.on=true; d.x=e.clientX; d.y0=row.getBoundingClientRect().top+row.offsetHeight/2;
-      dragging=i; row.setPointerCapture(e.pointerId);
+      if(Math.abs(along)<8||Math.abs(along)<Math.abs(across)) return;   // not (yet) a drag along the fader
+      d.on=true; d.x=e.clientX; d.y=e.clientY; dragging=i; el.setPointerCapture(e.pointerId);
       return;
     }
-    const g=gainFor(e.clientY-d.y0);
-    d.v=Math.max(0,Math.min(255,d.v+(e.clientX-d.x)*255/s.clientWidth/g)); d.x=e.clientX;
-    label.textContent=g>1?'1/'+g+' ×':name;
+    const g=gainFor((d.cols?e.clientX:e.clientY)-d.mid);
+    d.v=Math.max(0,Math.min(255,d.v+along*255/d.len/g)); d.x=e.clientX; d.y=e.clientY;
+    label.textContent=g>1?'1/'+g+'×':name;
     const v=Math.round(d.v);
-    if(v!=s.value){ s.value=v; $('v'+i).textContent=v; pending[st.start+i]=v; }
+    if(v!=vals[i]){ setVal(i,v); pending[st.start+i]=v; }
   };
-  row.onpointerup=row.onpointercancel=()=>{ d=null; label.textContent=name; if(dragging===i) dragging=-1; };
+  el.onpointerup=el.onpointercancel=()=>{ d=null; label.textContent=name; if(dragging===i) dragging=-1; };
 }
 // Slider moves go out over the live connection, newest value per channel, every 40 ms.
 setInterval(()=>{
@@ -686,9 +707,8 @@ function show(s){
   for(let i=0;i<16;i++){
     // The walk channel shows what is actually sent (full); its own level comes back after.
     const w=s.walk===s.start+i;
-    if(i!==dragging && !((s.start+i) in pending)){ $('s'+i).value=w?255:s.levels[i]; $('v'+i).textContent=w?255:s.levels[i]; }
-    $('s'+i).disabled=w;
-    $('row'+i).className='ch'+(w?' walk':'');
+    if(i!==dragging && !((s.start+i) in pending)) setVal(i,w?255:s.levels[i]);
+    $('row'+i).className='strip'+(w?' walk':'');
   }
   $('walkBtn').textContent=s.walk?'Stop walk (now Ch '+s.walk+')':'Channel walk';
 }
