@@ -813,7 +813,21 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <div class="form-group">
       <label for="fade">Default fade time (seconds)</label>
       <input type="number" id="fade" min="0" max="60" step="0.1" data-bstep="0.5" inputmode="decimal">
-      <p class="hint">Used by scenes without their own fade time. (Fades arrive in a later update; scenes switch instantly for now.)</p>
+      <p class="hint">Used by scenes without their own fade time, when the Fade key is on Normal. 0 = instant.</p>
+    </div>
+    <div class="form-group">
+      <label for="fast">Fast fade (seconds)</label>
+      <input type="number" id="fast" min="0" max="60" step="0.1" data-bstep="0.5" inputmode="decimal">
+    </div>
+    <div class="form-group">
+      <label for="slow">Slow fade (seconds)</label>
+      <input type="number" id="slow" min="0" max="60" step="0.1" data-bstep="0.5" inputmode="decimal">
+      <p class="hint">The Fade key cycles Fast / Normal / Slow for every scene recall.</p>
+    </div>
+    <div class="form-group">
+      <label for="mstep">Master step (%)</label>
+      <input type="number" id="mstep" min="1" max="50" step="1" inputmode="numeric">
+      <p class="hint">How much Master − / + changes the whole stage per press.</p>
     </div>
     <h2 style="color:#2c3e50;border-color:#ecf0f1;margin-top:20px">Channel names</h2>
     <p class="hint">Shown on the faders instead of channel numbers, e.g. "Choir L". Up to 12 characters; long names wrap to two lines. Leave blank to show the number.</p>
@@ -840,13 +854,14 @@ const $=id=>document.getElementById(id);
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
 function show(s){
   $('first').value=s.first; $('fade').value=s.fade;
+  $('fast').value=s.fast; $('slow').value=s.slow; $('mstep').value=s.mstep;
   $('names').innerHTML=s.names.map((n,i)=>`<div class="form-group"><label for="n${i}">Ch ${i+1} <small>(DMX ${s.first+i})</small></label>`+
     `<input type="text" id="n${i}" maxlength="12" autocomplete="off"></div>`).join('');
   s.names.forEach((n,i)=>$('n'+i).value=n);
 }
 async function load(){ try{ show(await (await fetch('/api/settings/dmx')).json()); }catch(e){} }
 async function save(){
-  const d={first:$('first').value,fade:$('fade').value};
+  const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value};
   for(let i=0;i<16;i++) d['n'+i]=$('n'+i).value;
   const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
   if(!r.ok){ msg(await r.text(),false); return; }
@@ -939,8 +954,8 @@ const strips=Strips($('faders'),$('layout'),(i,v)=>{ markDirty(); if($('prev').c
 
 function keyHtml(name,active){ return `<div class="key${active?' active':''}">${esc(name)}</div>`; }
 function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed(1)+' s)':'fade '+f.toFixed(1)+' s'; }
-// The page mirrors the 15-key deck (5x3, same order). Keys other than the
-// scenes arrive with the fade engine and the deck (Stage 5); shown dimmed until then.
+// The page mirrors the 15-key deck (5x3, same order). Deck brightness and
+// Lock arrive with the deck (Stage 5); shown dimmed until then.
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
 const OTHER={'m-':'Master −','m+':'Master +','b-':'Deck ☀ −','b+':'Deck ☀ +','fade':'Fade','lock':'Lock','ip':'Status'};
 function render(){
@@ -959,6 +974,8 @@ function render(){
       return `<button class="${cls}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
     }
     if(k=='ip') return `<a class="dkey other" href="/" title="Status">${OTHER[k]}</a>`;
+    if(k=='m-'||k=='m+') return `<button class="dkey fn" onclick="fnKey('m=${k=='m+'?1:-1}')">${OTHER[k]}<small>${data.master}%</small></button>`;
+    if(k=='fade') return `<button class="dkey fn" onclick="fnKey('f=1')">Fade<small>${data.fmode}</small></button>`;
     return `<button class="dkey other" disabled title="Coming with the deck">${OTHER[k]}</button>`;
   }).join('');
 }
@@ -971,6 +988,7 @@ function editModeChanged(){
   render();
 }
 async function outputOn(){ const r=await post('/api/dmx/output',{on:'1'}); if(r.ok){ data.output=true; render(); } }
+function fnKey(cmd){ if($('editMode').checked) return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function keyTap(n){
   if($('editMode').checked){ if(data.scenes[n-1].edit) openEditor(n); return; }
   recall(n);
@@ -1047,7 +1065,8 @@ function connect(){
     if(!data) return;
     data.stage=s.stage;
     if(s.sv!==data.sv){ load(); return; }                  // a scene or setting was saved somewhere
-    if(s.active!==data.active||s.on!==data.output){ data.active=s.active; data.output=s.on; render(); }
+    if(s.active!==data.active||s.on!==data.output||s.master!==data.master||s.fmode!==data.fmode){
+      data.active=s.active; data.output=s.on; data.master=s.master; data.fmode=s.fmode; render(); }
   };
   ws.onclose=()=>{
     fetch('/api/scenes').catch(()=>{}).finally(()=>{ if(ws.readyState!==1) lostContact(true); });

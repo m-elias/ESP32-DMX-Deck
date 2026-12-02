@@ -170,6 +170,8 @@ static String dmxJson() {
   for (int i = 0; i < 16; i++) { if (i) j += ','; j += String(dmx::get(s_dmxStart + i)); }
   // Scenes page: active scene, scene-list version, and the scene channels on stage
   j += "],\"active\":" + String(scenes::active()) + ",\"sv\":" + String(scenes::version());
+  j += ",\"master\":" + String(scenes::master()) + ",\"fmode\":\"" + scenes::fadeModeName() + "\"";
+  j += ",\"fading\":" + String(scenes::fading() ? "true" : "false");
   j += ",\"stage\":[";
   for (int i = 0; i < scenes::CHANNELS; i++) { if (i) j += ','; j += String(dmx::get(scenes::firstChannel() + i)); }
   return j + "]}";
@@ -193,6 +195,8 @@ static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type
     if (!eq) return;
     *eq = 0;
     if (!strcmp(buf, "r")) scenes::recall(atoi(eq + 1));          // "r=<scene>": recall
+    else if (!strcmp(buf, "m")) scenes::masterStep(atoi(eq + 1)); // "m=1" / "m=-1": master step
+    else if (!strcmp(buf, "f")) scenes::cycleFadeMode();          // "f=1": Fast / Normal / Slow
     else dmx::set(atoi(buf), (uint8_t)constrain(atoi(eq + 1), 0, 255));   // "<channel>=<level>"
   }
 }
@@ -308,6 +312,9 @@ static void addSceneRoutes() {
     for (int i = 0; i < scenes::CHANNELS; i++) names[i] = formArg(r, ("n" + String(i)).c_str());
     String fade = formArg(r, "fade");
     String e = scenes::saveSettings(intArg(r, "first", 1), names, (uint16_t)lroundf(fade.toFloat() * 10));
+    if (e.isEmpty() && formArg(r, "fast").length())
+      e = scenes::saveFadeSettings((uint16_t)lroundf(formArg(r, "fast").toFloat() * 10),
+                                   (uint16_t)lroundf(formArg(r, "slow").toFloat() * 10), intArg(r, "mstep", 10));
     if (e.length()) r->send(400, "text/plain", e); else sendJson(r, scenes::settingsJson());
   });
 }

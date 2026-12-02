@@ -30,6 +30,10 @@ void walkStart(int first, int last, uint32_t stepMs);
 void walkStop();
 int  walkChannel();
 
+// Called by the DMX task before every frame (~40 times a second), e.g. to
+// step a fade. Keep it short; it runs on the DMX task.
+void setFrameHook(void (*hook)(uint32_t nowMs));
+
 int   frameSlots();                      // channels sent per frame
 float framesPerSecond();
 

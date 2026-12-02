@@ -415,6 +415,9 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
 .dkey:active { transform:scale(.93); }
 .dkey.active { background:#2ecc71; color:#000; }
 .dkey.other { color:#777; font-weight:normal; }
+.dkey.fn { flex-direction:column; color:#ddd; font-weight:normal; }
+.dkey small { display:block; font-weight:bold; color:#fff; font-size:1.15em; margin-top:.2em; }
+.deck.editing .dkey.fn { opacity:.35; }
 .dkey.other:disabled { cursor:default; }
 a.dkey.other { color:#bbb; }
 .deck.editing .dkey.other { opacity:.35; }

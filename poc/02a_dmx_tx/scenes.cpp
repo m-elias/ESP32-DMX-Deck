@@ -16,6 +16,45 @@ static volatile uint32_t s_version = 1;
 static int         s_first = 1;
 static String      s_chName[CHANNELS];
 static uint16_t    s_defaultFade = 30;      // 3.0 s
+static uint16_t    s_fastDs = 5, s_slowDs = 80;   // 0.5 s, 8 s
+static int         s_masterStep = 10;       // %
+
+// ---- fade engine (runs on the DMX task, ~40 steps a second) ----
+static portMUX_TYPE fmux = portMUX_INITIALIZER_UNLOCKED;
+static float    f_from[CHANNELS], f_to[CHANNELS];   // crossfade start/end (end = scene at 100%)
+static uint32_t f_start = 0, f_dur = 0;
+static volatile bool f_fading = false;
+static volatile bool f_engaged = false;   // the engine owns the scene channels (after a recall)
+static int      s_master = 100;             // target %
+static float    m_now = 100, m_from = 100;  // master ramps over 250 ms
+static uint32_t m_start = 0;
+static bool     m_ramping = false;
+static int      s_fadeMode = 1;             // Normal
+
+static void frameHook(uint32_t now) {
+  if (!f_engaged) return;
+  float lv[CHANNELS], m;
+  bool write = false;
+  portENTER_CRITICAL(&fmux);
+  if (f_fading) {
+    float t = f_dur ? (float)(now - f_start) / f_dur : 1.0f;
+    if (t >= 1) { t = 1; f_fading = false; }
+    for (int i = 0; i < CHANNELS; i++) lv[i] = f_from[i] + (f_to[i] - f_from[i]) * t;
+    write = true;
+  } else {
+    for (int i = 0; i < CHANNELS; i++) lv[i] = f_to[i];
+  }
+  if (m_ramping) {
+    float t = (float)(now - m_start) / 250;
+    if (t >= 1) { t = 1; m_ramping = false; }
+    m_now = m_from + (s_master - m_from) * t;
+    write = true;
+  }
+  m = m_now;
+  portEXIT_CRITICAL(&fmux);
+  if (!write) return;
+  for (int i = 0; i < CHANNELS; i++) dmx::set(s_first + i, (uint8_t)lroundf(lv[i] * m / 100.0f));
+}
 
 static void logf(const char *fmt, ...) {
   char buf[160];
@@ -42,6 +81,10 @@ void begin() {
   defaults(1, s_scene[0]);          // Off is fixed
   s_first = prefs.getInt("first", 1);
   s_defaultFade = prefs.getUShort("fade", 30);
+  s_fastDs = prefs.getUShort("fast", 5);
+  s_slowDs = prefs.getUShort("slow", 80);
+  s_masterStep = prefs.getInt("mstep", 10);
+  dmx::setFrameHook(frameHook);
   String names = prefs.getString("chnames", "");
   int from = 0;
   for (int i = 0; i < CHANNELS; i++) {
@@ -85,10 +128,37 @@ String save(int n, const String &name, const uint8_t *levels, uint16_t fadeDs,
 void recall(int n) {
   if (n < 1 || n > COUNT) return;
   const Scene &s = s_scene[n - 1];
-  for (int i = 0; i < CHANNELS; i++) dmx::set(s_first + i, s.level[i]);
+  const uint16_t ds = s_fadeMode == 0 ? s_fastDs : s_fadeMode == 2 ? s_slowDs
+                    : (s.fadeDs == FADE_DEFAULT ? s_defaultFade : s.fadeDs);
+  portENTER_CRITICAL(&fmux);
+  // From whatever is on stage now (master included) to the scene at 100%.
+  for (int i = 0; i < CHANNELS; i++) { f_from[i] = dmx::get(s_first + i); f_to[i] = s.level[i]; }
+  f_start = millis(); f_dur = ds * 100UL; f_fading = true; f_engaged = true;
+  s_master = 100; m_now = 100; m_ramping = false;
+  portEXIT_CRITICAL(&fmux);
   s_active = n;
-  logf("recalled scene %d \"%s\"%s", n, s.name, dmx::output() ? "" : " (DMX output is off)");
+  logf("recall scene %d \"%s\", fade %.1f s (%s)%s", n, s.name, ds / 10.0, fadeModeName(),
+       dmx::output() ? "" : " (DMX output is off)");
 }
+
+int master() { return s_master; }
+void masterStep(int dir) {
+  portENTER_CRITICAL(&fmux);
+  int m = constrain(s_master + (dir > 0 ? s_masterStep : -s_masterStep), 0, 100);
+  if (m != s_master) {
+    if (!f_engaged) {      // nothing recalled yet: take the stage as it is now as 100 %
+      for (int i = 0; i < CHANNELS; i++) f_to[i] = dmx::get(s_first + i);
+      f_engaged = true;
+    }
+    m_from = m_now; s_master = m; m_start = millis(); m_ramping = true;
+  }
+  portEXIT_CRITICAL(&fmux);
+  logf("master %d%%", s_master);
+}
+int fadeMode() { return s_fadeMode; }
+const char *fadeModeName() { return s_fadeMode == 0 ? "Fast" : s_fadeMode == 2 ? "Slow" : "Normal"; }
+void cycleFadeMode() { s_fadeMode = (s_fadeMode + 1) % 3; logf("fade: %s", fadeModeName()); }
+bool fading() { return f_fading; }
 
 int active() { return s_active; }
 void setActive(int n) { if (n >= 1 && n <= COUNT) s_active = n; }
@@ -125,6 +195,15 @@ String saveSettings(int first, const String names[CHANNELS], uint16_t defaultFad
   return String();
 }
 
+String saveFadeSettings(uint16_t fastDs, uint16_t slowDs, int masterStep) {
+  if (fastDs > 600 || slowDs > 600) return "Fade times can be up to 60 s.";
+  if (masterStep < 1 || masterStep > 50) return "Master step must be 1-50 %.";
+  s_fastDs = fastDs; s_slowDs = slowDs; s_masterStep = masterStep;
+  prefs.putUShort("fast", fastDs); prefs.putUShort("slow", slowDs); prefs.putInt("mstep", masterStep);
+  s_version++;
+  return String();
+}
+
 static String levelsJson(const uint8_t *lv) {
   String j = "[";
   for (int i = 0; i < CHANNELS; i++) { if (i) j += ','; j += String(lv[i]); }
@@ -132,7 +211,9 @@ static String levelsJson(const uint8_t *lv) {
 }
 
 String settingsJson() {
-  String j = "{\"first\":" + String(s_first) + ",\"fade\":" + String(s_defaultFade / 10.0, 1) + ",\"names\":[";
+  String j = "{\"first\":" + String(s_first) + ",\"fade\":" + String(s_defaultFade / 10.0, 1);
+  j += ",\"fast\":" + String(s_fastDs / 10.0, 1) + ",\"slow\":" + String(s_slowDs / 10.0, 1);
+  j += ",\"mstep\":" + String(s_masterStep) + ",\"names\":[";
   for (int i = 0; i < CHANNELS; i++) { if (i) j += ','; j += "\"" + net::jsonEscape(s_chName[i]) + "\""; }
   return j + "]}";
 }
@@ -143,6 +224,7 @@ String json(auth::Role role) {
   String j = "{\"role\":\"" + String(auth::roleName(role)) + "\"";
   j += ",\"output\":" + String(dmx::output() ? "true" : "false");
   j += ",\"active\":" + String(s_active) + ",\"sv\":" + String(s_version);
+  j += ",\"master\":" + String(s_master) + ",\"fmode\":\"" + fadeModeName() + "\"";
   j += ",\"settings\":" + settingsJson();
   j += ",\"stage\":" + levelsJson(stage);
   j += ",\"scenes\":[";

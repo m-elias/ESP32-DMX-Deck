@@ -31,6 +31,7 @@ static volatile int   s_highest = MIN_SLOTS;    // highest channel used so far
 static volatile int   s_walkFirst = 0, s_walkLast = 0, s_walkCh = 0;
 static volatile uint32_t s_walkStep = 2000, s_walkStart = 0;
 static volatile float s_fps = 0;
+static void (*s_hook)(uint32_t) = nullptr;
 
 static void logf(const char *fmt, ...) {
   char buf[128];
@@ -60,6 +61,8 @@ static void txTask(void *) {
   TickType_t last = xTaskGetTickCount();
   uint32_t frames = 0, windowStart = millis();
   for (;;) {
+    if (s_hook) s_hook(millis());            // fades, master level
+
     // Channel walk
     if (s_walkFirst) {
       uint32_t i = (millis() - s_walkStart) / s_walkStep;
@@ -132,6 +135,8 @@ void walkStart(int first, int last, uint32_t stepMs) {
 }
 void walkStop()    { if (s_walkFirst) logf("channel walk stopped"); s_walkFirst = 0; }
 int  walkChannel() { return s_walkCh; }
+
+void setFrameHook(void (*hook)(uint32_t)) { s_hook = hook; }
 
 int   frameSlots()      { return s_highest; }
 float framesPerSecond() { return s_on ? s_fps : 0; }
