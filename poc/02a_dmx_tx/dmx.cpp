@@ -63,12 +63,15 @@ static void rxError(hardwareSerial_error_t e) {
   if (s_txing) { s_rxIdx = 0; return; }         // our own frame: not listening
   if (e != UART_BREAK_ERROR) { s_inErr++; return; }
   rxDrain();                                    // the rest of the frame that just ended
-  if (s_rxIdx > 1) {
-    if (s_rx[0] == 0) {
-      int slots = s_rxIdx - 1;
+  // The BREAK itself arrives as one 0x00 byte at the start of the buffer, so
+  // the start code is s_rx[1] and channel 1 is s_rx[2]. (Seen with a real
+  // console: its channel 1 showed up as channel 2, 48 channels as 49.)
+  if (s_rxIdx > 2) {
+    if (s_rx[1] == 0) {
+      int slots = s_rxIdx - 2;
       if (slots > UNIVERSE) slots = UNIVERSE;
       portENTER_CRITICAL(&mux);
-      memcpy(s_in + 1, s_rx + 1, slots);
+      memcpy(s_in + 1, s_rx + 2, slots);
       portEXIT_CRITICAL(&mux);
       s_inSlots = slots; s_inFrames++; s_inPrevMs = s_inLastMs; s_inLastMs = millis(); s_inEver = true;
     } else {
