@@ -417,7 +417,7 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
 .seg button.on { background:#3498db; color:#fff; }
 .btn-row { display:flex; gap:10px; flex-wrap:wrap; }
 .btn-row .touch-button { flex:1; min-width:120px; }
-input[type="file"] { width:100%; font-size:16px; padding:12px; border:2px dashed #bdc3c7; border-radius:8px; background:#fff; }
+.file-name { margin:8px 0 0; font-weight:bold; overflow-wrap:anywhere; }
 .status-item { gap:12px; flex-wrap:wrap; align-items:center; }
 .status-item span:last-child { text-align:right; margin-left:auto; }
 .status a, .card a.addr { color:inherit; font-weight:600; text-decoration:underline; }

@@ -311,8 +311,13 @@ const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware - " APP_NAME) R"rawlite
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Install an update</h2>
     <div class="form-group">
-      <label for="file">Firmware file (.bin)</label>
-      <input type="file" id="file" accept=".bin,application/octet-stream">
+      <label>Firmware file (.bin)</label>
+      <input type="file" id="file" accept=".bin,application/octet-stream" style="display:none"
+             onchange="$('fileName').textContent=this.files[0]?this.files[0].name:'No file chosen'">
+      <button class="touch-button secondary" onclick="$('file').click()">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="white" style="margin-right:8px">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6m4 18H6V4h7v5h5v11Z"/></svg>Choose file</button>
+      <p class="file-name" id="fileName">No file chosen</p>
       <p class="hint">Use the plain <b>.bin</b> file, not the .merged.bin used for USB flashing.</p>
     </div>
     <div class="progress" id="progWrap" style="display:none"><div class="bar" id="bar"></div></div>
