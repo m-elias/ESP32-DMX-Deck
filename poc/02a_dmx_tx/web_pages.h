@@ -45,6 +45,12 @@
   "b.onpointerdown=e=>{e.preventDefault();step(d);t=setTimeout(()=>{t=setInterval(()=>step(d),80);},400);};" \
   "b.onpointerup=b.onpointerleave=b.onpointercancel=stop;});});}" \
   "document.addEventListener('DOMContentLoaded',steppers);" \
+  "try{history.scrollRestoration='manual';}catch(e){}" \
+  "addEventListener('pagehide',()=>{try{sessionStorage.setItem('y:'+location.pathname,scrollY);}catch(e){}});" \
+  "addEventListener('load',()=>{let y=0,nav=performance.getEntriesByType('navigation')[0];" \
+  "try{y=+sessionStorage.getItem('y:'+location.pathname)||0;}catch(e){}" \
+  "if(!y||!nav||nav.type!=='back_forward')return;let n=0;" \
+  "const f=()=>{if(document.documentElement.scrollHeight-innerHeight>=y||n++>90){scrollTo(0,y);return;}requestAnimationFrame(f);};f();});" \
   "function sigHtml(r){if(!r)return '—';" \
   "const L=r>=-55?['Excellent','#27ae60']:r>=-67?['Good','#7cb342']:r>=-75?['Weak','#f39c12']:['Poor','#e74c3c'];" \
   "const w=Math.max(5,Math.min(100,(r+90)*2));" \
@@ -156,10 +162,11 @@ loadMe(); poll(); setInterval(poll,2000);
 
 const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - " APP_NAME) R"rawliteral(
 <body><div class="container">
-  <a class="touch-button secondary home-btn" href="/">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="white" style="margin-right:8px">
-      <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home</a>
-  <h1>Network</h1>
+  <div class="topbar">
+    <a class="touch-button secondary home-btn" href="/" title="Home" aria-label="Home">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></a>
+    <h1>Network</h1>
+  </div>
   <div id="msg" class="status"></div>
 
   <div class="card">
@@ -296,10 +303,11 @@ load(); setInterval(load,2000);
 
 const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware - " APP_NAME) R"rawliteral(
 <body><div class="container">
-  <a class="touch-button secondary home-btn" href="/">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="white" style="margin-right:8px">
-      <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home</a>
-  <h1>Firmware</h1>
+  <div class="topbar">
+    <a class="touch-button secondary home-btn" href="/" title="Home" aria-label="Home">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></a>
+    <h1>Firmware</h1>
+  </div>
   <div id="msg" class="status"></div>
 
   <div class="card">
@@ -531,10 +539,11 @@ async function ask(){
 
 const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
 <body><div class="container">
-  <a class="touch-button secondary home-btn" href="/">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="white" style="margin-right:8px">
-      <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home</a>
-  <h1>Users &amp; Sign-in</h1>
+  <div class="topbar">
+    <a class="touch-button secondary home-btn" href="/" title="Home" aria-label="Home">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></a>
+    <h1>Users &amp; Sign-in</h1>
+  </div>
   <div id="msg" class="status"></div>
 
   <div class="card">
@@ -633,10 +642,11 @@ load(); setInterval(load,3000);
 
 const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
 <body><div class="container">
-  <a class="touch-button secondary home-btn" href="/">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="white" style="margin-right:8px">
-      <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home</a>
-  <h1>DMX Test</h1>
+  <div class="topbar">
+    <a class="touch-button secondary home-btn" href="/" title="Home" aria-label="Home">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></a>
+    <h1>DMX Test</h1>
+  </div>
   <div id="msg" class="status"></div>
 
   <div class="card">
@@ -787,10 +797,11 @@ function Strips(box,bar,onChange){
 
 const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawliteral(
 <body><div class="container">
-  <a class="touch-button secondary home-btn" href="/">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="white" style="margin-right:8px">
-      <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home</a>
-  <h1>Settings</h1>
+  <div class="topbar">
+    <a class="touch-button secondary home-btn" href="/" title="Home" aria-label="Home">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></a>
+    <h1>Settings</h1>
+  </div>
   <div id="msg" class="status"></div>
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">DMX</h2>
@@ -861,23 +872,24 @@ loadAccent();
 
 const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
 <body><div class="container">
-  <a class="touch-button secondary home-btn" href="/">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="white" style="margin-right:8px">
-      <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home</a>
-  <h1>Scenes</h1>
+  <div class="topbar">
+    <a class="touch-button secondary home-btn" href="/" title="Home" aria-label="Home">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></a>
+    <h1>Scenes</h1>
+  </div>
   <div id="msg" class="status"></div>
   <div class="status warn-box" id="outWarn" style="display:none">DMX output is off, so nothing reaches the lights.
     <button class="touch-button" id="outOnBtn" style="display:none;margin-top:10px" onclick="outputOn()">Turn output on</button>
     <span id="outOnHint"> Ask an admin to switch it on.</span></div>
 
+  <div id="list" class="deck"></div>
   <div class="deck-bar">
-    <span class="hint" style="color:#fff">Tap a scene to recall it, like on the deck.</span>
+    <span class="hint" style="color:#cfd5dd">Tap a scene to recall it, like on the deck.</span>
     <div class="row" id="editSw" style="display:none;gap:8px;color:#fff;flex:none">
       <span>Edit scenes</span>
       <label class="toggle-switch"><input type="checkbox" id="editMode" onchange="editModeChanged()"><span class="toggle-slider"></span></label>
     </div>
   </div>
-  <div id="list" class="deck"></div>
 
   <div class="card" id="editor" style="display:none">
     <h2 style="color:#2c3e50;border-color:#ecf0f1"><span id="edTitle"></span> <span id="dirty" class="dirty" title="Unsaved changes" style="display:none">●</span></h2>

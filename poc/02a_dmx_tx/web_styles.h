@@ -349,6 +349,10 @@ th, td {
 .row input { flex:1; }
 .hint { color:#7f8c8d; font-size:15px; margin:6px 0 0; }
 .home-btn { display:inline-flex; width:auto; min-height:52px; padding:10px 22px; margin:10px 0; }
+/* Page header: compact Home button and the title on one line */
+.topbar { display:flex; align-items:center; gap:12px; margin:4px 0 14px; }
+.topbar .home-btn { width:52px; min-height:52px; padding:0; margin:0; flex:none; justify-content:center; }
+.topbar h1 { flex:1; margin:0; padding-right:64px; text-align:center; overflow-wrap:anywhere; }
 .status-item span:last-child { overflow-wrap:anywhere; min-width:0; }
 #msg { display:none; }
 .progress { height:14px; background:#ecf0f1; border-radius:7px; overflow:hidden; margin:10px 0 4px; }
@@ -400,7 +404,7 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
   font:bold 15px/1.15 system-ui, sans-serif; overflow-wrap:anywhere; overflow:hidden; }
 .key.active { background:#2ecc71; color:#000; }
 /* Scenes page: a copy of the 15-key deck, scaled to the screen */
-.deck-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+.deck-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin:0 auto 15px; max-width:640px; }
 .deck { container-type:inline-size; display:grid; grid-template-columns:repeat(5, 1fr); gap:clamp(6px, 2.2vw, 14px);
   max-width:640px; margin:0 auto 15px; padding:clamp(8px, 3vw, 20px); background:#1b1b1b; border-radius:18px;
   box-shadow:0 4px 12px rgba(0,0,0,.4); }
