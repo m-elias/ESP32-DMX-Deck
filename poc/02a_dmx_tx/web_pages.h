@@ -812,8 +812,12 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Appearance</h2>
     <div class="status-item"><span>Accent colour</span>
-      <input type="color" id="accent" style="width:72px;height:44px;border:0;background:none;padding:0" oninput="previewAccent()"></div>
-    <p class="hint">Buttons, faders and highlights. Default is blue (#3498db).</p>
+      <input type="color" id="accent" style="width:72px;height:44px;border:0;background:none;padding:0" oninput="pickAccent()"></div>
+    <div class="form-group">
+      <label for="accentHex">Hex code</label>
+      <input type="text" id="accentHex" maxlength="7" autocapitalize="none" autocomplete="off" placeholder="#3498db" oninput="typeAccent()">
+      <p class="hint">Buttons, faders and highlights. Pick a colour, or type a hex code like #4395d1. Default is #3498db.</p>
+    </div>
     <div class="btn-row" style="margin-top:10px">
       <button class="touch-button" onclick="saveAccent()">Save colour</button>
       <button class="touch-button secondary" onclick="resetAccent()">Default</button>
@@ -840,12 +844,17 @@ async function save(){
 load();
 let accentDefault='#3498db';
 function previewAccent(){ document.documentElement.style.setProperty('--accent',$('accent').value); }
-async function loadAccent(){ try{ const u=await (await fetch('/api/settings/ui')).json(); accentDefault=u.default; $('accent').value=u.accent; }catch(e){} }
+function pickAccent(){ $('accentHex').value=$('accent').value; previewAccent(); }
+function typeAccent(){
+  let v=$('accentHex').value.trim(); if(v&&v[0]!='#') v='#'+v;
+  if(/^#[0-9a-f]{6}$/i.test(v)){ $('accent').value=v.toLowerCase(); previewAccent(); }
+}
+async function loadAccent(){ try{ const u=await (await fetch('/api/settings/ui')).json(); accentDefault=u.default; $('accent').value=u.accent; $('accentHex').value=u.accent; }catch(e){} }
 async function saveAccent(){
   const r=await fetch('/api/settings/ui',{method:'POST',body:new URLSearchParams({accent:$('accent').value})});
   msg(r.ok?'Accent colour saved.':await r.text(),r.ok);
 }
-function resetAccent(){ $('accent').value=accentDefault; previewAccent(); saveAccent(); }
+function resetAccent(){ $('accent').value=accentDefault; $('accentHex').value=accentDefault; previewAccent(); saveAccent(); }
 loadAccent();
 </script></body></html>)rawliteral";
 

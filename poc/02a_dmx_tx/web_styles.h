@@ -479,10 +479,10 @@ input[type="text"], input[type="number"], input[type="password"], select, .seg b
 .status-item, th, td, .net-list li { border-color:#36414f !important; }
 .touch-button, .stepper button, .seg button.on, .badge, .status.success, .status.error, .status.warn-box { color:var(--on-color); }
 .touch-button svg, .home-btn svg { fill:var(--on-color); }
-.badge.ok { background:#27ae60; }
-.status.success { background:#27ae60; }
+.badge.ok { background:#1e8449; }
+.status.success { background:#1e8449; }
 .toggle-slider:before { background-color:#cfd5dd; }
-input:checked + .toggle-slider { background-color:#27ae60; }
+input:checked + .toggle-slider { background-color:#1e8449; }
 .nav-menu a { color:var(--on-color); }
 .nav-menu svg { fill:var(--on-color); }
 )rawliteral";
