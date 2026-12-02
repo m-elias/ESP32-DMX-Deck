@@ -815,8 +815,8 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <input type="color" id="accent" style="width:72px;height:44px;border:0;background:none;padding:0" oninput="pickAccent()"></div>
     <div class="form-group">
       <label for="accentHex">Hex code</label>
-      <input type="text" id="accentHex" maxlength="7" autocapitalize="none" autocomplete="off" placeholder="#3498db" oninput="typeAccent()">
-      <p class="hint">Buttons, faders and highlights. Pick a colour, or type a hex code like #4395d1. Default is #3498db.</p>
+      <input type="text" id="accentHex" maxlength="7" autocapitalize="none" autocomplete="off" placeholder="#4a8fcc" oninput="typeAccent()">
+      <p class="hint">Buttons, faders and highlights. Pick a colour, or type a hex code like #4395d1. Default is #4a8fcc.</p>
     </div>
     <div class="btn-row" style="margin-top:10px">
       <button class="touch-button" onclick="saveAccent()">Save colour</button>
@@ -842,7 +842,7 @@ async function save(){
   show(await r.json()); msg('DMX settings saved.',true);
 }
 load();
-let accentDefault='#3498db';
+let accentDefault='#4a8fcc';
 function previewAccent(){ document.documentElement.style.setProperty('--accent',$('accent').value); }
 function pickAccent(){ $('accentHex').value=$('accent').value; previewAccent(); }
 function typeAccent(){
@@ -867,7 +867,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
   <h1>Scenes</h1>
   <div id="msg" class="status"></div>
   <div class="status warn-box" id="outWarn" style="display:none">DMX output is off, so nothing reaches the lights.
-    <button class="touch-button" id="outOnBtn" style="display:none;margin-top:10px;background:#fff;color:#e67e22" onclick="outputOn()">Turn output on</button>
+    <button class="touch-button" id="outOnBtn" style="display:none;margin-top:10px;background:#fff;color:#1a1a1a" onclick="outputOn()">Turn output on</button>
     <span id="outOnHint"> Ask an admin to switch it on.</span></div>
 
   <div class="deck-bar">

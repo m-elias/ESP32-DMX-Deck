@@ -264,11 +264,11 @@ static void addAppearanceRoutes() {
     r->send(res);
   });
   server.on("/api/settings/ui", HTTP_GET, [](AsyncWebServerRequest *r) {
-    sendJson(r, "{\"accent\":\"" + (s_accent.length() ? s_accent : String("#3498db")) + "\",\"default\":\"#3498db\"}");
+    sendJson(r, "{\"accent\":\"" + (s_accent.length() ? s_accent : String("#4a8fcc")) + "\",\"default\":\"#4a8fcc\"}");
   });
   server.on("/api/settings/ui", HTTP_POST, [](AsyncWebServerRequest *r) {
     String c = formArg(r, "accent"); c.toLowerCase();
-    if (c == "#3498db" || c.isEmpty()) { s_accent = ""; uiPrefs.remove("accent"); }
+    if (c == "#4a8fcc" || c.isEmpty()) { s_accent = ""; uiPrefs.remove("accent"); }
     else if (!validColour(c)) { r->send(400, "text/plain", "Use a colour like #4395d1."); return; }
     else { s_accent = c; uiPrefs.putString("accent", c); }
     r->send(200, "text/plain", "ok");

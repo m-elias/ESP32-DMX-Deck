@@ -449,8 +449,10 @@ a.dkey.other { color:#bbb; }
 
 /* ---- Dark theme (DMX-Deck): easier on the eyes in a dim booth ---------- */
 /* Accent colour: set by the admin (Settings > Appearance), served as /theme.css */
-:root { color-scheme:dark; --accent:#3498db;
+:root { color-scheme:dark; --accent:#4a8fcc;
   --accent-dk:color-mix(in srgb, var(--accent) 82%, #000);
+  --accent-btn:color-mix(in srgb, var(--accent) 70%, #000);   /* deeper for buttons: light text reaches ~5:1 */
+  --accent-btn-dk:color-mix(in srgb, var(--accent) 58%, #000);
   --accent-lt:color-mix(in srgb, var(--accent) 65%, #fff);
   --on-color:#e6eaef; }                                  /* text on coloured buttons/badges: softer than white */
 body { background:linear-gradient(135deg, #0b1322 0%, #13213a 100%) fixed; }
@@ -485,4 +487,13 @@ input[type="text"], input[type="number"], input[type="password"], select, .seg b
 input:checked + .toggle-slider { background-color:#1e8449; }
 .nav-menu a { color:var(--on-color); }
 .nav-menu svg { fill:var(--on-color); }
+/* Contrast (WCAG AA, 4.5:1) for text on coloured surfaces */
+.touch-button, .stepper button, .seg button.on, .nav-menu a { background:var(--accent-btn); }
+.touch-button:active, .stepper button:active, .nav-menu a:active { background:var(--accent-btn-dk); }
+.touch-button.secondary { background:#4a5567; }
+.touch-button.danger, .status.error { background:#b03a2e; }
+.badge.ok, .status.success, input:checked + .toggle-slider { background:#1a7342; }
+.badge.ap { background:#7d3c98; }
+.badge.warn { background:#f39c12; color:#1a1a1a; }            /* dark text on yellow/orange */
+.status.warn-box { color:#1a1a1a; }
 )rawliteral";
