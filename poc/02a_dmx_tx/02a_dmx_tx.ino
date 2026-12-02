@@ -3,6 +3,13 @@
 // Copyright (C) 2026 Matt Elias
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
+// Stage 2b test plan (console, e.g. the 7016, on the DMX line; Output OFF):
+//  1. DMX Test > DMX input: Signal "receiving", ~20-44 frames/s, channels
+//     per frame shown (a 512-channel console shows 512).
+//  2. Move console faders: the 16 input bars follow. Errors stay ~0.
+//  3. Unplug / switch off the console: "lost N s ago"; levels hold.
+//  4. No signal at all: the console may not be sending DMX512.
+//
 // Stage 2a test plan (DMX shield fitted; light on the DMX output):
 //  1. Admin > DMX Test. Output shows OFF after every start-up.
 //  2. Set "First channel" to the light's DMX address. Switch output ON:
@@ -103,7 +110,7 @@ void setup() {
   while (!Serial && millis() - t0 < 3000) delay(10);
   delay(300);
   Serial.print("\r\n========================================\r\n");
-  Serial.printf(" " APP_BANNER "  |  Stage 2a: DMX output\r\n Firmware: %s\r\n", FW_VERSION);
+  Serial.printf(" " APP_BANNER "  |  Stage 2b: DMX output and input\r\n Firmware: %s\r\n", FW_VERSION);
   Serial.print("========================================\r\n");
 
   settings::begin();

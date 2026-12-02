@@ -680,6 +680,16 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
     </div>
     <p class="hint">Walk: each of the 16 channels goes to full for 2 s in turn, on top of the slider levels. Raise a light's master/dimmer channel first so you can see the colours.</p>
   </div>
+
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">DMX input</h2>
+    <div class="status-item"><span>Signal</span><span id="inSig">…</span></div>
+    <div class="status-item"><span>Frames per second</span><span id="inFps">…</span></div>
+    <div class="status-item"><span>Channels per frame</span><span id="inSlots">…</span></div>
+    <div class="status-item"><span>Other frames / errors</span><span id="inErr">…</span></div>
+    <p class="hint">What a console on the DMX line is sending, for the same 16 channels as above. Listening only works while Output is off.</p>
+    <div id="inStrips" class="strips rows"></div>
+  </div>
 </div>
 <script src="/faders.js?v=)rawliteral" FW_VERSION R"rawliteral("></script>
 <script>
@@ -688,11 +698,14 @@ function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'s
 async function post(url,data){return fetch(url,{method:'POST',body:new URLSearchParams(data)});}
 let st=null, pending={}, ws=null, names=null;
 const strips=Strips($('sliders'),$('layout'),(i,v)=>{ pending[st.start+i]=v; });
+const inStrips=Strips($('inStrips'),null,()=>{});     // read-only: what the console sends
 // Channel names from Settings show for channels inside the scene range.
 fetch('/api/settings/dmx').then(r=>r.json()).then(s=>{ names=s; if(st) build(st.start); }).catch(()=>{});
 function build(start){
-  strips.build([...Array(16)].map((_,i)=>{ const ch=start+i, k=names?ch-names.first:-1;
-    return {ch, name:(names&&k>=0&&k<16)?names.names[k]:''}; }));
+  const lbl=[...Array(16)].map((_,i)=>{ const ch=start+i, k=names?ch-names.first:-1;
+    return {ch, name:(names&&k>=0&&k<16)?names.names[k]:''}; });
+  strips.build(lbl); inStrips.build(lbl);
+  for(let i=0;i<16;i++) inStrips.lock(i,true);
 }
 // Slider moves go out over the live connection, newest value per channel, every 40 ms.
 setInterval(()=>{
@@ -712,6 +725,14 @@ function show(s){
     strips.mark(i,'walk',w); strips.lock(i,w);
   }
   $('walkBtn').textContent=s.walk?'Stop walk (now Ch '+s.walk+')':'Channel walk';
+  const n=s.in, live=n.age>=0&&n.age<1000;
+  $('inSig').innerHTML=s.on?'<span class="badge">not listening (output on)</span>':
+    live?'<span class="badge ok">receiving</span>':n.age<0?'<span class="badge warn">none yet</span>':
+    '<span class="badge warn">lost '+Math.round(n.age/1000)+' s ago</span>';
+  $('inFps').textContent=live?n.fps.toFixed(1):'—';
+  $('inSlots').textContent=n.slots||'—';
+  $('inErr').textContent=n.bad+' / '+n.err;
+  n.levels.forEach((v,i)=>inStrips.set(i,v));
 }
 // Live connection: the device pushes every change. Reconnects on its own.
 function connect(){
@@ -983,7 +1004,10 @@ function render(){
     }
     if(k=='ip') return `<a class="dkey other" href="/" title="Status">${OTHER[k]}</a>`;
     if(k=='m-'||k=='m+') return `<button class="dkey fn" onclick="fnKey('m=${k=='m+'?1:-1}')">${OTHER[k]}<small>${data.master}%</small></button>`;
-    if(k=='fade') return `<button class="dkey fn" onclick="fnKey('f=1')">Fade<small>${data.fmode}</small></button>`;
+    if(k=='fade'){                       // shows the fade time; Normal = each scene's own time
+      const t=data.fmode=='Fast'?data.settings.fast+' s':data.fmode=='Slow'?data.settings.slow+' s':'Scene';
+      return `<button class="dkey fn" onclick="fnKey('f=1')" title="${data.fmode}">Fade<small>${t}</small></button>`;
+    }
     return `<button class="dkey other" disabled title="Coming with the deck">${OTHER[k]}</button>`;
   }).join('');
 }

@@ -506,4 +506,7 @@ input:checked + .toggle-slider { background-color:#1e8449; }
 .badge.warn { background:#f39c12; color:#1a1a1a; }            /* dark text on yellow/orange */
 .status.warn-box { background:#a84d0c; color:var(--on-color); }   /* deeper orange, light text 4.7:1 */
 .warn-box .touch-button { background:rgba(0,0,0,.3) !important; color:var(--on-color) !important; }
+.badge { background:#4a5567; color:var(--on-color); }
+.badge.ok { background:#1a7342; }
+.badge.warn { background:#f39c12; color:#1a1a1a; }
 )rawliteral";

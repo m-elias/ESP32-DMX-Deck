@@ -170,8 +170,15 @@ static String dmxJson() {
   j += ",\"fps\":" + String(dmx::framesPerSecond(), 1);
   j += ",\"levels\":[";
   for (int i = 0; i < 16; i++) { if (i) j += ','; j += String(dmx::get(s_dmxStart + i)); }
+  // DMX input (listen): signal state and the same 16 channels as received
+  const uint32_t age = dmx::inputAgeMs();
+  j += "],\"in\":{\"fps\":" + String(dmx::inputFps(), 1) + ",\"slots\":" + String(dmx::inputSlots());
+  j += ",\"age\":" + String(age == UINT32_MAX ? -1 : (long)min(age, (uint32_t)3600000));
+  j += ",\"bad\":" + String(dmx::inputBadFrames()) + ",\"err\":" + String(dmx::inputErrors()) + ",\"levels\":[";
+  for (int i = 0; i < 16; i++) { if (i) j += ','; j += String(dmx::inputLevel(s_dmxStart + i)); }
+  j += "]}";
   // Scenes page: active scene, scene-list version, and the scene channels on stage
-  j += "],\"active\":" + String(scenes::active()) + ",\"sv\":" + String(scenes::version());
+  j += ",\"active\":" + String(scenes::active()) + ",\"sv\":" + String(scenes::version());
   j += ",\"master\":" + String(scenes::master()) + ",\"fmode\":\"" + scenes::fadeModeName() + "\"";
   j += ",\"fading\":" + String(scenes::fading() ? "true" : "false");
   j += ",\"stage\":[";
