@@ -47,12 +47,13 @@ scripts/build.sh poc/00_hello thingplus
 
 Outputs in `build/`:
 
-- `*.bin` — app image, for updating through the web UI (Firmware page)
-- `*.merged.bin` — complete image to write at address `0x0` for the first USB flash
+- `*-ota.bin` — app only, for updating over Wi-Fi on the Firmware page. Keeps all settings.
+- `*-usb.bin` — complete flash image (bootloader + partition table + app, the
+  "merged" image) to write at address `0x0` over USB. Resets all settings.
 
 ## First flash / full reset over USB
 
-> USB flashing the `.merged.bin` writes the whole flash, so it **resets all
+> USB flashing the `-usb.bin` writes the whole flash, so it **resets all
 > settings** (Wi-Fi, device name, and later scenes and passwords). Use it
 > for the first install or a complete reset. For normal updates use the
 > Firmware page, which keeps your settings.
@@ -60,7 +61,7 @@ Outputs in `build/`:
 Use Chrome or Edge on a computer:
 
 1. Open [ESP Tool (esptool-js)](https://espressif.github.io/esptool-js/) and click **Connect**, then pick the board's serial port.
-2. Add the `*.merged.bin` file at address `0x0` and click **Program**.
+2. Add the `*-usb.bin` file at address `0x0` and click **Program**.
 3. Use the page's console (115200 baud) to watch the serial output.
 
 The Arduino IDE also works if you prefer.
@@ -111,7 +112,7 @@ The LED is solid while the button is held and blinks fast after 10 s.
 
 ## Updating over Wi-Fi
 
-Open the **Firmware** page, choose the plain `.bin` file and tap
+Open the **Firmware** page, choose the `-ota.bin` file and tap
 **Upload & install**. The device restarts into the new version and confirms
 it after 30 s of normal running. If the new firmware crashes or resets
 before then, the device automatically goes back to the previous version.
@@ -119,7 +120,7 @@ The Firmware page also offers **Switch back** to the previous version.
 
 Updates keep all settings, passwords and sign-ins. The upload needs the
 admin sign-in, and is rejected if the file isn't DMX-Deck firmware, is the
-`.merged.bin` USB image, or was built for a different ESP32 model.
+`-usb.bin` USB image, or was built for a different ESP32 model.
 
 ## Known issues
 

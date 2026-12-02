@@ -318,7 +318,7 @@ const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware - " APP_NAME) R"rawlite
         <svg width="22" height="22" viewBox="0 0 24 24" fill="white" style="margin-right:8px">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6m4 18H6V4h7v5h5v11Z"/></svg>Choose file</button>
       <p class="file-name" id="fileName">No file chosen</p>
-      <p class="hint">Use the plain <b>.bin</b> file, not the .merged.bin used for USB flashing.</p>
+      <p class="hint">Use the <b>-ota.bin</b> file. The -usb.bin file is for USB flashing only.</p>
     </div>
     <div class="progress" id="progWrap" style="display:none"><div class="bar" id="bar"></div></div>
     <p class="hint" id="progText"></p>
@@ -396,7 +396,7 @@ function follow(prevVer,prevSlot){
 async function upload(){
   const f=$('file').files[0];
   if(!f){msg('Choose a .bin file first.',false);return;}
-  if(/\.merged\.bin$/i.test(f.name)){msg('That\'s the USB image (.merged.bin). Choose the plain .bin file.',false);return;}
+  if(/(\.merged|-usb)\.bin$/i.test(f.name)){msg('That\'s the USB image (-usb.bin). Choose the -ota.bin file.',false);return;}
   if(info && info.other && info.other.size && f.size>info.other.size){
     msg('File is too big for this board ('+Math.round(f.size/1024)+' KB; the limit is '+Math.round(info.other.size/1024)+' KB).',false);return;}
   const first=new Uint8Array(await f.slice(0,1).arrayBuffer());
@@ -839,6 +839,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
   <div id="msg" class="status"></div>
   <div class="status warn-box" id="outWarn" style="display:none">DMX output is off, so nothing reaches the lights. Switch it on on the DMX Test page.</div>
 
+  <p class="info" style="margin:0 0 12px">Tap a scene's key to recall it, just like on the deck.</p>
   <div id="list"></div>
 
   <div class="card" id="editor" style="display:none">
@@ -891,13 +892,18 @@ function keyHtml(name,active){ return `<div class="key${active?' active':''}">${
 function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed(1)+' s)':'fade '+f.toFixed(1)+' s'; }
 function render(){
   $('outWarn').style.display=data.output?'none':'block';
-  $('list').innerHTML=data.scenes.map(s=>`<div class="card scene">${keyHtml(s.name,s.n==data.active)}
-    <div class="scene-info"><b>${s.n}. ${esc(s.name)}</b>
-      <div class="hint">${s.n==1?'Blackout <span class="badge warn">fixed</span>':fadeText(s.fade)}</div>
-      <div class="btn-row" style="margin-top:8px">
-        <button class="touch-button" onclick="recall(${s.n})">Recall</button>
-        ${s.edit?`<button class="touch-button secondary" onclick="openEditor(${s.n})">Edit${!s.op?' <span class="badge warn">admin only</span>':''}</button>`:''}
-      </div></div></div>`).join('');
+  document.querySelector('.container').appendChild($('editor'));   // keep the editor out of the rebuild
+  $('list').innerHTML=data.scenes.map(s=>{
+    const btn=s.edit?`<button class="touch-button secondary" onclick="openEditor(${s.n})">Edit</button>`
+      :(data.role!='admin'&&s.n>1?'<button class="touch-button secondary" disabled><span class="badge warn">admin only</span></button>':'');
+    return `<div class="card scene" id="sc${s.n}">
+      <button class="key-btn" onclick="recall(${s.n})" title="Recall">${keyHtml(s.name,s.n==data.active)}</button>
+      <div class="scene-info"><b>${s.n}. ${esc(s.name)}</b>
+        <div class="hint">${s.n==1?'Blackout <span class="badge warn">fixed</span>':fadeText(s.fade)}</div>
+        ${btn?`<div class="btn-row" style="margin-top:8px">${btn}</div>`:''}
+      </div></div>`;
+  }).join('');
+  if(ed) $('sc'+ed.n).after($('editor'));                          // editor sits right under its scene
 }
 async function load(){ try{ data=await (await fetch('/api/scenes')).json(); render(); }catch(e){} }
 async function recall(n){
@@ -924,6 +930,7 @@ function openEditor(n){
     data.scenes.filter(x=>x.n!=n).map(x=>`<option value="${x.n}">${x.n}. ${esc(x.name)}</option>`).join('');
   $('prev').checked=false; snapshot=null; pending={};
   $('editor').style.display='block';
+  $('sc'+n).after($('editor'));
   strips.build(labels()); s.levels.forEach((v,i)=>strips.set(i,v));
   updateKey(); $('dirty').style.display='none';
   $('editor').scrollIntoView({behavior:'smooth'});

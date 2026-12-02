@@ -399,6 +399,10 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
   align-items:center; justify-content:center; text-align:center; padding:4px; box-sizing:border-box;
   font:bold 15px/1.15 system-ui, sans-serif; overflow-wrap:anywhere; overflow:hidden; }
 .key.active { background:#2ecc71; color:#000; }
+.key-btn { border:0; padding:0; background:none; cursor:pointer; border-radius:8px; touch-action:manipulation; }
+.key-btn:active .key { transform:scale(.93); }
+.key-btn:focus-visible { outline:3px solid #3498db; outline-offset:2px; }
+.scene .touch-button:disabled { opacity:1; cursor:default; }   /* the "admin only" placeholder */
 .scene { display:flex; gap:14px; align-items:center; }
 .scene-info { flex:1; min-width:0; }
 .scene-info b { overflow-wrap:anywhere; }
