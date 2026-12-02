@@ -867,7 +867,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
   <h1>Scenes</h1>
   <div id="msg" class="status"></div>
   <div class="status warn-box" id="outWarn" style="display:none">DMX output is off, so nothing reaches the lights.
-    <button class="touch-button" id="outOnBtn" style="display:none;margin-top:10px;background:#fff;color:#1a1a1a" onclick="outputOn()">Turn output on</button>
+    <button class="touch-button" id="outOnBtn" style="display:none;margin-top:10px" onclick="outputOn()">Turn output on</button>
     <span id="outOnHint"> Ask an admin to switch it on.</span></div>
 
   <div class="deck-bar">
