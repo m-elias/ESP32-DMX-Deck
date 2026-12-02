@@ -95,6 +95,7 @@ static Need needFor(const String &url) {
   if (url == "/scenes" || url.startsWith("/api/scenes") || url == "/ws") return Need::Operator;
   if (url == "/network" || url == "/firmware" || url == "/users" || url == "/dmx" || url == "/settings")
     return Need::Admin;
+  if (url == "/theme.css") return Need::Public;
   if (url.startsWith("/api/")) {
     if (url == "/api/me" || url == "/api/setup" || url == "/api/logout" ||
         url.startsWith("/api/login")) return Need::Public;
@@ -241,6 +242,39 @@ static void addDmxRoutes() {
 
 // ---- scenes and DMX settings ------------------------------------------------
 
+// ---- appearance: accent colour (Settings > Appearance) ----------------------
+
+static Preferences uiPrefs;
+static String s_accent;                   // "" = default
+
+static bool validColour(const String &c) {
+  if (c.length() != 7 || c[0] != '#') return false;
+  for (int i = 1; i < 7; i++) if (!isxdigit((unsigned char)c[i])) return false;
+  return true;
+}
+
+static void addAppearanceRoutes() {
+  uiPrefs.begin("ui", false);
+  s_accent = uiPrefs.getString("accent", "");
+  // Tiny stylesheet after /touch.css; not cached, so a new colour shows on the next page load.
+  server.on("/theme.css", HTTP_GET, [](AsyncWebServerRequest *r) {
+    AsyncWebServerResponse *res = r->beginResponse(200, "text/css",
+        s_accent.length() ? ":root{--accent:" + s_accent + "}" : String(""));
+    res->addHeader("Cache-Control", "no-cache");
+    r->send(res);
+  });
+  server.on("/api/settings/ui", HTTP_GET, [](AsyncWebServerRequest *r) {
+    sendJson(r, "{\"accent\":\"" + (s_accent.length() ? s_accent : String("#3498db")) + "\",\"default\":\"#3498db\"}");
+  });
+  server.on("/api/settings/ui", HTTP_POST, [](AsyncWebServerRequest *r) {
+    String c = formArg(r, "accent"); c.toLowerCase();
+    if (c == "#3498db" || c.isEmpty()) { s_accent = ""; uiPrefs.remove("accent"); }
+    else if (!validColour(c)) { r->send(400, "text/plain", "Use a colour like #4395d1."); return; }
+    else { s_accent = c; uiPrefs.putString("accent", c); }
+    r->send(200, "text/plain", "ok");
+  });
+}
+
 static void addSceneRoutes() {
   server.on("/faders.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", FADERS_JS, true); });
   server.on("/scenes", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", SCENES_PAGE, false); });
@@ -364,6 +398,7 @@ void begin() {
   addAuthRoutes();
   addDmxRoutes();
   addSceneRoutes();
+  addAppearanceRoutes();
 
   for (const char *path : PROBE_PATHS) {
     server.on(path, HTTP_ANY, [](AsyncWebServerRequest *r) {

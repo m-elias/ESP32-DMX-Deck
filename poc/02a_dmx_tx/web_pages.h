@@ -14,6 +14,7 @@
   "<meta name='viewport' content='width=device-width, initial-scale=1.0'>" \
   "<meta name='apple-mobile-web-app-capable' content='yes'>" \
   "<title>" title "</title><link rel='stylesheet' href='/touch.css?v=" FW_VERSION "'>" \
+  "<link rel='stylesheet' href='/theme.css'>" \
   "<script>var quietLost=false;" \
   "function lostContact(on){let b=document.getElementById('lostBanner');if(!on&&!b)return;" \
   "if(!b){b=document.createElement('div');b.id='lostBanner';b.className='status error';" \
@@ -808,6 +809,16 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <div class="names" id="names"></div>
     <button class="touch-button" onclick="save()">Save DMX settings</button>
   </div>
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Appearance</h2>
+    <div class="status-item"><span>Accent colour</span>
+      <input type="color" id="accent" style="width:72px;height:44px;border:0;background:none;padding:0" oninput="previewAccent()"></div>
+    <p class="hint">Buttons, faders and highlights. Default is blue (#3498db).</p>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="touch-button" onclick="saveAccent()">Save colour</button>
+      <button class="touch-button secondary" onclick="resetAccent()">Default</button>
+    </div>
+  </div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -827,6 +838,15 @@ async function save(){
   show(await r.json()); msg('DMX settings saved.',true);
 }
 load();
+let accentDefault='#3498db';
+function previewAccent(){ document.documentElement.style.setProperty('--accent',$('accent').value); }
+async function loadAccent(){ try{ const u=await (await fetch('/api/settings/ui')).json(); accentDefault=u.default; $('accent').value=u.accent; }catch(e){} }
+async function saveAccent(){
+  const r=await fetch('/api/settings/ui',{method:'POST',body:new URLSearchParams({accent:$('accent').value})});
+  msg(r.ok?'Accent colour saved.':await r.text(),r.ok);
+}
+function resetAccent(){ $('accent').value=accentDefault; previewAccent(); saveAccent(); }
+loadAccent();
 </script></body></html>)rawliteral";
 
 
@@ -845,7 +865,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
     <span class="hint" style="color:#fff">Tap a scene to recall it, like on the deck.</span>
     <div class="row" id="editSw" style="display:none;gap:8px;color:#fff;flex:none">
       <span>Edit scenes</span>
-      <label class="toggle-switch"><input type="checkbox" id="editMode" onchange="render()"><span class="toggle-slider"></span></label>
+      <label class="toggle-switch"><input type="checkbox" id="editMode" onchange="editModeChanged()"><span class="toggle-slider"></span></label>
     </div>
   </div>
   <div id="list" class="deck"></div>
@@ -920,6 +940,14 @@ function render(){
     if(k=='ip') return `<a class="dkey other" href="/" title="Status">${OTHER[k]}</a>`;
     return `<button class="dkey other" disabled title="Coming with the deck">${OTHER[k]}</button>`;
   }).join('');
+}
+// Switching Edit scenes off closes the editor (asking first if there are unsaved changes).
+function editModeChanged(){
+  if(!$('editMode').checked && ed){
+    if($('dirty').style.display!='none' && !confirm('Discard your unsaved changes to this scene?')){ $('editMode').checked=true; return; }
+    closeEditor(true);
+  }
+  render();
 }
 async function outputOn(){ const r=await post('/api/dmx/output',{on:'1'}); if(r.ok){ data.output=true; render(); } }
 function keyTap(n){
