@@ -427,7 +427,7 @@ a.dkey.other { color:#bbb; }
 .scene-info { flex:1; min-width:0; }
 .scene-info b { overflow-wrap:anywhere; }
 .dirty { color:#e67e22; font-size:.8em; }
-.warn-box { display:block; background:#f39c12; color:#fff; }
+.status.warn-box { display:block; background:#e67e22; color:#fff; }
 .names { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:0 12px; }
 .stepper { display:flex; align-items:stretch; gap:6px; flex:1; min-width:0; }
 .stepper input { flex:1; min-width:0; text-align:center; -moz-appearance:textfield; }
@@ -446,4 +446,28 @@ a.dkey.other { color:#bbb; }
 .status-item span:last-child { text-align:right; margin-left:auto; }
 .status a, .card a.addr { color:inherit; font-weight:600; text-decoration:underline; }
 .card a.addr { color:#2980b9; display:block; }
+
+/* ---- Dark theme (DMX-Deck): easier on the eyes in a dim booth ---------- */
+:root { color-scheme:dark; }
+body { background:linear-gradient(135deg, #0b1322 0%, #13213a 100%) fixed; }
+.card { background:#1c2533; color:#e2e6ec; box-shadow:0 2px 8px rgba(0,0,0,.45); }
+.card h2 { color:#e2e6ec !important; border-color:#2d3848 !important; }
+.form-group, label, .status-item span:last-child { color:#e2e6ec; }
+.status-item, th, td, .net-list li { border-color:#2d3848 !important; }
+.status { background:#2d3848; }
+input[type="text"], input[type="number"], input[type="password"], select {
+  background:#121a26; color:#e2e6ec; border-color:#3a4658; }
+input::placeholder { color:#6b778a; }
+.hint, .strip .lbl .num, .net-list .rssi { color:#93a0b3; }
+.touch-button.secondary { background:#4a5567; }
+.net-list li:active { background:#2d3848; }
+.progress, .sigbar { background:#2d3848; }
+.fader::before { background:#3a4658; }
+.seg { border-color:#3a4658; }
+.seg button { background:#121a26; color:#e2e6ec; }
+.seg button.on { background:#3498db; color:#fff; }
+.toggle-slider { background-color:#4a5567; }
+.info { background:rgba(255,255,255,.08); }
+.deck { background:#0e0e0e; }
+.ed-note { color:#2ecc71; }
 )rawliteral";

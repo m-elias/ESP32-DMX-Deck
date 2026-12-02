@@ -837,7 +837,9 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
       <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home</a>
   <h1>Scenes</h1>
   <div id="msg" class="status"></div>
-  <div class="status warn-box" id="outWarn" style="display:none">DMX output is off, so nothing reaches the lights. Switch it on on the DMX Test page.</div>
+  <div class="status warn-box" id="outWarn" style="display:none">DMX output is off, so nothing reaches the lights.
+    <button class="touch-button" id="outOnBtn" style="display:none;margin-top:10px;background:#fff;color:#e67e22" onclick="outputOn()">Turn output on</button>
+    <span id="outOnHint"> Ask an admin to switch it on.</span></div>
 
   <div class="deck-bar">
     <span class="hint" style="color:#fff">Tap a scene to recall it, like on the deck.</span>
@@ -902,6 +904,8 @@ const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade'
 const OTHER={'m-':'Master −','m+':'Master +','b-':'Deck ☀ −','b+':'Deck ☀ +','fade':'Fade','lock':'Lock','ip':'Status'};
 function render(){
   $('outWarn').style.display=data.output?'none':'block';
+  $('outOnBtn').style.display=data.role=='admin'?'':'none';   // temporary until automatic switching (2d)
+  $('outOnHint').style.display=data.role=='admin'?'none':'';
   const editable=data.scenes.some(s=>s.edit);
   $('editSw').style.display=editable?'':'none';
   const editing=editable&&$('editMode').checked;
@@ -917,6 +921,7 @@ function render(){
     return `<button class="dkey other" disabled title="Coming with the deck">${OTHER[k]}</button>`;
   }).join('');
 }
+async function outputOn(){ const r=await post('/api/dmx/output',{on:'1'}); if(r.ok){ data.output=true; render(); } }
 function keyTap(n){
   if($('editMode').checked){ if(data.scenes[n-1].edit) openEditor(n); return; }
   recall(n);
