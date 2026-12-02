@@ -10,7 +10,9 @@
 #include "settings.h"
 #include "dmx.h"
 #include "scenes.h"
+#include "keys.h"
 #include <Preferences.h>
+#include <mutex>
 #include <ESPAsyncWebServer.h>
 #include <WiFi.h>
 
@@ -92,7 +94,7 @@ enum class Need { Public, Status, Operator, Admin };
 
 static Need needFor(const String &url) {
   if (url == "/" || url == "/api/status") return Need::Status;
-  if (url == "/scenes" || url.startsWith("/api/scenes") || url == "/ws") return Need::Operator;
+  if (url == "/scenes" || url.startsWith("/api/scenes") || url == "/ws" || url == "/key.jpg") return Need::Operator;
   if (url == "/network" || url == "/firmware" || url == "/users" || url == "/dmx" || url == "/settings")
     return Need::Admin;
   if (url == "/theme.css") return Need::Public;
@@ -305,6 +307,22 @@ static void addSceneRoutes() {
     // Saved while previewed on stage: the stage now shows this scene.
     if (e.isEmpty() && formArg(r, "activate") == "1") scenes::setActive(intArg(r, "n", 0));
     if (e.length()) r->send(400, "text/plain", e); else sendJson(r, scenes::json(auth::roleOf(r)));
+  });
+  // A scene's deck key as the MK.2 will show it (72x72 JPEG drawn on the device).
+  server.on("/key.jpg", HTTP_GET, [](AsyncWebServerRequest *r) {
+    int n = r->hasParam("n") ? r->getParam("n")->value().toInt() : 1;
+    bool active = r->hasParam("a") && r->getParam("a")->value() == "1";
+    static uint8_t jpg[8192];
+    static std::mutex jm;
+    std::lock_guard<std::mutex> lk(jm);
+    uint32_t us = 0;
+    size_t len = keys::render(scenes::get(n).name, active ? keys::Look::Active : keys::Look::Inactive, jpg, sizeof(jpg), &us);
+    if (!len) { r->send(500, "text/plain", "Couldn't draw the key."); return; }
+    AsyncResponseStream *res = r->beginResponseStream("image/jpeg", len);
+    res->write(jpg, len);
+    res->addHeader("Cache-Control", "no-cache");
+    res->addHeader("X-Render-Us", String(us));
+    r->send(res);
   });
   server.on("/api/settings/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, scenes::settingsJson()); });
   server.on("/api/settings/dmx", HTTP_POST, [](AsyncWebServerRequest *r) {

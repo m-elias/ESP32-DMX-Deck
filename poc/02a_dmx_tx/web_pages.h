@@ -905,6 +905,13 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
       <label class="toggle-switch"><input type="checkbox" id="editMode" onchange="editModeChanged()"><span class="toggle-slider"></span></label>
     </div>
   </div>
+  <div class="deck-bar">
+    <span class="hint" style="color:#cfd5dd" id="drawnHint">Show scene keys exactly as the deck will draw them.</span>
+    <div class="row" style="gap:8px;color:#fff;flex:none">
+      <span>Deck-drawn keys</span>
+      <label class="toggle-switch"><input type="checkbox" id="drawn" onchange="setDrawn()"><span class="toggle-slider"></span></label>
+    </div>
+  </div>
 
   <div class="card" id="editor" style="display:none">
     <h2 style="color:#2c3e50;border-color:#ecf0f1"><span id="edTitle"></span> <span id="dirty" class="dirty" title="Unsaved changes" style="display:none">●</span></h2>
@@ -971,7 +978,8 @@ function render(){
       const s=data.scenes[+k.slice(1)-1];
       const cls=['dkey',s.n==data.active?'active':'',editing?(s.edit?'can':'no'):'',ed&&ed.n==s.n?'cur':''].join(' ');
       const title=editing?(s.edit?'Edit':s.n==1?'Fixed':'Admin only'):'Recall';
-      return `<button class="${cls}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
+      const face=$('drawn').checked?`<img class="kimg" alt="${esc(s.name)}" src="/key.jpg?n=${s.n}&a=${s.n==data.active?1:0}&v=${data.sv}">`:esc(s.name);
+      return `<button class="${cls}${$('drawn').checked?' drawn':''}" onclick="keyTap(${s.n})" title="${title}">${face}</button>`;
     }
     if(k=='ip') return `<a class="dkey other" href="/" title="Status">${OTHER[k]}</a>`;
     if(k=='m-'||k=='m+') return `<button class="dkey fn" onclick="fnKey('m=${k=='m+'?1:-1}')">${OTHER[k]}<small>${data.master}%</small></button>`;
@@ -988,6 +996,16 @@ function editModeChanged(){
   render();
 }
 async function outputOn(){ const r=await post('/api/dmx/output',{on:'1'}); if(r.ok){ data.output=true; render(); } }
+// Deck-drawn keys: the device renders each scene key as the 72x72 JPEG the MK.2 gets.
+try{ $('drawn').checked=localStorage.getItem('drawnKeys')=='1'; }catch(e){}
+async function setDrawn(){
+  try{ localStorage.setItem('drawnKeys',$('drawn').checked?'1':'0'); }catch(e){}
+  render();
+  if($('drawn').checked){
+    try{ const r=await fetch('/key.jpg?n=2&a=0&t='+Date.now()); const us=+r.headers.get('X-Render-Us');
+      $('drawnHint').textContent='Drawn on the device as 72×72 JPEGs ('+(us/1000).toFixed(1)+' ms per key).'; }catch(e){}
+  } else $('drawnHint').textContent='Show scene keys exactly as the deck will draw them.';
+}
 function fnKey(cmd){ if($('editMode').checked) return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function keyTap(n){
   if($('editMode').checked){ if(data.scenes[n-1].edit) openEditor(n); return; }
