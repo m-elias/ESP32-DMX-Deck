@@ -399,6 +399,26 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
   align-items:center; justify-content:center; text-align:center; padding:4px; box-sizing:border-box;
   font:bold 15px/1.15 system-ui, sans-serif; overflow-wrap:anywhere; overflow:hidden; }
 .key.active { background:#2ecc71; color:#000; }
+/* Scenes page: a copy of the 15-key deck, scaled to the screen */
+.deck-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+.deck { container-type:inline-size; display:grid; grid-template-columns:repeat(5, 1fr); gap:clamp(6px, 2.2vw, 14px);
+  max-width:640px; margin:0 auto 15px; padding:clamp(8px, 3vw, 20px); background:#1b1b1b; border-radius:18px;
+  box-shadow:0 4px 12px rgba(0,0,0,.4); }
+.dkey { aspect-ratio:1; border:0; border-radius:12%; background:#000; color:#fff; padding:6%;
+  display:flex; align-items:center; justify-content:center; text-align:center; text-decoration:none;
+  font:bold clamp(9px, 3.6cqw, 22px)/1.15 system-ui, sans-serif; overflow-wrap:anywhere; overflow:hidden;
+  position:relative; cursor:pointer; touch-action:manipulation; box-shadow:inset 0 0 0 1px #333; }
+.dkey:active { transform:scale(.93); }
+.dkey.active { background:#2ecc71; color:#000; }
+.dkey.other { color:#777; font-weight:normal; }
+.dkey.other:disabled { cursor:default; }
+a.dkey.other { color:#bbb; }
+.deck.editing .dkey.other { opacity:.35; }
+.deck.editing .dkey.can { box-shadow:inset 0 0 0 3px #f39c12; }
+.deck.editing .dkey.can::after { content:"✎"; position:absolute; top:3%; right:6%; font-size:.85em; color:#f39c12; }
+.deck.editing .dkey.no { opacity:.45; }
+.deck.editing .dkey.no::after { content:"🔒"; position:absolute; top:3%; right:5%; font-size:.6em; }
+.dkey.cur { box-shadow:inset 0 0 0 3px #3498db !important; }
 .key-btn { border:0; padding:0; background:none; cursor:pointer; border-radius:8px; touch-action:manipulation; }
 .key-btn:active .key { transform:scale(.93); }
 .key-btn:focus-visible { outline:3px solid #3498db; outline-offset:2px; }

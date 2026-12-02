@@ -839,8 +839,14 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
   <div id="msg" class="status"></div>
   <div class="status warn-box" id="outWarn" style="display:none">DMX output is off, so nothing reaches the lights. Switch it on on the DMX Test page.</div>
 
-  <p class="info" style="margin:0 0 12px">Tap a scene's key to recall it, just like on the deck.</p>
-  <div id="list"></div>
+  <div class="deck-bar">
+    <span class="hint" style="color:#fff">Tap a scene to recall it, like on the deck.</span>
+    <div class="row" id="editSw" style="display:none;gap:8px;color:#fff;flex:none">
+      <span>Edit scenes</span>
+      <label class="toggle-switch"><input type="checkbox" id="editMode" onchange="render()"><span class="toggle-slider"></span></label>
+    </div>
+  </div>
+  <div id="list" class="deck"></div>
 
   <div class="card" id="editor" style="display:none">
     <h2 style="color:#2c3e50;border-color:#ecf0f1"><span id="edTitle"></span> <span id="dirty" class="dirty" title="Unsaved changes" style="display:none">●</span></h2>
@@ -890,20 +896,30 @@ const strips=Strips($('faders'),$('layout'),(i,v)=>{ markDirty(); if($('prev').c
 
 function keyHtml(name,active){ return `<div class="key${active?' active':''}">${esc(name)}</div>`; }
 function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed(1)+' s)':'fade '+f.toFixed(1)+' s'; }
+// The page mirrors the 15-key deck (5x3, same order). Keys other than the
+// scenes arrive with the fade engine and the deck (Stage 5); shown dimmed until then.
+const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
+const OTHER={'m-':'Master −','m+':'Master +','b-':'Deck ☀ −','b+':'Deck ☀ +','fade':'Fade','lock':'Lock','ip':'Status'};
 function render(){
   $('outWarn').style.display=data.output?'none':'block';
-  document.querySelector('.container').appendChild($('editor'));   // keep the editor out of the rebuild
-  $('list').innerHTML=data.scenes.map(s=>{
-    const btn=s.edit?`<button class="touch-button secondary" onclick="openEditor(${s.n})">Edit</button>`
-      :(data.role!='admin'&&s.n>1?'<button class="touch-button secondary" disabled><span class="badge warn">admin only</span></button>':'');
-    return `<div class="card scene" id="sc${s.n}">
-      <button class="key-btn" onclick="recall(${s.n})" title="Recall">${keyHtml(s.name,s.n==data.active)}</button>
-      <div class="scene-info"><b>${s.n}. ${esc(s.name)}</b>
-        <div class="hint">${s.n==1?'Blackout <span class="badge warn">fixed</span>':fadeText(s.fade)}</div>
-        ${btn?`<div class="btn-row" style="margin-top:8px">${btn}</div>`:''}
-      </div></div>`;
+  const editable=data.scenes.some(s=>s.edit);
+  $('editSw').style.display=editable?'':'none';
+  const editing=editable&&$('editMode').checked;
+  $('list').className='deck'+(editing?' editing':'');
+  $('list').innerHTML=LAYOUT.map(k=>{
+    if(k[0]=='s'){
+      const s=data.scenes[+k.slice(1)-1];
+      const cls=['dkey',s.n==data.active?'active':'',editing?(s.edit?'can':'no'):'',ed&&ed.n==s.n?'cur':''].join(' ');
+      const title=editing?(s.edit?'Edit':s.n==1?'Fixed':'Admin only'):'Recall';
+      return `<button class="${cls}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
+    }
+    if(k=='ip') return `<a class="dkey other" href="/" title="Status">${OTHER[k]}</a>`;
+    return `<button class="dkey other" disabled title="Coming with the deck">${OTHER[k]}</button>`;
   }).join('');
-  if(ed) $('sc'+ed.n).after($('editor'));                          // editor sits right under its scene
+}
+function keyTap(n){
+  if($('editMode').checked){ if(data.scenes[n-1].edit) openEditor(n); return; }
+  recall(n);
 }
 async function load(){ try{ data=await (await fetch('/api/scenes')).json(); render(); }catch(e){} }
 async function recall(n){
@@ -930,14 +946,14 @@ function openEditor(n){
     data.scenes.filter(x=>x.n!=n).map(x=>`<option value="${x.n}">${x.n}. ${esc(x.name)}</option>`).join('');
   $('prev').checked=false; snapshot=null; pending={};
   $('editor').style.display='block';
-  $('sc'+n).after($('editor'));
+  render();
   strips.build(labels()); s.levels.forEach((v,i)=>strips.set(i,v));
   updateKey(); $('dirty').style.display='none';
   $('editor').scrollIntoView({behavior:'smooth'});
 }
 function closeEditor(restore){
   if(restore && snapshot) sendLevels(snapshot);     // put the stage back after a preview
-  ed=null; snapshot=null; $('prev').checked=false; $('editor').style.display='none';
+  ed=null; snapshot=null; $('prev').checked=false; $('editor').style.display='none'; if(data) render();
 }
 function markDirty(){ if(ed) $('dirty').style.display=''; }
 function updateKey(){ $('keyPrev').textContent=$('name').value||' '; }
