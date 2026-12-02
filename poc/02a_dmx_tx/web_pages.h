@@ -650,11 +650,12 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
   <div id="msg" class="status"></div>
 
   <div class="card">
-    <div class="status-item"><span>Output</span>
+    <div class="status-item"><span>Mode</span><span id="mode">…</span></div>
+    <div class="status-item"><span>Send DMX (automatic)</span>
       <label class="toggle-switch"><input type="checkbox" id="on" onchange="setOut()"><span class="toggle-slider"></span></label></div>
     <div class="status-item"><span>Frames per second</span><span id="fps">…</span></div>
     <div class="status-item"><span>Channels per frame</span><span id="slots">…</span></div>
-    <p class="hint">Output is off after every restart. Don't switch it on while a lighting console is driving the same DMX line.</p>
+    <p class="hint">Sends automatically, and stops by itself whenever a console is sending on the same line (Console mode). Switching this off forces sending off for troubleshooting, until it's switched back on or the device restarts.</p>
   </div>
 
   <div class="card">
@@ -687,7 +688,7 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
     <div class="status-item"><span>Frames per second</span><span id="inFps">…</span></div>
     <div class="status-item"><span>Channels per frame</span><span id="inSlots">…</span></div>
     <div class="status-item"><span>Other frames / errors</span><span id="inErr">…</span></div>
-    <p class="hint">What a console on the DMX line is sending, for the same 16 channels as above. Listening only works while Output is off.</p>
+    <p class="hint">What a console on the DMX line is sending, for the same 16 channels as above. The device listens between its own frames.</p>
     <div id="inStrips" class="strips rows"></div>
   </div>
 </div>
@@ -715,8 +716,10 @@ setInterval(()=>{
 function show(s){
   if(!st||st.start!=s.start){ build(s.start); if(document.activeElement!==$('start')) $('start').value=s.start; }
   st=s;
-  $('on').checked=s.on;
-  $('fps').textContent=s.on?s.fps.toFixed(1):'— (output off)';
+  $('on').checked=!s.forced;
+  $('mode').innerHTML=s.mode=='console'?'<span class="badge">Console in control</span>':
+    s.mode=='off'?'<span class="badge warn">Forced off</span>':'<span class="badge ok">Presets</span>';
+  $('fps').textContent=s.on?s.fps.toFixed(1):'—';
   $('slots').textContent=s.slots;
   for(let i=0;i<16;i++){
     // The walk channel shows what is actually sent (full); its own level comes back after.
@@ -726,8 +729,7 @@ function show(s){
   }
   $('walkBtn').textContent=s.walk?'Stop walk (now Ch '+s.walk+')':'Channel walk';
   const n=s.in, live=n.age>=0&&n.age<1000;
-  $('inSig').innerHTML=s.on?'<span class="badge">not listening (output on)</span>':
-    live?'<span class="badge ok">receiving</span>':n.age<0?'<span class="badge warn">none yet</span>':
+  $('inSig').innerHTML=live?'<span class="badge ok">receiving</span>':n.age<0?'<span class="badge warn">none yet</span>':
     '<span class="badge warn">lost '+Math.round(n.age/1000)+' s ago</span>';
   $('inFps').textContent=live?n.fps.toFixed(1):'—';
   $('inSlots').textContent=n.slots||'—';
@@ -850,6 +852,24 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <input type="number" id="mstep" min="1" max="50" step="1" inputmode="numeric">
       <p class="hint">How much Master − / + changes the whole stage per press.</p>
     </div>
+    <div class="form-group">
+      <label for="hback">When the console stops sending</label>
+      <select id="hback">
+        <option value="0">Hold the console's last look</option>
+        <option value="1">Fade to scene 1 (Off)</option>
+        <option value="2">Go back to the last scene</option>
+      </select>
+      <p class="hint">The device takes over sending 2.5 s after the console stops (switched off or unplugged).</p>
+    </div>
+    <div class="form-group">
+      <label for="blinks">Key blinks when the deck takes over again</label>
+      <input type="number" id="blinks" min="0" max="3" step="1" inputmode="numeric">
+    </div>
+    <div class="form-group">
+      <label for="bgrey">Blink brightness (%)</label>
+      <input type="number" id="bgrey" min="5" max="100" step="5" inputmode="numeric">
+      <p class="hint">A grey flash, scaled by the deck's own brightness. 0 blinks turns it off.</p>
+    </div>
     <h2 style="color:#2c3e50;border-color:#ecf0f1;margin-top:20px">Channel names</h2>
     <p class="hint">Shown on the faders instead of channel numbers, e.g. "Choir L". Up to 12 characters; long names wrap to two lines. Leave blank to show the number.</p>
     <div class="names" id="names"></div>
@@ -876,13 +896,15 @@ function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'s
 function show(s){
   $('first').value=s.first; $('fade').value=s.fade;
   $('fast').value=s.fast; $('slow').value=s.slow; $('mstep').value=s.mstep;
+  $('hback').value=s.hback; $('blinks').value=s.blinks; $('bgrey').value=s.bgrey;
   $('names').innerHTML=s.names.map((n,i)=>`<div class="form-group"><label for="n${i}">Ch ${i+1} <small>(DMX ${s.first+i})</small></label>`+
     `<input type="text" id="n${i}" maxlength="12" autocomplete="off"></div>`).join('');
   s.names.forEach((n,i)=>$('n'+i).value=n);
 }
 async function load(){ try{ show(await (await fetch('/api/settings/dmx')).json()); }catch(e){} }
 async function save(){
-  const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value};
+  const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
+           hback:$('hback').value,blinks:$('blinks').value,bgrey:$('bgrey').value};
   for(let i=0;i<16;i++) d['n'+i]=$('n'+i).value;
   const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
   if(!r.ok){ msg(await r.text(),false); return; }
@@ -914,9 +936,11 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
     <h1>Scenes</h1>
   </div>
   <div id="msg" class="status"></div>
-  <div class="status warn-box" id="outWarn" style="display:none">DMX output is off, so nothing reaches the lights.
+  <div class="status warn-box" id="outWarn" style="display:none">DMX output is forced off on the DMX Test page, so nothing reaches the lights.
     <button class="touch-button" id="outOnBtn" style="display:none;margin-top:10px" onclick="outputOn()">Turn output on</button>
     <span id="outOnHint"> Ask an admin to switch it on.</span></div>
+  <div class="status console-box" id="conBox" style="display:none">The console is in control. The deck is paused until it stops sending.</div>
+  <div class="status held-box" id="heldBox" style="display:none">The console was disconnected. Holding its last look; tap a scene to change.</div>
 
   <div id="list" class="deck"></div>
   <div class="deck-bar">
@@ -987,13 +1011,16 @@ function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
 const OTHER={'m-':'Master −','m+':'Master +','b-':'Deck ☀ −','b+':'Deck ☀ +','fade':'Fade','lock':'Lock','ip':'Status'};
 function render(){
-  $('outWarn').style.display=data.output?'none':'block';
+  const con=data.mode=='console';
+  $('outWarn').style.display=data.forced&&!con?'block':'none';
+  $('conBox').style.display=con?'block':'none';
+  $('heldBox').style.display=data.held&&!con?'block':'none';
   $('outOnBtn').style.display=data.role=='admin'?'':'none';   // temporary until automatic switching (2d)
   $('outOnHint').style.display=data.role=='admin'?'none':'';
   const editable=data.scenes.some(s=>s.edit);
   $('editSw').style.display=editable?'':'none';
   const editing=editable&&$('editMode').checked;
-  $('list').className='deck'+(editing?' editing':'');
+  $('list').className='deck'+(editing?' editing':'')+(con?' console':'');
   $('list').innerHTML=LAYOUT.map(k=>{
     if(k[0]=='s'){
       const s=data.scenes[+k.slice(1)-1];
@@ -1002,7 +1029,7 @@ function render(){
       const face=$('drawn').checked?`<img class="kimg" alt="${esc(s.name)}" src="/key.jpg?n=${s.n}&a=${s.n==data.active?1:0}&v=${data.sv}">`:esc(s.name);
       return `<button class="${cls}${$('drawn').checked?' drawn':''}" onclick="keyTap(${s.n})" title="${title}">${face}</button>`;
     }
-    if(k=='ip') return `<a class="dkey other" href="/" title="Status">${OTHER[k]}</a>`;
+    if(k=='ip') return `<a class="dkey other status" href="/" title="Status">${con?'CONSOLE':data.held?'HELD<small>console look</small>':OTHER[k]}</a>`;
     if(k=='m-'||k=='m+') return `<button class="dkey fn" onclick="fnKey('m=${k=='m+'?1:-1}')">${OTHER[k]}<small>${data.master}%</small></button>`;
     if(k=='fade'){                       // shows the fade time; Normal = each scene's own time
       const t=data.fmode=='Fast'?data.settings.fast+' s':data.fmode=='Slow'?data.settings.slow+' s':'Scene';
@@ -1019,7 +1046,20 @@ function editModeChanged(){
   }
   render();
 }
-async function outputOn(){ const r=await post('/api/dmx/output',{on:'1'}); if(r.ok){ data.output=true; render(); } }
+async function outputOn(){ const r=await post('/api/dmx/output',{on:'1'}); if(r.ok){ data.forced=false; render(); } }
+// Hand-back from the console: blink the scene keys (count and grey level from Settings).
+function blinkKeys(){
+  const n=data.settings.blinks, g=Math.round(data.settings.bgrey*2.55);
+  if(!n) return;
+  const keys=[...$('list').querySelectorAll('.dkey')].slice(0,8);
+  let i=0;
+  const step=()=>{
+    const on=i%2==0;
+    keys.forEach(k=>{ k.style.background=on?`rgb(${g},${g},${g})`:''; k.style.color=on?'#000':''; });
+    if(++i<n*2) setTimeout(step,150);
+  };
+  step();
+}
 // Deck-drawn keys: the device renders each scene key as the 72x72 JPEG the MK.2 gets.
 try{ $('drawn').checked=localStorage.getItem('drawnKeys')=='1'; }catch(e){}
 async function setDrawn(){
@@ -1030,8 +1070,9 @@ async function setDrawn(){
       $('drawnHint').textContent='Drawn on the device as 72×72 JPEGs ('+(us/1000).toFixed(1)+' ms per key).'; }catch(e){}
   } else $('drawnHint').textContent='Show scene keys exactly as the deck will draw them.';
 }
-function fnKey(cmd){ if($('editMode').checked) return; if(ws&&ws.readyState===1) ws.send(cmd); }
+function fnKey(cmd){ if($('editMode').checked||data.mode=='console') return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function keyTap(n){
+  if(data.mode=='console') return;
   if($('editMode').checked){ if(data.scenes[n-1].edit) openEditor(n); return; }
   recall(n);
 }
@@ -1079,7 +1120,7 @@ function capture(){ setLevels(data.stage); note('Captured the levels on stage no
 function copyFrom(){ const n=+$('copyFrom').value; if(!n) return; setLevels(data.scenes[n-1].levels); $('copyFrom').value=''; }
 async function setPreview(){
   if($('prev').checked){
-    if(!data.output) note('DMX output is off, so the preview won\'t reach the lights.');
+    if(data.forced||data.mode=='console') note('DMX isn\'t being sent right now, so the preview won\'t reach the lights.');
     snapshot=data.stage.slice(); sendLevels(strips.values());
   } else if(snapshot){ sendLevels(snapshot); snapshot=null; }
 }
@@ -1107,8 +1148,13 @@ function connect(){
     if(!data) return;
     data.stage=s.stage;
     if(s.sv!==data.sv){ load(); return; }                  // a scene or setting was saved somewhere
-    if(s.active!==data.active||s.on!==data.output||s.master!==data.master||s.fmode!==data.fmode){
-      data.active=s.active; data.output=s.on; data.master=s.master; data.fmode=s.fmode; render(); }
+    const blink=s.hb>data.hb;
+    if(s.active!==data.active||s.forced!==data.forced||s.mode!==data.mode||s.held!==data.held||
+       s.master!==data.master||s.fmode!==data.fmode||s.hb!==data.hb){
+      Object.assign(data,{active:s.active,forced:s.forced,mode:s.mode,held:s.held,master:s.master,fmode:s.fmode,hb:s.hb});
+      render();
+      if(blink) blinkKeys();
+    }
   };
   ws.onclose=()=>{
     fetch('/api/scenes').catch(()=>{}).finally(()=>{ if(ws.readyState!==1) lostContact(true); });

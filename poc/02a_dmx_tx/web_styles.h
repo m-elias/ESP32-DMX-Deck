@@ -509,4 +509,11 @@ input:checked + .toggle-slider { background-color:#1e8449; }
 .badge { background:#4a5567; color:var(--on-color); }
 .badge.ok { background:#1a7342; }
 .badge.warn { background:#f39c12; color:#1a1a1a; }
+/* Console hand-off */
+.status.console-box { display:block; background:#4a5567; color:var(--on-color); }
+.status.held-box { display:block; background:#2d3848; color:var(--on-color); border:1px solid #6b778a; }
+.deck.console .dkey { background:#000 !important; color:#555 !important; cursor:default; }
+.deck.console .dkey small { color:#555; }
+.deck.console .dkey.status { color:#cfd5dd !important; font-weight:bold; }
+.dkey.status { flex-direction:column; }
 )rawliteral";
