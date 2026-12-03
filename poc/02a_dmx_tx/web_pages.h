@@ -875,8 +875,9 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
   </div>
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Device</h2>
-    <p class="hint">Erases every setting: Wi-Fi, device name, passwords and sign-ins. The firmware stays. The device restarts with its open setup hotspot.</p>
+    <p class="hint">Factory reset erases every setting: Wi-Fi, device name, passwords, sign-ins, scenes and channel names. The firmware stays. The device restarts with its open setup hotspot.</p>
     <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
+    <p class="hint">Without the web page: hold the device's approve button (BOOT) for 30 seconds. The light stays on, then blinks fast after 10 s; let go between 10 and 30 s to clear only the passwords.</p>
   </div>
 </div>
 <script>
