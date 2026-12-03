@@ -584,7 +584,7 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
       <input type="password" id="nw2" maxlength="64" autocomplete="new-password"></div>
     <button class="touch-button" onclick="setAdmin()">Change admin password</button>
   </div>
-  <div class="info"><p>Forgot the admin password? Hold the device's approve button for 10 seconds to clear all passwords and sign everyone out; Wi-Fi and other settings are kept. Keep holding to 30 seconds to erase everything (or use Factory reset on the Settings page).</p></div>
+  <div class="info"><p>Forgot the admin password? Hold the device's approve button for 10 seconds to clear all passwords and sign everyone out; Wi-Fi and other settings are kept. Keep holding to 30 seconds to erase everything (or use <a href="/settings#device" style="color:inherit;text-decoration:underline">Factory reset on the Settings page</a>).</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -883,7 +883,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <button class="touch-button secondary" onclick="resetAccent()">Default</button>
     </div>
   </div>
-  <div class="card">
+  <div class="card" id="device">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Device</h2>
     <p class="hint">Factory reset erases every setting: Wi-Fi, device name, passwords, sign-ins, scenes and channel names. The firmware stays. The device restarts with its open setup hotspot.</p>
     <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
