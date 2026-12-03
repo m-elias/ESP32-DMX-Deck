@@ -518,4 +518,8 @@ input:checked + .toggle-slider { background-color:#1e8449; }
 .dkey.stkey.on { color:#e6eaef; font-weight:bold; }
 .deck.console .dkey.stkey { color:#cfd5dd !important; }
 .dkey .sub { display:block; font-size:.7em; font-weight:normal; color:#9aa5b4; margin-top:.2em; }
+/* Drop-down lists: a chevron, since the native arrow is hidden */
+select { padding-right:48px; cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10' viewBox='0 0 16 10'%3E%3Cpath d='M1 1l7 7 7-7' fill='none' stroke='%23cfd5dd' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat; background-position:right 18px center; background-size:16px 10px; }
 )rawliteral";
