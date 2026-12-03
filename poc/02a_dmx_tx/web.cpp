@@ -164,6 +164,9 @@ static int intArg(AsyncWebServerRequest *r, const char *name, int def) {
 
 static String dmxJson() {
   String j = "{\"on\":" + String(dmx::output() ? "true" : "false");
+  j += ",\"forced\":" + String(dmx::forcedOff() ? "true" : "false");
+  j += ",\"mode\":\"" + String(dmx::modeName()) + "\",\"held\":" + String(scenes::held() ? "true" : "false");
+  j += ",\"hb\":" + String(dmx::handbacks());
   j += ",\"start\":" + String(s_dmxStart);
   j += ",\"walk\":" + String(dmx::walkChannel());
   j += ",\"slots\":" + String(dmx::frameSlots());
@@ -182,7 +185,12 @@ static String dmxJson() {
   j += ",\"master\":" + String(scenes::master()) + ",\"fmode\":\"" + scenes::fadeModeName() + "\"";
   j += ",\"fading\":" + String(scenes::fading() ? "true" : "false");
   j += ",\"stage\":[";
-  for (int i = 0; i < scenes::CHANNELS; i++) { if (i) j += ','; j += String(dmx::get(scenes::firstChannel() + i)); }
+  // In Console mode "on stage" is what the console is sending.
+  const bool con = dmx::mode() == dmx::Mode::Console;
+  for (int i = 0; i < scenes::CHANNELS; i++) {
+    if (i) j += ',';
+    j += String(con ? dmx::inputLevel(scenes::firstChannel() + i) : dmx::get(scenes::firstChannel() + i));
+  }
   return j + "]}";
 }
 
@@ -337,6 +345,8 @@ static void addSceneRoutes() {
     for (int i = 0; i < scenes::CHANNELS; i++) names[i] = formArg(r, ("n" + String(i)).c_str());
     String fade = formArg(r, "fade");
     String e = scenes::saveSettings(intArg(r, "first", 1), names, (uint16_t)lroundf(fade.toFloat() * 10));
+    if (e.isEmpty() && formArg(r, "hback").length())
+      e = scenes::saveConsoleSettings(intArg(r, "hback", 0), intArg(r, "blinks", 2), intArg(r, "bgrey", 40));
     if (e.isEmpty() && formArg(r, "fast").length())
       e = scenes::saveFadeSettings((uint16_t)lroundf(formArg(r, "fast").toFloat() * 10),
                                    (uint16_t)lroundf(formArg(r, "slow").toFloat() * 10), intArg(r, "mstep", 10));

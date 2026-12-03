@@ -62,10 +62,12 @@ const char HOME_PAGE[] PROGMEM = PAGE_HEAD(APP_NAME) R"rawliteral(
   )rawliteral" "<h1>" APP_NAME "</h1>" R"rawliteral(
 
   <div class="card">
-    <div class="status-item"><span>Wi-Fi</span><span id="mode">…</span></div>
-    <div class="status-item"><span>Network</span><span id="ssid">…</span></div>
-    <div class="status-item"><span>Address</span><span id="addr">…</span></div>
-    <div class="status-item"><span>Signal</span><span id="rssi">…</span></div>
+    <div class="tiles">
+      <div class="status-item"><span>Wi-Fi</span><span id="mode">…</span></div>
+      <div class="status-item"><span>Network</span><span id="ssid">…</span></div>
+      <div class="status-item"><span>Address</span><span id="addr">…</span></div>
+      <div class="status-item"><span>Signal</span><span id="rssi">…</span></div>
+    </div>
   </div>
 
   <div id="opNav" style="display:none">
@@ -170,11 +172,13 @@ const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - " APP_NAME) R"rawlitera
   <div id="msg" class="status"></div>
 
   <div class="card">
-    <div class="status-item"><span>Status</span><span id="mode">…</span></div>
-    <div class="status-item"><span>Saved network</span><span id="saved">…</span></div>
-    <div class="status-item"><span>Signal</span><span id="rssi">…</span></div>
-    <div class="status-item"><span>Access point</span><span id="ap">…</span></div>
-    <div class="status-item"><span>Address</span><span id="addr">…</span></div>
+    <div class="tiles">
+      <div class="status-item"><span>Status</span><span id="mode">…</span></div>
+      <div class="status-item"><span>Saved network</span><span id="saved">…</span></div>
+      <div class="status-item"><span>Signal</span><span id="rssi">…</span></div>
+      <div class="status-item"><span>Access point</span><span id="ap">…</span></div>
+      <div class="status-item"><span>Address</span><span id="addr">…</span></div>
+    </div>
   </div>
 
   <div class="card">
@@ -311,10 +315,12 @@ const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware - " APP_NAME) R"rawlite
   <div id="msg" class="status"></div>
 
   <div class="card">
-    <div class="status-item"><span>Running</span><span id="ver">…</span></div>
-    <div class="status-item"><span>Built</span><span id="built">…</span></div>
-    <div class="status-item"><span>Board</span><span id="chip">…</span></div>
-    <div class="status-item"><span>State</span><span id="state">…</span></div>
+    <div class="tiles">
+      <div class="status-item"><span>Running</span><span id="ver">…</span></div>
+      <div class="status-item"><span>Built</span><span id="built">…</span></div>
+      <div class="status-item"><span>Board</span><span id="chip">…</span></div>
+      <div class="status-item"><span>State</span><span id="state">…</span></div>
+    </div>
   </div>
 
   <div class="card">
@@ -547,6 +553,14 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
   <div id="msg" class="status"></div>
 
   <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Status without sign-in</h2>
+    <label class="row" style="justify-content:space-between;cursor:pointer">
+      <span>Show the status page to anyone on the network (read-only)</span>
+      <input type="checkbox" id="pub" onchange="setPub()" style="width:28px;height:28px;flex:none">
+    </label>
+  </div>
+
+  <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Operator access</h2>
     <p class="hint">Operators can sign in with approval at the device, or with this password if one is set.</p>
     <div class="status-item"><span>Operator password</span><span id="opState">…</span></div>
@@ -558,13 +572,6 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
     <button class="touch-button secondary" id="opClear" onclick="clearOp()" style="margin-top:10px">Remove operator password</button>
   </div>
 
-  <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Status without sign-in</h2>
-    <label class="row" style="justify-content:space-between;cursor:pointer">
-      <span>Show the status page to anyone on the network (read-only)</span>
-      <input type="checkbox" id="pub" onchange="setPub()" style="width:28px;height:28px;flex:none">
-    </label>
-  </div>
 
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Signed-in devices</h2>
@@ -583,23 +590,11 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
       <input type="password" id="nw2" maxlength="64" autocomplete="new-password"></div>
     <button class="touch-button" onclick="setAdmin()">Change admin password</button>
   </div>
-  <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Factory reset</h2>
-    <p class="hint">Erases every setting: Wi-Fi, device name, passwords and sign-ins. The firmware stays. The device restarts with its open setup hotspot.</p>
-    <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
-  </div>
-  <div class="info"><p>Forgot the admin password? Hold the device's approve button for 10 seconds to clear all passwords and sign everyone out; Wi-Fi and other settings are kept. Keep holding to 30 seconds to erase everything.</p></div>
+  <div class="info"><p>Forgot the admin password? Hold the device's approve button for 10 seconds to clear all passwords and sign everyone out; Wi-Fi and other settings are kept. Keep holding to 30 seconds to erase everything (or use <a href="/settings#device" style="color:inherit;text-decoration:underline">Factory reset on the Settings page</a>).</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
-async function factoryReset(){
-  const c=prompt('This erases ALL settings, including Wi-Fi. Type RESET to confirm.');
-  if(c===null)return;
-  const r=await post('/api/users/factoryreset',{confirm:c.trim().toUpperCase()});
-  if(!r.ok){msg(r.text,false);return;}
-  msg('Erasing and restarting. Join the )rawliteral" APP_HOTSPOT_PREFIX R"rawliteral(… hotspot and open http://192.168.4.1/ to set it up again.',true);
-}
 async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};}
 async function load(){
   try{
@@ -650,11 +645,17 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
   <div id="msg" class="status"></div>
 
   <div class="card">
-    <div class="status-item"><span>Output</span>
-      <label class="toggle-switch"><input type="checkbox" id="on" onchange="setOut()"><span class="toggle-slider"></span></label></div>
-    <div class="status-item"><span>Frames per second</span><span id="fps">…</span></div>
-    <div class="status-item"><span>Channels per frame</span><span id="slots">…</span></div>
-    <p class="hint">Output is off after every restart. Don't switch it on while a lighting console is driving the same DMX line.</p>
+    <div class="tiles">
+      <div class="status-item"><span>Mode</span><span id="mode">…</span></div>
+      <div class="status-item"><span>Send DMX (automatic)</span>
+        <label class="toggle-switch"><input type="checkbox" id="on" onchange="setOut()"><span class="toggle-slider"></span></label></div>
+      <div class="status-item"><span>Frames per second</span><span id="fps">…</span></div>
+      <div class="status-item"><span>Channels per frame</span><span id="slots">…</span></div>
+      <div class="status-item"><span>Console signal</span><span id="inSig">…</span></div>
+      <div class="status-item"><span>Console frames per second / channels</span><span id="inFps">…</span></div>
+      <div class="status-item"><span>Other frames / errors</span><span id="inErr">…</span></div>
+    </div>
+    <p class="hint">Sends automatically, and stops by itself whenever a console is sending on the same line (Console mode). Switching this off forces sending off for troubleshooting, until it's switched back on or the device restarts.</p>
   </div>
 
   <div class="card">
@@ -662,6 +663,7 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <label for="start">First channel (the light's DMX address)</label>
       <div class="row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
         <button class="touch-button" style="min-height:52px;padding:10px 16px" onclick="setStart()">Set</button></div>
+      <p class="hint" id="consHint" style="display:none;color:#f0c27b">The console is in control: the faders show what it's sending and can't be moved.</p>
       <p class="hint">The 16 faders below control this channel and the 15 after it. Drag a fader by its round handle; touches elsewhere scroll the page. While dragging, move your finger away from the fader for finer control.</p>
     </div>
     <div class="seg" id="layout" style="margin-bottom:14px">
@@ -681,15 +683,7 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
     <p class="hint">Walk: each of the 16 channels goes to full for 2 s in turn, on top of the slider levels. Raise a light's master/dimmer channel first so you can see the colours.</p>
   </div>
 
-  <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">DMX input</h2>
-    <div class="status-item"><span>Signal</span><span id="inSig">…</span></div>
-    <div class="status-item"><span>Frames per second</span><span id="inFps">…</span></div>
-    <div class="status-item"><span>Channels per frame</span><span id="inSlots">…</span></div>
-    <div class="status-item"><span>Other frames / errors</span><span id="inErr">…</span></div>
-    <p class="hint">What a console on the DMX line is sending, for the same 16 channels as above. Listening only works while Output is off.</p>
-    <div id="inStrips" class="strips rows"></div>
-  </div>
+
 </div>
 <script src="/faders.js?v=)rawliteral" FW_VERSION R"rawliteral("></script>
 <script>
@@ -698,14 +692,12 @@ function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'s
 async function post(url,data){return fetch(url,{method:'POST',body:new URLSearchParams(data)});}
 let st=null, pending={}, ws=null, names=null;
 const strips=Strips($('sliders'),$('layout'),(i,v)=>{ pending[st.start+i]=v; });
-const inStrips=Strips($('inStrips'),null,()=>{});     // read-only: what the console sends
 // Channel names from Settings show for channels inside the scene range.
 fetch('/api/settings/dmx').then(r=>r.json()).then(s=>{ names=s; if(st) build(st.start); }).catch(()=>{});
 function build(start){
   const lbl=[...Array(16)].map((_,i)=>{ const ch=start+i, k=names?ch-names.first:-1;
     return {ch, name:(names&&k>=0&&k<16)?names.names[k]:''}; });
-  strips.build(lbl); inStrips.build(lbl);
-  for(let i=0;i<16;i++) inStrips.lock(i,true);
+  strips.build(lbl);
 }
 // Slider moves go out over the live connection, newest value per channel, every 40 ms.
 setInterval(()=>{
@@ -715,24 +707,26 @@ setInterval(()=>{
 function show(s){
   if(!st||st.start!=s.start){ build(s.start); if(document.activeElement!==$('start')) $('start').value=s.start; }
   st=s;
-  $('on').checked=s.on;
-  $('fps').textContent=s.on?s.fps.toFixed(1):'— (output off)';
+  $('on').checked=!s.forced;
+  $('mode').innerHTML=s.mode=='console'?'<span class="badge">Console in control</span>':
+    s.mode=='off'?'<span class="badge warn">Forced off</span>':'<span class="badge ok">Presets</span>';
+  $('fps').textContent=s.on?s.fps.toFixed(1):'—';
   $('slots').textContent=s.slots;
+  // In Console mode the faders show the console's levels, read-only.
+  const con=s.mode=='console';
+  $('consHint').style.display=con?'':'none';
   for(let i=0;i<16;i++){
     // The walk channel shows what is actually sent (full); its own level comes back after.
-    const w=s.walk===s.start+i;
-    if(strips.held()!==i && !((s.start+i) in pending)) strips.set(i,w?255:s.levels[i]);
-    strips.mark(i,'walk',w); strips.lock(i,w);
+    const w=s.walk===s.start+i&&!con;
+    if(strips.held()!==i && !((s.start+i) in pending)) strips.set(i,con?s.in.levels[i]:w?255:s.levels[i]);
+    strips.mark(i,'walk',w); strips.lock(i,w||con);
   }
   $('walkBtn').textContent=s.walk?'Stop walk (now Ch '+s.walk+')':'Channel walk';
   const n=s.in, live=n.age>=0&&n.age<1000;
-  $('inSig').innerHTML=s.on?'<span class="badge">not listening (output on)</span>':
-    live?'<span class="badge ok">receiving</span>':n.age<0?'<span class="badge warn">none yet</span>':
+  $('inSig').innerHTML=live?'<span class="badge ok">receiving</span>':n.age<0?'<span class="badge warn">none yet</span>':
     '<span class="badge warn">lost '+Math.round(n.age/1000)+' s ago</span>';
-  $('inFps').textContent=live?n.fps.toFixed(1):'—';
-  $('inSlots').textContent=n.slots||'—';
+  $('inFps').textContent=live?n.fps.toFixed(1)+' / '+n.slots:'—';
   $('inErr').textContent=n.bad+' / '+n.err;
-  n.levels.forEach((v,i)=>inStrips.set(i,v));
 }
 // Live connection: the device pushes every change. Reconnects on its own.
 function connect(){
@@ -824,13 +818,22 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <h1>Settings</h1>
   </div>
   <div id="msg" class="status"></div>
+  <div class="card-grid">
   <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">DMX</h2>
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Scenes</h2>
     <div class="form-group">
       <label for="first">First DMX channel for scenes</label>
       <input type="number" id="first" min="1" max="497" inputmode="numeric">
       <p class="hint" id="firstHint">Scenes use this channel and the 15 after it.</p>
     </div>
+    <div class="form-group">
+      <label for="mstep">Master step (%)</label>
+      <input type="number" id="mstep" min="1" max="50" step="1" inputmode="numeric">
+      <p class="hint">How much Master − / + changes the whole stage per press.</p>
+    </div>
+  </div>
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Fades</h2>
     <div class="form-group">
       <label for="fade">Default fade time (seconds)</label>
       <input type="number" id="fade" min="0" max="60" step="0.1" data-bstep="0.5" inputmode="decimal">
@@ -845,15 +848,34 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <input type="number" id="slow" min="0" max="60" step="0.1" data-bstep="0.5" inputmode="decimal">
       <p class="hint">The Fade key cycles Fast / Normal / Slow for every scene recall.</p>
     </div>
+  </div>
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Console hand-off</h2>
     <div class="form-group">
-      <label for="mstep">Master step (%)</label>
-      <input type="number" id="mstep" min="1" max="50" step="1" inputmode="numeric">
-      <p class="hint">How much Master − / + changes the whole stage per press.</p>
+      <label for="hback">When the console stops sending</label>
+      <select id="hback">
+        <option value="0">Hold the console's last look</option>
+        <option value="1">Fade to scene 1 (Off)</option>
+        <option value="2">Go back to the last scene</option>
+      </select>
+      <p class="hint">The device takes over sending 1 s after the console stops (switched off or unplugged).</p>
     </div>
-    <h2 style="color:#2c3e50;border-color:#ecf0f1;margin-top:20px">Channel names</h2>
+    <div class="form-group">
+      <label for="blinks">Key blinks when the deck takes over again</label>
+      <input type="number" id="blinks" min="0" max="3" step="1" inputmode="numeric">
+    </div>
+    <div class="form-group">
+      <label for="bgrey">Blink brightness (%)</label>
+      <input type="number" id="bgrey" min="5" max="100" step="5" inputmode="numeric">
+      <p class="hint">A grey flash, scaled by the deck's own brightness. 0 blinks turns it off.</p>
+    </div>
+  </div>
+  <div class="card wide">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Channel names</h2>
     <p class="hint">Shown on the faders instead of channel numbers, e.g. "Choir L". Up to 12 characters; long names wrap to two lines. Leave blank to show the number.</p>
     <div class="names" id="names"></div>
     <button class="touch-button" onclick="save()">Save DMX settings</button>
+    <p class="hint">Saves the Scenes, Fades, Console hand-off and Channel names settings.</p>
   </div>
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Appearance</h2>
@@ -869,6 +891,13 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <button class="touch-button secondary" onclick="resetAccent()">Default</button>
     </div>
   </div>
+  <div class="card" id="device">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Device</h2>
+    <p class="hint">Factory reset erases every setting: Wi-Fi, device name, passwords, sign-ins, scenes and channel names. The firmware stays. The device restarts with its open setup hotspot.</p>
+    <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
+    <p class="hint">Without the web page: hold the device's approve button (BOOT) for 30 seconds. The light stays on, then blinks fast after 10 s; let go between 10 and 30 s to clear only the passwords.</p>
+  </div>
+  </div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -876,17 +905,27 @@ function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'s
 function show(s){
   $('first').value=s.first; $('fade').value=s.fade;
   $('fast').value=s.fast; $('slow').value=s.slow; $('mstep').value=s.mstep;
+  $('hback').value=s.hback; $('blinks').value=s.blinks; $('bgrey').value=s.bgrey;
   $('names').innerHTML=s.names.map((n,i)=>`<div class="form-group"><label for="n${i}">Ch ${i+1} <small>(DMX ${s.first+i})</small></label>`+
     `<input type="text" id="n${i}" maxlength="12" autocomplete="off"></div>`).join('');
   s.names.forEach((n,i)=>$('n'+i).value=n);
 }
 async function load(){ try{ show(await (await fetch('/api/settings/dmx')).json()); }catch(e){} }
 async function save(){
-  const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value};
+  const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
+           hback:$('hback').value,blinks:$('blinks').value,bgrey:$('bgrey').value};
   for(let i=0;i<16;i++) d['n'+i]=$('n'+i).value;
   const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
   if(!r.ok){ msg(await r.text(),false); return; }
   show(await r.json()); msg('DMX settings saved.',true);
+}
+async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};}
+async function factoryReset(){
+  const c=prompt('This erases ALL settings, including Wi-Fi. Type RESET to confirm.');
+  if(c===null)return;
+  const r=await post('/api/users/factoryreset',{confirm:c.trim().toUpperCase()});
+  if(!r.ok){msg(r.text,false);return;}
+  msg('Erasing and restarting. Join the )rawliteral" APP_HOTSPOT_PREFIX R"rawliteral(… hotspot and open http://192.168.4.1/ to set it up again.',true);
 }
 load();
 let accentDefault='#4a8fcc';
@@ -914,9 +953,11 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
     <h1>Scenes</h1>
   </div>
   <div id="msg" class="status"></div>
-  <div class="status warn-box" id="outWarn" style="display:none">DMX output is off, so nothing reaches the lights.
+  <div class="status warn-box" id="outWarn" style="display:none">DMX output is forced off on the DMX Test page, so nothing reaches the lights.
     <button class="touch-button" id="outOnBtn" style="display:none;margin-top:10px" onclick="outputOn()">Turn output on</button>
     <span id="outOnHint"> Ask an admin to switch it on.</span></div>
+  <div class="status console-box" id="conBox" style="display:none">The console is in control. The deck is paused until it stops sending.</div>
+  <div class="status held-box" id="heldBox" style="display:none">The console was disconnected. Holding its last look; tap a scene to change.</div>
 
   <div id="list" class="deck"></div>
   <div class="deck-bar">
@@ -987,13 +1028,16 @@ function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
 const OTHER={'m-':'Master −','m+':'Master +','b-':'Deck ☀ −','b+':'Deck ☀ +','fade':'Fade','lock':'Lock','ip':'Status'};
 function render(){
-  $('outWarn').style.display=data.output?'none':'block';
+  const con=data.mode=='console';
+  $('outWarn').style.display=data.forced&&!con?'block':'none';
+  $('conBox').style.display=con?'block':'none';
+  $('heldBox').style.display=data.held&&!con?'block':'none';
   $('outOnBtn').style.display=data.role=='admin'?'':'none';   // temporary until automatic switching (2d)
   $('outOnHint').style.display=data.role=='admin'?'none':'';
   const editable=data.scenes.some(s=>s.edit);
   $('editSw').style.display=editable?'':'none';
   const editing=editable&&$('editMode').checked;
-  $('list').className='deck'+(editing?' editing':'');
+  $('list').className='deck'+(editing?' editing':'')+(con&&!editing?' console':'');
   $('list').innerHTML=LAYOUT.map(k=>{
     if(k[0]=='s'){
       const s=data.scenes[+k.slice(1)-1];
@@ -1002,7 +1046,7 @@ function render(){
       const face=$('drawn').checked?`<img class="kimg" alt="${esc(s.name)}" src="/key.jpg?n=${s.n}&a=${s.n==data.active?1:0}&v=${data.sv}">`:esc(s.name);
       return `<button class="${cls}${$('drawn').checked?' drawn':''}" onclick="keyTap(${s.n})" title="${title}">${face}</button>`;
     }
-    if(k=='ip') return `<a class="dkey other" href="/" title="Status">${OTHER[k]}</a>`;
+    if(k=='ip') return `<a class="dkey other stkey${con||data.held?' on':''}" href="/" title="Status">${con?'CONSOLE':data.held?'HELD<span class="sub">console look</span>':OTHER[k]}</a>`;
     if(k=='m-'||k=='m+') return `<button class="dkey fn" onclick="fnKey('m=${k=='m+'?1:-1}')">${OTHER[k]}<small>${data.master}%</small></button>`;
     if(k=='fade'){                       // shows the fade time; Normal = each scene's own time
       const t=data.fmode=='Fast'?data.settings.fast+' s':data.fmode=='Slow'?data.settings.slow+' s':'Scene';
@@ -1019,7 +1063,20 @@ function editModeChanged(){
   }
   render();
 }
-async function outputOn(){ const r=await post('/api/dmx/output',{on:'1'}); if(r.ok){ data.output=true; render(); } }
+async function outputOn(){ const r=await post('/api/dmx/output',{on:'1'}); if(r.ok){ data.forced=false; render(); } }
+// Hand-back from the console: blink the scene keys (count and grey level from Settings).
+function blinkKeys(){
+  const n=data.settings.blinks, g=Math.round(data.settings.bgrey*2.55);
+  if(!n) return;
+  const keys=[...$('list').querySelectorAll('.dkey')].slice(0,8);
+  let i=0;
+  const step=()=>{
+    const on=i%2==0;
+    keys.forEach(k=>{ k.style.background=on?`rgb(${g},${g},${g})`:''; k.style.color=on?'#000':''; });
+    if(++i<n*2) setTimeout(step,150);
+  };
+  step();
+}
 // Deck-drawn keys: the device renders each scene key as the 72x72 JPEG the MK.2 gets.
 try{ $('drawn').checked=localStorage.getItem('drawnKeys')=='1'; }catch(e){}
 async function setDrawn(){
@@ -1030,9 +1087,10 @@ async function setDrawn(){
       $('drawnHint').textContent='Drawn on the device as 72×72 JPEGs ('+(us/1000).toFixed(1)+' ms per key).'; }catch(e){}
   } else $('drawnHint').textContent='Show scene keys exactly as the deck will draw them.';
 }
-function fnKey(cmd){ if($('editMode').checked) return; if(ws&&ws.readyState===1) ws.send(cmd); }
+function fnKey(cmd){ if($('editMode').checked||data.mode=='console') return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function keyTap(n){
-  if($('editMode').checked){ if(data.scenes[n-1].edit) openEditor(n); return; }
+  if($('editMode').checked){ if(data.scenes[n-1].edit) openEditor(n); return; }   // editing works in Console mode too
+  if(data.mode=='console') return;
   recall(n);
 }
 async function load(){ try{ data=await (await fetch('/api/scenes')).json(); render(); }catch(e){} }
@@ -1079,7 +1137,7 @@ function capture(){ setLevels(data.stage); note('Captured the levels on stage no
 function copyFrom(){ const n=+$('copyFrom').value; if(!n) return; setLevels(data.scenes[n-1].levels); $('copyFrom').value=''; }
 async function setPreview(){
   if($('prev').checked){
-    if(!data.output) note('DMX output is off, so the preview won\'t reach the lights.');
+    if(data.forced||data.mode=='console') note('DMX isn\'t being sent right now, so the preview won\'t reach the lights.');
     snapshot=data.stage.slice(); sendLevels(strips.values());
   } else if(snapshot){ sendLevels(snapshot); snapshot=null; }
 }
@@ -1107,8 +1165,13 @@ function connect(){
     if(!data) return;
     data.stage=s.stage;
     if(s.sv!==data.sv){ load(); return; }                  // a scene or setting was saved somewhere
-    if(s.active!==data.active||s.on!==data.output||s.master!==data.master||s.fmode!==data.fmode){
-      data.active=s.active; data.output=s.on; data.master=s.master; data.fmode=s.fmode; render(); }
+    const blink=s.hb>data.hb;
+    if(s.active!==data.active||s.forced!==data.forced||s.mode!==data.mode||s.held!==data.held||
+       s.master!==data.master||s.fmode!==data.fmode||s.hb!==data.hb){
+      Object.assign(data,{active:s.active,forced:s.forced,mode:s.mode,held:s.held,master:s.master,fmode:s.fmode,hb:s.hb});
+      render();
+      if(blink) blinkKeys();
+    }
   };
   ws.onclose=()=>{
     fetch('/api/scenes').catch(()=>{}).finally(()=>{ if(ws.readyState!==1) lostContact(true); });

@@ -18,6 +18,9 @@ static String      s_chName[CHANNELS];
 static uint16_t    s_defaultFade = 30;      // 3.0 s
 static uint16_t    s_fastDs = 5, s_slowDs = 80;   // 0.5 s, 8 s
 static int         s_masterStep = 10;       // %
+static int         s_handback = 0, s_blinks = 2, s_blinkGrey = 40;
+static volatile bool s_held = false;
+static int         s_lastScene = 1;           // last scene recalled before the console took over
 
 // ---- fade engine (runs on the DMX task, ~40 steps a second) ----
 static portMUX_TYPE fmux = portMUX_INITIALIZER_UNLOCKED;
@@ -30,6 +33,27 @@ static float    m_now = 100, m_from = 100;  // master ramps over 250 ms
 static uint32_t m_start = 0;
 static bool     m_ramping = false;
 static int      s_fadeMode = 1;             // Normal
+
+void recall(int n);
+static void logf(const char *fmt, ...);
+
+// Console hand-off (runs on the DMX task).
+static void modeHook(dmx::Mode from, dmx::Mode to) {
+  if (to == dmx::Mode::Console) {
+    if (s_active) s_lastScene = s_active;
+    portENTER_CRITICAL(&fmux); f_fading = false; m_ramping = false; portEXIT_CRITICAL(&fmux);
+    return;
+  }
+  // Back to Presets: start from exactly what the console was sending.
+  dmx::copyInputToOutput();
+  portENTER_CRITICAL(&fmux);
+  for (int i = 0; i < CHANNELS; i++) f_to[i] = dmx::inputLevel(s_first + i);
+  f_fading = false; f_engaged = true; s_master = 100; m_now = 100; m_ramping = false;
+  portEXIT_CRITICAL(&fmux);
+  if (s_handback == 1) recall(1);
+  else if (s_handback == 2) recall(s_lastScene);
+  else { s_active = 0; s_held = true; logf("holding the console's last look"); }
+}
 
 static void frameHook(uint32_t now) {
   if (!f_engaged) return;
@@ -84,7 +108,12 @@ void begin() {
   s_fastDs = prefs.getUShort("fast", 5);
   s_slowDs = prefs.getUShort("slow", 80);
   s_masterStep = prefs.getInt("mstep", 10);
+  s_handback = prefs.getInt("hback", 0);
+  s_blinks = prefs.getInt("blinks", 2);
+  s_blinkGrey = prefs.getInt("bgrey", 40);
+  s_active = 1;                              // start-up: everything at 0 = scene 1 (Off)
   dmx::setFrameHook(frameHook);
+  dmx::setModeHook(modeHook);
   String names = prefs.getString("chnames", "");
   int from = 0;
   for (int i = 0; i < CHANNELS; i++) {
@@ -127,6 +156,8 @@ String save(int n, const String &name, const uint8_t *levels, uint16_t fadeDs,
 
 void recall(int n) {
   if (n < 1 || n > COUNT) return;
+  if (dmx::mode() == dmx::Mode::Console) { logf("recall %d ignored: the console is in control", n); return; }
+  s_held = false;
   const Scene &s = s_scene[n - 1];
   const uint16_t ds = s_fadeMode == 0 ? s_fastDs : s_fadeMode == 2 ? s_slowDs
                     : (s.fadeDs == FADE_DEFAULT ? s_defaultFade : s.fadeDs);
@@ -138,11 +169,12 @@ void recall(int n) {
   portEXIT_CRITICAL(&fmux);
   s_active = n;
   logf("recall scene %d \"%s\", fade %.1f s (%s)%s", n, s.name, ds / 10.0, fadeModeName(),
-       dmx::output() ? "" : " (DMX output is off)");
+       dmx::forcedOff() ? " (output is forced off)" : "");
 }
 
 int master() { return s_master; }
 void masterStep(int dir) {
+  if (dmx::mode() == dmx::Mode::Console) return;
   portENTER_CRITICAL(&fmux);
   int m = constrain(s_master + (dir > 0 ? s_masterStep : -s_masterStep), 0, 100);
   if (m != s_master) {
@@ -159,6 +191,20 @@ int fadeMode() { return s_fadeMode; }
 const char *fadeModeName() { return s_fadeMode == 0 ? "Fast" : s_fadeMode == 2 ? "Slow" : "Normal"; }
 void cycleFadeMode() { s_fadeMode = (s_fadeMode + 1) % 3; logf("fade: %s", fadeModeName()); }
 bool fading() { return f_fading; }
+int  handbackMode() { return s_handback; }
+bool held() { return s_held; }
+int  blinks() { return s_blinks; }
+int  blinkGrey() { return s_blinkGrey; }
+
+String saveConsoleSettings(int handback, int blinks, int blinkGrey) {
+  if (handback < 0 || handback > 2) return "Unknown hand-back choice.";
+  if (blinks < 0 || blinks > 3) return "Blinks must be 0-3.";
+  if (blinkGrey < 5 || blinkGrey > 100) return "Blink brightness must be 5-100 %.";
+  s_handback = handback; s_blinks = blinks; s_blinkGrey = blinkGrey;
+  prefs.putInt("hback", handback); prefs.putInt("blinks", blinks); prefs.putInt("bgrey", blinkGrey);
+  s_version++;
+  return String();
+}
 
 int active() { return s_active; }
 void setActive(int n) { if (n >= 1 && n <= COUNT) s_active = n; }
@@ -213,18 +259,23 @@ static String levelsJson(const uint8_t *lv) {
 String settingsJson() {
   String j = "{\"first\":" + String(s_first) + ",\"fade\":" + String(s_defaultFade / 10.0, 1);
   j += ",\"fast\":" + String(s_fastDs / 10.0, 1) + ",\"slow\":" + String(s_slowDs / 10.0, 1);
-  j += ",\"mstep\":" + String(s_masterStep) + ",\"names\":[";
+  j += ",\"mstep\":" + String(s_masterStep) + ",\"hback\":" + String(s_handback);
+  j += ",\"blinks\":" + String(s_blinks) + ",\"bgrey\":" + String(s_blinkGrey) + ",\"names\":[";
   for (int i = 0; i < CHANNELS; i++) { if (i) j += ','; j += "\"" + net::jsonEscape(s_chName[i]) + "\""; }
   return j + "]}";
 }
 
 String json(auth::Role role) {
   uint8_t stage[CHANNELS];
-  for (int i = 0; i < CHANNELS; i++) stage[i] = dmx::get(s_first + i);
+  const bool con = dmx::mode() == dmx::Mode::Console;     // console: its levels are what's on stage
+  for (int i = 0; i < CHANNELS; i++) stage[i] = con ? dmx::inputLevel(s_first + i) : dmx::get(s_first + i);
   String j = "{\"role\":\"" + String(auth::roleName(role)) + "\"";
   j += ",\"output\":" + String(dmx::output() ? "true" : "false");
+  j += ",\"forced\":" + String(dmx::forcedOff() ? "true" : "false");
   j += ",\"active\":" + String(s_active) + ",\"sv\":" + String(s_version);
   j += ",\"master\":" + String(s_master) + ",\"fmode\":\"" + fadeModeName() + "\"";
+  j += ",\"mode\":\"" + String(dmx::modeName()) + "\",\"held\":" + String(s_held ? "true" : "false");
+  j += ",\"hb\":" + String(dmx::handbacks());
   j += ",\"settings\":" + settingsJson();
   j += ",\"stage\":" + levelsJson(stage);
   j += ",\"scenes\":[";

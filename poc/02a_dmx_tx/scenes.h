@@ -49,12 +49,20 @@ const char *fadeModeName();
 void cycleFadeMode();
 bool fading();
 
+// Console hand-off. What goes on stage when the console stops sending:
+// 0 = hold its last look (default), 1 = scene 1 (Off), 2 = the last scene.
+int  handbackMode();
+bool held();                      // showing the console's held look (no scene picked since)
+int  blinks();                    // deck/web key blinks at hand-back (0-3)
+int  blinkGrey();                 // blink brightness, % grey
+
 // DMX settings
 int    firstChannel();            // scenes use firstChannel() .. +15
 String channelName(int i);        // i = 0..15, "" = unnamed
 uint16_t defaultFadeDs();
 String saveSettings(int first, const String names[CHANNELS], uint16_t defaultFadeDs);
 String saveFadeSettings(uint16_t fastDs, uint16_t slowDs, int masterStep);
+String saveConsoleSettings(int handback, int blinks, int blinkGrey);
 
 String json(auth::Role role);     // scene list for the web page
 String settingsJson();            // first channel, names, default fade

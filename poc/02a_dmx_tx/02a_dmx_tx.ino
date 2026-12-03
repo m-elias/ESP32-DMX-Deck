@@ -3,6 +3,16 @@
 // Copyright (C) 2026 Matt Elias
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
+// Stage 2c/2d test plan (console on the DMX line; a light on it too if possible):
+//  1. Console off: Mode "Presets" ~33 frames/s; scenes work.
+//  2. Console on: within ~0.1 s Mode "Console", the deck page greys, Status
+//     shows CONSOLE, input bars follow the console. No flicker on the light.
+//  3. Console off/unplugged: after 1 s back to Presets, holding the
+//     console's look (HELD), scene keys blink twice. Tap a scene: normal.
+//  4. Restart the device with the console already on: it never sends
+//     (listens 1 s first, then Console).
+//  5. Repeat power/unplug cycles: at most one blip at each hand-over.
+//
 // Stage 2b test plan (console, e.g. the 7016, on the DMX line; Output OFF):
 //  1. DMX Test > DMX input: Signal "receiving", ~20-44 frames/s, channels
 //     per frame shown (a 512-channel console shows 512).
@@ -110,7 +120,7 @@ void setup() {
   while (!Serial && millis() - t0 < 3000) delay(10);
   delay(300);
   Serial.print("\r\n========================================\r\n");
-  Serial.printf(" " APP_BANNER "  |  Stage 2b: DMX output and input\r\n Firmware: %s\r\n", FW_VERSION);
+  Serial.printf(" " APP_BANNER "  |  Stage 2d: DMX with console hand-off\r\n Firmware: %s\r\n", FW_VERSION);
   Serial.print("========================================\r\n");
 
   settings::begin();
