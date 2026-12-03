@@ -514,6 +514,8 @@ input:checked + .toggle-slider { background-color:#1e8449; }
 .status.held-box { display:block; background:#2d3848; color:var(--on-color); border:1px solid #6b778a; }
 .deck.console .dkey { background:#000 !important; color:#555 !important; cursor:default; }
 .deck.console .dkey small { color:#555; }
-.deck.console .dkey.status { color:#cfd5dd !important; font-weight:bold; }
-.dkey.status { flex-direction:column; }
+.dkey.stkey { flex-direction:column; }
+.dkey.stkey.on { color:#e6eaef; font-weight:bold; }
+.deck.console .dkey.stkey { color:#cfd5dd !important; }
+.dkey .sub { display:block; font-size:.7em; font-weight:normal; color:#9aa5b4; margin-top:.2em; }
 )rawliteral";

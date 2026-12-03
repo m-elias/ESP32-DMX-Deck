@@ -136,9 +136,12 @@ static void txTask(void *) {
 
     // Console hand-off
     uint32_t now = millis();
+    // Signed differences: a frame can arrive (and move s_inLastMs past `now`)
+    // between reading the clock and comparing. Unsigned, that wrapped to a huge
+    // age and handed back while the console was still sending.
     if (s_mode == Mode::Console) {
-      if (now - s_inLastMs > RETURN_MS) setMode(Mode::Presets);
-    } else if (s_inEver && s_inSlots >= MIN_CONSOLE_SLOTS && now - s_inPrevMs < CONSOLE_GAP_MS) {
+      if ((int32_t)(now - s_inLastMs) > (int32_t)RETURN_MS) setMode(Mode::Presets);
+    } else if (s_inEver && s_inSlots >= MIN_CONSOLE_SLOTS && (int32_t)(now - s_inPrevMs) < (int32_t)CONSOLE_GAP_MS) {
       setMode(Mode::Console);
     }
 
@@ -234,7 +237,11 @@ void setFrameHook(void (*hook)(uint32_t)) { s_hook = hook; }
 uint8_t  inputLevel(int ch)  { return (ch < 1 || ch > UNIVERSE) ? 0 : s_in[ch]; }
 int      inputSlots()        { return s_inSlots; }
 float    inputFps()          { return inputAgeMs() > 1000 ? 0 : s_inFps; }
-uint32_t inputAgeMs()        { return s_inEver ? millis() - s_inLastMs : UINT32_MAX; }
+uint32_t inputAgeMs() {
+  if (!s_inEver) return UINT32_MAX;
+  int32_t age = (int32_t)(millis() - s_inLastMs);
+  return age < 0 ? 0 : (uint32_t)age;
+}
 uint32_t inputBadFrames()    { return s_inBad; }
 uint32_t inputErrors()       { return s_inErr; }
 

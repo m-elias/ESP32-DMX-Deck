@@ -655,6 +655,9 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <label class="toggle-switch"><input type="checkbox" id="on" onchange="setOut()"><span class="toggle-slider"></span></label></div>
     <div class="status-item"><span>Frames per second</span><span id="fps">…</span></div>
     <div class="status-item"><span>Channels per frame</span><span id="slots">…</span></div>
+    <div class="status-item"><span>Console signal</span><span id="inSig">…</span></div>
+    <div class="status-item"><span>Console frames per second / channels</span><span id="inFps">…</span></div>
+    <div class="status-item"><span>Other frames / errors</span><span id="inErr">…</span></div>
     <p class="hint">Sends automatically, and stops by itself whenever a console is sending on the same line (Console mode). Switching this off forces sending off for troubleshooting, until it's switched back on or the device restarts.</p>
   </div>
 
@@ -663,6 +666,7 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <label for="start">First channel (the light's DMX address)</label>
       <div class="row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
         <button class="touch-button" style="min-height:52px;padding:10px 16px" onclick="setStart()">Set</button></div>
+      <p class="hint" id="consHint" style="display:none;color:#f0c27b">The console is in control: the faders show what it's sending and can't be moved.</p>
       <p class="hint">The 16 faders below control this channel and the 15 after it. Drag a fader by its round handle; touches elsewhere scroll the page. While dragging, move your finger away from the fader for finer control.</p>
     </div>
     <div class="seg" id="layout" style="margin-bottom:14px">
@@ -682,15 +686,7 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
     <p class="hint">Walk: each of the 16 channels goes to full for 2 s in turn, on top of the slider levels. Raise a light's master/dimmer channel first so you can see the colours.</p>
   </div>
 
-  <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">DMX input</h2>
-    <div class="status-item"><span>Signal</span><span id="inSig">…</span></div>
-    <div class="status-item"><span>Frames per second</span><span id="inFps">…</span></div>
-    <div class="status-item"><span>Channels per frame</span><span id="inSlots">…</span></div>
-    <div class="status-item"><span>Other frames / errors</span><span id="inErr">…</span></div>
-    <p class="hint">What a console on the DMX line is sending, for the same 16 channels as above. The device listens between its own frames.</p>
-    <div id="inStrips" class="strips rows"></div>
-  </div>
+
 </div>
 <script src="/faders.js?v=)rawliteral" FW_VERSION R"rawliteral("></script>
 <script>
@@ -699,14 +695,12 @@ function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'s
 async function post(url,data){return fetch(url,{method:'POST',body:new URLSearchParams(data)});}
 let st=null, pending={}, ws=null, names=null;
 const strips=Strips($('sliders'),$('layout'),(i,v)=>{ pending[st.start+i]=v; });
-const inStrips=Strips($('inStrips'),null,()=>{});     // read-only: what the console sends
 // Channel names from Settings show for channels inside the scene range.
 fetch('/api/settings/dmx').then(r=>r.json()).then(s=>{ names=s; if(st) build(st.start); }).catch(()=>{});
 function build(start){
   const lbl=[...Array(16)].map((_,i)=>{ const ch=start+i, k=names?ch-names.first:-1;
     return {ch, name:(names&&k>=0&&k<16)?names.names[k]:''}; });
-  strips.build(lbl); inStrips.build(lbl);
-  for(let i=0;i<16;i++) inStrips.lock(i,true);
+  strips.build(lbl);
 }
 // Slider moves go out over the live connection, newest value per channel, every 40 ms.
 setInterval(()=>{
@@ -721,20 +715,21 @@ function show(s){
     s.mode=='off'?'<span class="badge warn">Forced off</span>':'<span class="badge ok">Presets</span>';
   $('fps').textContent=s.on?s.fps.toFixed(1):'—';
   $('slots').textContent=s.slots;
+  // In Console mode the faders show the console's levels, read-only.
+  const con=s.mode=='console';
+  $('consHint').style.display=con?'':'none';
   for(let i=0;i<16;i++){
     // The walk channel shows what is actually sent (full); its own level comes back after.
-    const w=s.walk===s.start+i;
-    if(strips.held()!==i && !((s.start+i) in pending)) strips.set(i,w?255:s.levels[i]);
-    strips.mark(i,'walk',w); strips.lock(i,w);
+    const w=s.walk===s.start+i&&!con;
+    if(strips.held()!==i && !((s.start+i) in pending)) strips.set(i,con?s.in.levels[i]:w?255:s.levels[i]);
+    strips.mark(i,'walk',w); strips.lock(i,w||con);
   }
   $('walkBtn').textContent=s.walk?'Stop walk (now Ch '+s.walk+')':'Channel walk';
   const n=s.in, live=n.age>=0&&n.age<1000;
   $('inSig').innerHTML=live?'<span class="badge ok">receiving</span>':n.age<0?'<span class="badge warn">none yet</span>':
     '<span class="badge warn">lost '+Math.round(n.age/1000)+' s ago</span>';
-  $('inFps').textContent=live?n.fps.toFixed(1):'—';
-  $('inSlots').textContent=n.slots||'—';
+  $('inFps').textContent=live?n.fps.toFixed(1)+' / '+n.slots:'—';
   $('inErr').textContent=n.bad+' / '+n.err;
-  n.levels.forEach((v,i)=>inStrips.set(i,v));
 }
 // Live connection: the device pushes every change. Reconnects on its own.
 function connect(){
@@ -1029,7 +1024,7 @@ function render(){
       const face=$('drawn').checked?`<img class="kimg" alt="${esc(s.name)}" src="/key.jpg?n=${s.n}&a=${s.n==data.active?1:0}&v=${data.sv}">`:esc(s.name);
       return `<button class="${cls}${$('drawn').checked?' drawn':''}" onclick="keyTap(${s.n})" title="${title}">${face}</button>`;
     }
-    if(k=='ip') return `<a class="dkey other status" href="/" title="Status">${con?'CONSOLE':data.held?'HELD<small>console look</small>':OTHER[k]}</a>`;
+    if(k=='ip') return `<a class="dkey other stkey${con||data.held?' on':''}" href="/" title="Status">${con?'CONSOLE':data.held?'HELD<span class="sub">console look</span>':OTHER[k]}</a>`;
     if(k=='m-'||k=='m+') return `<button class="dkey fn" onclick="fnKey('m=${k=='m+'?1:-1}')">${OTHER[k]}<small>${data.master}%</small></button>`;
     if(k=='fade'){                       // shows the fade time; Normal = each scene's own time
       const t=data.fmode=='Fast'?data.settings.fast+' s':data.fmode=='Slow'?data.settings.slow+' s':'Scene';
