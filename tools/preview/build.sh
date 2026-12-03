@@ -1,5 +1,7 @@
 #!/bin/sh
-# usage: build.sh <sketch dir>
+# usage: tools/preview/build.sh <sketch dir>   e.g. tools/preview/build.sh poc/02a_dmx_tx
 set -e
+SKETCH=$(cd "$1" && pwd)
 cd "$(dirname "$0")"; mkdir -p out shots
-g++ -std=c++17 -Istub -I"$1" -o out/dump dump.cpp && out/dump
+g++ -std=c++17 -Istub -I"$SKETCH" -o out/dump dump.cpp && out/dump
+echo "Pages written to $(pwd)/out"
