@@ -1015,7 +1015,7 @@ function render(){
   const editable=data.scenes.some(s=>s.edit);
   $('editSw').style.display=editable?'':'none';
   const editing=editable&&$('editMode').checked;
-  $('list').className='deck'+(editing?' editing':'')+(con?' console':'');
+  $('list').className='deck'+(editing?' editing':'')+(con&&!editing?' console':'');
   $('list').innerHTML=LAYOUT.map(k=>{
     if(k[0]=='s'){
       const s=data.scenes[+k.slice(1)-1];
@@ -1067,8 +1067,8 @@ async function setDrawn(){
 }
 function fnKey(cmd){ if($('editMode').checked||data.mode=='console') return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function keyTap(n){
+  if($('editMode').checked){ if(data.scenes[n-1].edit) openEditor(n); return; }   // editing works in Console mode too
   if(data.mode=='console') return;
-  if($('editMode').checked){ if(data.scenes[n-1].edit) openEditor(n); return; }
   recall(n);
 }
 async function load(){ try{ data=await (await fetch('/api/scenes')).json(); render(); }catch(e){} }

@@ -408,7 +408,7 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
 .deck { container-type:inline-size; display:grid; grid-template-columns:repeat(5, 1fr); gap:clamp(6px, 2.2vw, 14px);
   max-width:640px; margin:0 auto 15px; padding:clamp(8px, 3vw, 20px); background:#1b1b1b; border-radius:18px;
   box-shadow:0 4px 12px rgba(0,0,0,.4); }
-.dkey { aspect-ratio:1; border:0; border-radius:12%; background:#000; color:#fff; padding:6%;
+.dkey { aspect-ratio:1; min-height:0; min-width:0; border:0; border-radius:12%; background:#000; color:#fff; padding:6%;
   display:flex; align-items:center; justify-content:center; text-align:center; text-decoration:none;
   font:bold clamp(9px, 3.6cqw, 22px)/1.15 system-ui, sans-serif; overflow-wrap:anywhere; overflow:hidden;
   position:relative; cursor:pointer; touch-action:manipulation; box-shadow:inset 0 0 0 1px #333; }
