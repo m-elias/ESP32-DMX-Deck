@@ -90,7 +90,7 @@ const char HOME_PAGE[] PROGMEM = PAGE_HEAD(APP_NAME) R"rawliteral(
     <li><a href="/firmware">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="white" style="margin-right:10px">
         <path d="M5 20h14v-2H5v2Zm7-18-5.5 5.5 1.41 1.41L11 5.83V16h2V5.83l3.09 3.08 1.41-1.41L12 2Z"/>
-      </svg>Firmware Update</a></li>
+      </svg>Firmware / Backup</a></li>
     <li><a href="/users">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="white" style="margin-right:10px">
         <path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4Zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8Z"/>
@@ -305,12 +305,12 @@ load(); setInterval(load,2000);
 </script></body></html>)rawliteral";
 
 
-const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware - " APP_NAME) R"rawliteral(
+const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware / Backup - " APP_NAME) R"rawliteral(
 <body><div class="container">
   <div class="topbar">
     <a class="touch-button secondary home-btn" href="/" title="Home" aria-label="Home">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></a>
-    <h1>Firmware</h1>
+    <h1>Firmware / Backup</h1>
   </div>
   <div id="msg" class="status"></div>
 
@@ -340,12 +340,26 @@ const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware - " APP_NAME) R"rawlite
     <button class="touch-button" id="upBtn" onclick="upload()">Upload &amp; install</button>
   </div>
 
-  <div class="card" id="backupCard" style="display:none">
+  <div class="card" id="slotCard" style="display:none">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Previous version</h2>
-    <div class="status-item"><span>Backup slot</span><span id="otherVer">…</span></div>
+    <div class="status-item"><span>Stored version</span><span id="otherVer">…</span></div>
     <button class="touch-button secondary" id="rbBtn" onclick="rollback()">Switch back</button>
     <p class="hint" id="rbHint">Restarts into the previous firmware. Your settings are kept.</p>
   </div>
+  <div class="card" id="backup">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Backup &amp; restore</h2>
+    <p class="hint">One file with the scenes, channel names, fade, console and appearance settings. Keep it somewhere safe; restoring it brings them back, on this device or a replacement.</p>
+    <label class="row" style="justify-content:space-between;cursor:pointer;margin:10px 0">
+      <span>Include Wi-Fi, device name and sign-in passwords</span>
+      <input type="checkbox" id="bkSecrets" style="width:28px;height:28px;flex:none">
+    </label>
+    <p class="hint">Passwords are stored scrambled (never readable), but the Wi-Fi password is in plain text: treat that file like a password.</p>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="touch-button" onclick="downloadBackup()">Download</button>
+      <button class="touch-button secondary" onclick="$('rsFile').click()">Restore…</button>
+    </div>
+    <input type="file" id="rsFile" accept=".json,application/json" style="display:none" onchange="restoreFile(this.files[0]);this.value=''">
+    <p class="ed-note" id="rsNote"></p>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -364,14 +378,14 @@ function render(f){
     $('state').innerHTML=f.pendingVerify?'<span class="badge warn">New: confirming…</span>':'<span class="badge ok">Confirmed</span>';
     const o=f.other;
     if(o&&o.hasImage){
-      $('backupCard').style.display='block';
+      $('slotCard').style.display='block';
       const bad=o.state=='invalid'||o.state=='aborted';
       $('otherVer').innerHTML=(o.version||'unknown')+(bad?' <span class="badge warn">not confirmed</span>':'');
       $('rbBtn').style.display=bad?'none':'';
       $('rbBtn').textContent='Switch back to '+(o.version||'previous');
       $('rbHint').textContent=bad?'That version was never confirmed (it crashed, hung, or was switched away from within 30 s). Upload it again to use it.':
         'Restarts into the previous firmware. Your settings are kept.';
-    } else $('backupCard').style.display='none';
+    } else $('slotCard').style.display='none';
 }
 function done(text,ok){
   msg(text,ok); busy=false; quietLost=false;
@@ -437,6 +451,36 @@ async function rollback(){
   if(r.ok){ $('upBtn').disabled=true; $('progWrap').style.display='none'; follow(prev,prevSlot); } else msg(await r.text(),false);
 }
 load(); setInterval(()=>{ if(!busy) load(); },5000);
+async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};}
+// ---- backup / restore ----
+function downloadBackup(){ location.href='/api/backup'+($('bkSecrets').checked?'?secrets=1':''); }
+async function restoreFile(f){
+  if(!f) return;
+  const note=t=>$('rsNote').textContent=t;
+  let b; try{ b=JSON.parse(await f.text()); }catch(e){ msg('That file isn\'t a backup (not readable).',false); return; }
+  if(b.app!==")rawliteral" APP_NAME R"rawliteral(" || !Array.isArray(b.scenes) || !b.settings){ msg('That file isn\'t a backup from this kind of device.',false); return; }
+  if(b.format>1){ msg('That backup is from newer firmware. Update this device first, then restore.',false); return; }
+  const what='scenes, channel names and settings'+(b.secrets?', plus Wi-Fi ('+b.secrets.ssid+'), the device name ('+b.host+') and the sign-in passwords':'');
+  if(!confirm('Restore '+what+' from '+f.name+'? This replaces what is on the device now.')) return;
+  try{
+    note('Restoring settings…');
+    const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks,bgrey:s.bgrey};
+    s.names.forEach((n,i)=>d['n'+i]=n);
+    let r=await post('/api/settings/dmx',d); if(!r.ok) throw r.text;
+    for(const sc of b.scenes){
+      if(sc.n<2) continue;                                  // scene 1 (Off) is fixed
+      note('Restoring scene '+sc.n+'…');
+      r=await post('/api/scenes/save',{n:sc.n,name:sc.name,levels:sc.levels.join(','),fade:sc.fade==null?'':sc.fade,op:sc.op?'1':'0'});
+      if(!r.ok) throw 'Scene '+sc.n+': '+r.text;
+    }
+    r=await post('/api/settings/ui',{accent:b.accent||''}); if(!r.ok) throw r.text;
+    const sec={statpub:b.statusPublic?'1':'0'};
+    if(b.secrets) Object.assign(sec,{admin:b.secrets.admin,oper:b.secrets.oper,host:b.host,ssid:b.secrets.ssid,pass:b.secrets.pass});
+    r=await post('/api/restore/secrets',sec); if(!r.ok) throw r.text;
+    note('');
+    msg('Restored from '+f.name+'.'+(b.secrets?' If the Wi-Fi or device name changed, the device may move: find it again at http://'+b.host+'.local/':''),true);
+  }catch(e){ note(''); msg('Restore stopped: '+e,false); }
+}
 </script></body></html>)rawliteral";
 
 
@@ -899,20 +943,6 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
     <p class="hint">Without the web page: hold the device's approve button (BOOT) for 30 seconds. The light stays on, then blinks fast after 10 s; let go between 10 and 30 s to clear only the passwords.</p>
   </div>
-  <div class="card" id="backup">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Backup &amp; restore</h2>
-    <p class="hint">One file with the scenes, channel names, fade, console and appearance settings. Keep it somewhere safe; restoring it brings them all back, on this device or a replacement.</p>
-    <label class="row" style="justify-content:space-between;cursor:pointer;margin:10px 0">
-      <span>Include Wi-Fi, device name and sign-in passwords</span>
-      <input type="checkbox" id="bkSecrets" style="width:28px;height:28px;flex:none">
-    </label>
-    <p class="hint">Passwords are stored scrambled (never readable), but the Wi-Fi password is in plain text: treat that file like a password.</p>
-    <div class="btn-row" style="margin-top:10px">
-      <button class="touch-button" onclick="downloadBackup()">Download</button>
-      <button class="touch-button secondary" onclick="$('rsFile').click()">Restore…</button>
-    </div>
-    <input type="file" id="rsFile" accept=".json,application/json" style="display:none" onchange="restoreFile(this.files[0]);this.value=''">
-    <p class="ed-note" id="rsNote"></p>
   </div>
   </div>
 </div>
@@ -937,36 +967,6 @@ async function save(){
   show(await r.json()); msg('DMX settings saved.',true);
 }
 async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};}
-// ---- backup / restore ----
-function downloadBackup(){ location.href='/api/backup'+($('bkSecrets').checked?'?secrets=1':''); }
-async function restoreFile(f){
-  if(!f) return;
-  const note=t=>$('rsNote').textContent=t;
-  let b; try{ b=JSON.parse(await f.text()); }catch(e){ msg('That file isn\'t a backup (not readable).',false); return; }
-  if(b.app!==")rawliteral" APP_NAME R"rawliteral(" || !Array.isArray(b.scenes) || !b.settings){ msg('That file isn\'t a backup from this kind of device.',false); return; }
-  if(b.format>1){ msg('That backup is from newer firmware. Update this device first, then restore.',false); return; }
-  const what='scenes, channel names and settings'+(b.secrets?', plus Wi-Fi ('+b.secrets.ssid+'), the device name ('+b.host+') and the sign-in passwords':'');
-  if(!confirm('Restore '+what+' from '+f.name+'? This replaces what is on the device now.')) return;
-  try{
-    note('Restoring settings…');
-    const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks,bgrey:s.bgrey};
-    s.names.forEach((n,i)=>d['n'+i]=n);
-    let r=await post('/api/settings/dmx',d); if(!r.ok) throw r.text;
-    for(const sc of b.scenes){
-      if(sc.n<2) continue;                                  // scene 1 (Off) is fixed
-      note('Restoring scene '+sc.n+'…');
-      r=await post('/api/scenes/save',{n:sc.n,name:sc.name,levels:sc.levels.join(','),fade:sc.fade==null?'':sc.fade,op:sc.op?'1':'0'});
-      if(!r.ok) throw 'Scene '+sc.n+': '+r.text;
-    }
-    r=await post('/api/settings/ui',{accent:b.accent||''}); if(!r.ok) throw r.text;
-    const sec={statpub:b.statusPublic?'1':'0'};
-    if(b.secrets) Object.assign(sec,{admin:b.secrets.admin,oper:b.secrets.oper,host:b.host,ssid:b.secrets.ssid,pass:b.secrets.pass});
-    r=await post('/api/restore/secrets',sec); if(!r.ok) throw r.text;
-    note('');
-    msg('Restored from '+f.name+'.'+(b.secrets?' If the Wi-Fi or device name changed, the device may move: find it again at http://'+b.host+'.local/':''),true);
-    load(); loadAccent();
-  }catch(e){ note(''); msg('Restore stopped: '+e,false); }
-}
 async function factoryReset(){
   const c=prompt('This erases ALL settings, including Wi-Fi. Type RESET to confirm.');
   if(c===null)return;
