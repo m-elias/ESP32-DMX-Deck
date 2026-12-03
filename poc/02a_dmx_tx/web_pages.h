@@ -652,7 +652,7 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <div class="status-item"><span>Frames per second</span><span id="fps">…</span></div>
       <div class="status-item"><span>Channels per frame</span><span id="slots">…</span></div>
       <div class="status-item"><span>Console signal</span><span id="inSig">…</span></div>
-      <div class="status-item"><span>Console frames per second / channels</span><span id="inFps">…</span></div>
+      <div class="status-item"><span>Console frames/s · channels</span><span id="inFps">…</span></div>
       <div class="status-item"><span>Other frames / errors</span><span id="inErr">…</span></div>
     </div>
     <p class="hint">Sends automatically, and stops by itself whenever a console is sending on the same line (Console mode). Switching this off forces sending off for troubleshooting, until it's switched back on or the device restarts.</p>
@@ -818,7 +818,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <h1>Settings</h1>
   </div>
   <div id="msg" class="status"></div>
-  <div class="card-grid">
+  <div class="card-cols">
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Scenes</h2>
     <div class="form-group">
@@ -870,13 +870,15 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <p class="hint">A grey flash, scaled by the deck's own brightness. 0 blinks turns it off.</p>
     </div>
   </div>
-  <div class="card wide">
+  </div>
+  <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Channel names</h2>
     <p class="hint">Shown on the faders instead of channel numbers, e.g. "Choir L". Up to 12 characters; long names wrap to two lines. Leave blank to show the number.</p>
     <div class="names" id="names"></div>
     <button class="touch-button" onclick="save()">Save DMX settings</button>
     <p class="hint">Saves the Scenes, Fades, Console hand-off and Channel names settings.</p>
   </div>
+  <div class="card-cols">
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Appearance</h2>
     <div class="status-item"><span>Accent colour</span>

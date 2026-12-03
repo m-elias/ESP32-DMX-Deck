@@ -522,15 +522,19 @@ input:checked + .toggle-slider { background-color:#1e8449; }
 select { padding-right:48px; cursor:pointer;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10' viewBox='0 0 16 10'%3E%3Cpath d='M1 1l7 7 7-7' fill='none' stroke='%23cfd5dd' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat:no-repeat; background-position:right 18px center; background-size:16px 10px; }
-/* Settings: cards that arrange themselves by width */
-.card-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap:15px; align-items:start; }
-.card-grid > .card { margin:0; }
-.card-grid > .card.wide { grid-column:1 / -1; }
-/* Info rows as small tiles that arrange themselves by width */
-.tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap:10px; margin:4px 0 12px; }
-.tiles .status-item { flex-direction:column; align-items:flex-start; justify-content:space-between; gap:6px;
-  background:#1d2532; border:0 !important; border-radius:10px; padding:10px 12px; min-height:68px; }
-.tiles .status-item > span:first-child { font-size:.82em; color:#93a0b3; }
-.tiles .status-item > span:last-child, .tiles .status-item > label { font-size:1.05em; overflow-wrap:anywhere; }
+/* Settings: cards side by side (300 px+ each). Cards in a row stretch to the
+   same height, and a row's cards widen to fill it, so there are no gaps. */
+.card-cols { display:flex; flex-wrap:wrap; gap:15px; margin-bottom:15px; }
+.card-cols > .card { flex:1 1 300px; margin:0; min-width:0; }
+/* Info rows as small tiles. Flex-wrap: each row's tiles stretch to fill
+   the width, so there are never empty gaps (2 across on a phone). */
+.tiles { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 12px; }
+.tiles .status-item { flex:1 1 140px; flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:4px;
+  background:#1d2532; border:0 !important; border-radius:10px; padding:8px 12px; margin:0; min-width:0; }
+.tiles .status-item > span:first-child { font-size:.8em; color:#93a0b3; }
+.tiles .status-item > span:last-child, .tiles .status-item > label { font-size:1em; text-align:left; overflow-wrap:anywhere; }
+.tiles .status-item a.addr { display:block; }
+.tiles .sig { white-space:normal; flex-wrap:wrap; justify-content:flex-start; }
+.tiles .status-item > *:last-child { margin-left:0; text-align:left; }   /* values sit under their label */
 .stepper { max-width:380px; }                 /* number fields don't need the full card width */
 )rawliteral";
