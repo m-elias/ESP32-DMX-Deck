@@ -449,7 +449,7 @@ a.dkey.other { color:#bbb; }
 .seg button { flex:1; border:0; padding:10px; background:#fff; color:#2c3e50; font-size:1em; cursor:pointer; }
 .seg button.on { background:var(--accent); color:#fff; }
 .btn-row { display:flex; gap:10px; flex-wrap:wrap; }
-.btn-row .touch-button { flex:1; min-width:120px; }
+.btn-row .touch-button { flex:1; min-width:150px; white-space:nowrap; }   /* stack rather than wrap text */
 .file-name { margin:8px 0 0; font-weight:bold; overflow-wrap:anywhere; }
 .status-item { gap:12px; flex-wrap:wrap; align-items:center; }
 .status-item span:last-child { text-align:right; margin-left:auto; }
@@ -463,15 +463,15 @@ a.dkey.other { color:#bbb; }
   --accent-btn:color-mix(in srgb, var(--accent) 70%, #000);   /* deeper for buttons: light text reaches ~5:1 */
   --accent-btn-dk:color-mix(in srgb, var(--accent) 58%, #000);
   --accent-lt:color-mix(in srgb, var(--accent) 65%, #fff);
-  --on-color:#e6eaef; }                                  /* text on coloured buttons/badges: softer than white */
+  --on-color:#d5dbe2; }                                  /* text on coloured buttons/badges: softer than white */
 body { background:linear-gradient(135deg, #0b1322 0%, #13213a 100%) fixed; }
-.card { background:#1c2533; color:#e2e6ec; box-shadow:0 2px 8px rgba(0,0,0,.45); }
-.card h2 { color:#e2e6ec !important; border-color:#2d3848 !important; }
-.form-group, label, .status-item span:last-child { color:#e2e6ec; }
+.card { background:#1c2533; color:#d5dbe2; box-shadow:0 2px 8px rgba(0,0,0,.45); }
+.card h2 { color:#d5dbe2 !important; border-color:#2d3848 !important; }
+.form-group, label, .status-item span:last-child { color:#d5dbe2; }
 .status-item, th, td, .net-list li { border-color:#2d3848 !important; }
 .status { background:#2d3848; }
 input[type="text"], input[type="number"], input[type="password"], select {
-  background:#121a26; color:#e2e6ec; border-color:#3a4658; }
+  background:#121a26; color:#d5dbe2; border-color:#3a4658; }
 input::placeholder { color:#6b778a; }
 .hint, .strip .lbl .num, .net-list .rssi { color:#93a0b3; }
 .touch-button.secondary { background:#4a5567; }
@@ -479,7 +479,7 @@ input::placeholder { color:#6b778a; }
 .progress, .sigbar { background:#2d3848; }
 .fader::before { background:#3a4658; }
 .seg { border-color:#3a4658; }
-.seg button { background:#121a26; color:#e2e6ec; }
+.seg button { background:#121a26; color:#d5dbe2; }
 .seg button.on { background:var(--accent); color:#fff; }
 .toggle-slider { background-color:#4a5567; }
 .info { background:rgba(255,255,255,.08); }
@@ -515,7 +515,7 @@ input:checked + .toggle-slider { background-color:#1e8449; }
 .deck.console .dkey { background:#000 !important; color:#555 !important; cursor:default; }
 .deck.console .dkey small { color:#555; }
 .dkey.stkey { flex-direction:column; }
-.dkey.stkey.on { color:#e6eaef; font-weight:bold; }
+.dkey.stkey.on { color:#d5dbe2; font-weight:bold; }
 .deck.console .dkey.stkey { color:#cfd5dd !important; }
 .dkey .sub { display:block; font-size:.7em; font-weight:normal; color:#9aa5b4; margin-top:.2em; }
 /* Drop-down lists: a chevron, since the native arrow is hidden */
@@ -537,4 +537,6 @@ select { padding-right:48px; cursor:pointer;
 .tiles .sig { white-space:normal; flex-wrap:wrap; justify-content:flex-start; }
 .tiles .status-item > *:last-child { margin-left:0; text-align:left; }   /* values sit under their label */
 .stepper { max-width:380px; }                 /* number fields don't need the full card width */
+/* Page text a touch below pure white (deck keys stay white, like the real deck) */
+body, h1, h2 { color:#dde2e8; }
 )rawliteral";

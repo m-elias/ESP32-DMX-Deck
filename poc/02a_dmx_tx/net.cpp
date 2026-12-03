@@ -310,6 +310,7 @@ void requestConnect(const String &ssid, const String &pass) {
   s_newSsid = ssid; s_newPass = pass; s_pendingConnect = true;
 }
 void requestForget() { s_pendingForget = true; }
+String savedPass() { return s_pass; }
 
 bool setHostname(const String &name) {
   if (name.length() < 1 || name.length() > 32) return false;

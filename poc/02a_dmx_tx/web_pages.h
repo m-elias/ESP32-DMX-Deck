@@ -899,6 +899,21 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
     <p class="hint">Without the web page: hold the device's approve button (BOOT) for 30 seconds. The light stays on, then blinks fast after 10 s; let go between 10 and 30 s to clear only the passwords.</p>
   </div>
+  <div class="card" id="backup">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Backup &amp; restore</h2>
+    <p class="hint">One file with the scenes, channel names, fade, console and appearance settings. Keep it somewhere safe; restoring it brings them all back, on this device or a replacement.</p>
+    <label class="row" style="justify-content:space-between;cursor:pointer;margin:10px 0">
+      <span>Include Wi-Fi, device name and sign-in passwords</span>
+      <input type="checkbox" id="bkSecrets" style="width:28px;height:28px;flex:none">
+    </label>
+    <p class="hint">Passwords are stored scrambled (never readable), but the Wi-Fi password is in plain text: treat that file like a password.</p>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="touch-button" onclick="downloadBackup()">Download</button>
+      <button class="touch-button secondary" onclick="$('rsFile').click()">Restore…</button>
+    </div>
+    <input type="file" id="rsFile" accept=".json,application/json" style="display:none" onchange="restoreFile(this.files[0]);this.value=''">
+    <p class="ed-note" id="rsNote"></p>
+  </div>
   </div>
 </div>
 <script>
@@ -922,6 +937,36 @@ async function save(){
   show(await r.json()); msg('DMX settings saved.',true);
 }
 async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};}
+// ---- backup / restore ----
+function downloadBackup(){ location.href='/api/backup'+($('bkSecrets').checked?'?secrets=1':''); }
+async function restoreFile(f){
+  if(!f) return;
+  const note=t=>$('rsNote').textContent=t;
+  let b; try{ b=JSON.parse(await f.text()); }catch(e){ msg('That file isn\'t a backup (not readable).',false); return; }
+  if(b.app!==")rawliteral" APP_NAME R"rawliteral(" || !Array.isArray(b.scenes) || !b.settings){ msg('That file isn\'t a backup from this kind of device.',false); return; }
+  if(b.format>1){ msg('That backup is from newer firmware. Update this device first, then restore.',false); return; }
+  const what='scenes, channel names and settings'+(b.secrets?', plus Wi-Fi ('+b.secrets.ssid+'), the device name ('+b.host+') and the sign-in passwords':'');
+  if(!confirm('Restore '+what+' from '+f.name+'? This replaces what is on the device now.')) return;
+  try{
+    note('Restoring settings…');
+    const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks,bgrey:s.bgrey};
+    s.names.forEach((n,i)=>d['n'+i]=n);
+    let r=await post('/api/settings/dmx',d); if(!r.ok) throw r.text;
+    for(const sc of b.scenes){
+      if(sc.n<2) continue;                                  // scene 1 (Off) is fixed
+      note('Restoring scene '+sc.n+'…');
+      r=await post('/api/scenes/save',{n:sc.n,name:sc.name,levels:sc.levels.join(','),fade:sc.fade==null?'':sc.fade,op:sc.op?'1':'0'});
+      if(!r.ok) throw 'Scene '+sc.n+': '+r.text;
+    }
+    r=await post('/api/settings/ui',{accent:b.accent||''}); if(!r.ok) throw r.text;
+    const sec={statpub:b.statusPublic?'1':'0'};
+    if(b.secrets) Object.assign(sec,{admin:b.secrets.admin,oper:b.secrets.oper,host:b.host,ssid:b.secrets.ssid,pass:b.secrets.pass});
+    r=await post('/api/restore/secrets',sec); if(!r.ok) throw r.text;
+    note('');
+    msg('Restored from '+f.name+'.'+(b.secrets?' If the Wi-Fi or device name changed, the device may move: find it again at http://'+b.host+'.local/':''),true);
+    load(); loadAccent();
+  }catch(e){ note(''); msg('Restore stopped: '+e,false); }
+}
 async function factoryReset(){
   const c=prompt('This erases ALL settings, including Wi-Fi. Type RESET to confirm.');
   if(c===null)return;
