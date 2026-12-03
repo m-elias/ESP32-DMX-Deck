@@ -62,10 +62,12 @@ const char HOME_PAGE[] PROGMEM = PAGE_HEAD(APP_NAME) R"rawliteral(
   )rawliteral" "<h1>" APP_NAME "</h1>" R"rawliteral(
 
   <div class="card">
-    <div class="status-item"><span>Wi-Fi</span><span id="mode">…</span></div>
-    <div class="status-item"><span>Network</span><span id="ssid">…</span></div>
-    <div class="status-item"><span>Address</span><span id="addr">…</span></div>
-    <div class="status-item"><span>Signal</span><span id="rssi">…</span></div>
+    <div class="tiles">
+      <div class="status-item"><span>Wi-Fi</span><span id="mode">…</span></div>
+      <div class="status-item"><span>Network</span><span id="ssid">…</span></div>
+      <div class="status-item"><span>Address</span><span id="addr">…</span></div>
+      <div class="status-item"><span>Signal</span><span id="rssi">…</span></div>
+    </div>
   </div>
 
   <div id="opNav" style="display:none">
@@ -170,11 +172,13 @@ const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - " APP_NAME) R"rawlitera
   <div id="msg" class="status"></div>
 
   <div class="card">
-    <div class="status-item"><span>Status</span><span id="mode">…</span></div>
-    <div class="status-item"><span>Saved network</span><span id="saved">…</span></div>
-    <div class="status-item"><span>Signal</span><span id="rssi">…</span></div>
-    <div class="status-item"><span>Access point</span><span id="ap">…</span></div>
-    <div class="status-item"><span>Address</span><span id="addr">…</span></div>
+    <div class="tiles">
+      <div class="status-item"><span>Status</span><span id="mode">…</span></div>
+      <div class="status-item"><span>Saved network</span><span id="saved">…</span></div>
+      <div class="status-item"><span>Signal</span><span id="rssi">…</span></div>
+      <div class="status-item"><span>Access point</span><span id="ap">…</span></div>
+      <div class="status-item"><span>Address</span><span id="addr">…</span></div>
+    </div>
   </div>
 
   <div class="card">
@@ -311,10 +315,12 @@ const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware - " APP_NAME) R"rawlite
   <div id="msg" class="status"></div>
 
   <div class="card">
-    <div class="status-item"><span>Running</span><span id="ver">…</span></div>
-    <div class="status-item"><span>Built</span><span id="built">…</span></div>
-    <div class="status-item"><span>Board</span><span id="chip">…</span></div>
-    <div class="status-item"><span>State</span><span id="state">…</span></div>
+    <div class="tiles">
+      <div class="status-item"><span>Running</span><span id="ver">…</span></div>
+      <div class="status-item"><span>Built</span><span id="built">…</span></div>
+      <div class="status-item"><span>Board</span><span id="chip">…</span></div>
+      <div class="status-item"><span>State</span><span id="state">…</span></div>
+    </div>
   </div>
 
   <div class="card">
@@ -639,14 +645,16 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
   <div id="msg" class="status"></div>
 
   <div class="card">
-    <div class="status-item"><span>Mode</span><span id="mode">…</span></div>
-    <div class="status-item"><span>Send DMX (automatic)</span>
-      <label class="toggle-switch"><input type="checkbox" id="on" onchange="setOut()"><span class="toggle-slider"></span></label></div>
-    <div class="status-item"><span>Frames per second</span><span id="fps">…</span></div>
-    <div class="status-item"><span>Channels per frame</span><span id="slots">…</span></div>
-    <div class="status-item"><span>Console signal</span><span id="inSig">…</span></div>
-    <div class="status-item"><span>Console frames per second / channels</span><span id="inFps">…</span></div>
-    <div class="status-item"><span>Other frames / errors</span><span id="inErr">…</span></div>
+    <div class="tiles">
+      <div class="status-item"><span>Mode</span><span id="mode">…</span></div>
+      <div class="status-item"><span>Send DMX (automatic)</span>
+        <label class="toggle-switch"><input type="checkbox" id="on" onchange="setOut()"><span class="toggle-slider"></span></label></div>
+      <div class="status-item"><span>Frames per second</span><span id="fps">…</span></div>
+      <div class="status-item"><span>Channels per frame</span><span id="slots">…</span></div>
+      <div class="status-item"><span>Console signal</span><span id="inSig">…</span></div>
+      <div class="status-item"><span>Console frames per second / channels</span><span id="inFps">…</span></div>
+      <div class="status-item"><span>Other frames / errors</span><span id="inErr">…</span></div>
+    </div>
     <p class="hint">Sends automatically, and stops by itself whenever a console is sending on the same line (Console mode). Switching this off forces sending off for troubleshooting, until it's switched back on or the device restarts.</p>
   </div>
 
@@ -850,7 +858,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
         <option value="1">Fade to scene 1 (Off)</option>
         <option value="2">Go back to the last scene</option>
       </select>
-      <p class="hint">The device takes over sending 2.5 s after the console stops (switched off or unplugged).</p>
+      <p class="hint">The device takes over sending 1 s after the console stops (switched off or unplugged).</p>
     </div>
     <div class="form-group">
       <label for="blinks">Key blinks when the deck takes over again</label>

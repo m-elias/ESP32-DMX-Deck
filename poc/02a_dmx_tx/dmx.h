@@ -9,7 +9,7 @@
 //    frames the transceiver listens.
 //  - Console: as soon as DMX from another source is heard (2 frames within
 //    200 ms) the device stops sending and only listens.
-//  - Back to Presets after 2.5 s without DMX (the mode hook decides what goes
+//  - Back to Presets after 1 s without DMX (the mode hook decides what goes
 //    on stage: e.g. hold the console's last look).
 // After start-up it listens for 1 s before sending anything, so a console
 // that is already running is never fought.

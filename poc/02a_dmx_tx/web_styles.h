@@ -526,4 +526,11 @@ select { padding-right:48px; cursor:pointer;
 .card-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap:15px; align-items:start; }
 .card-grid > .card { margin:0; }
 .card-grid > .card.wide { grid-column:1 / -1; }
+/* Info rows as small tiles that arrange themselves by width */
+.tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap:10px; margin:4px 0 12px; }
+.tiles .status-item { flex-direction:column; align-items:flex-start; justify-content:space-between; gap:6px;
+  background:#1d2532; border:0 !important; border-radius:10px; padding:10px 12px; min-height:68px; }
+.tiles .status-item > span:first-child { font-size:.82em; color:#93a0b3; }
+.tiles .status-item > span:last-child, .tiles .status-item > label { font-size:1.05em; overflow-wrap:anywhere; }
+.stepper { max-width:380px; }                 /* number fields don't need the full card width */
 )rawliteral";

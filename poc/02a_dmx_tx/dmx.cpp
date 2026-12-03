@@ -22,7 +22,7 @@ static constexpr uint32_t    BREAK_US    = 120;   // spec min 88
 static constexpr uint32_t    MAB_US      = 16;    // spec min 8
 static constexpr uint32_t    PERIOD_MS   = 30;    // Presets: a short frame, then listen until the next
 static constexpr uint32_t    CONSOLE_GAP_MS = 200;   // 2 console frames this close together = console
-static constexpr uint32_t    RETURN_MS   = 2500;  // no DMX this long in Console = back to Presets
+static constexpr uint32_t    RETURN_MS   = 1000;  // no DMX this long (~28 console frames) in Console = back to Presets
 static constexpr uint32_t    STARTUP_LISTEN_MS = 1000;
 static constexpr int         MIN_CONSOLE_SLOTS = 8;
 static constexpr int         MIN_SLOTS   = 24;

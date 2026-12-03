@@ -7,7 +7,7 @@
 //  1. Console off: Mode "Presets" ~33 frames/s; scenes work.
 //  2. Console on: within ~0.1 s Mode "Console", the deck page greys, Status
 //     shows CONSOLE, input bars follow the console. No flicker on the light.
-//  3. Console off/unplugged: after 2.5 s back to Presets, holding the
+//  3. Console off/unplugged: after 1 s back to Presets, holding the
 //     console's look (HELD), scene keys blink twice. Tap a scene: normal.
 //  4. Restart the device with the console already on: it never sends
 //     (listens 1 s first, then Console).
