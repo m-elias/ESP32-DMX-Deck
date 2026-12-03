@@ -30,6 +30,20 @@ void walkStart(int first, int last, uint32_t stepMs);
 void walkStop();
 int  walkChannel();
 
+// Called by the DMX task before every frame (~40 times a second), e.g. to
+// step a fade. Keep it short; it runs on the DMX task.
+void setFrameHook(void (*hook)(uint32_t nowMs));
+
+// ---- Input (listen) ----
+// While output is off, frames arriving on the DMX line (e.g. from a console)
+// are received. Levels hold their last values when the signal stops.
+uint8_t  inputLevel(int ch);             // ch 1-512
+int      inputSlots();                   // channels in the last frame
+float    inputFps();                     // frames per second (0 = no signal)
+uint32_t inputAgeMs();                   // since the last good frame (UINT32_MAX = never)
+uint32_t inputBadFrames();               // frames with a non-zero start code (e.g. RDM, text)
+uint32_t inputErrors();                  // framing/parity/overflow errors
+
 int   frameSlots();                      // channels sent per frame
 float framesPerSecond();
 

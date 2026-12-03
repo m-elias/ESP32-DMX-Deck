@@ -1,0 +1,116 @@
+// ESP32-DMX-Deck — deck key images
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Fonts: GNU FreeFont (FreeSansBold) as converted by Adafruit GFX, GPLv3 with
+// the font exception.
+#include "keys.h"
+#include <Adafruit_GFX.h>
+#include <Fonts/FreeSansBold12pt7b.h>
+#include <Fonts/FreeSansBold9pt7b.h>
+#include <JPEGENC.h>
+#include <mutex>
+
+namespace keys {
+
+static constexpr int MARGIN = 3;                 // keep text off the rounded key edge
+static constexpr int MAXW = SIZE - 2 * MARGIN;
+
+struct FontStep { const GFXfont *font; int ascent, lineH, maxLines; };
+static const FontStep STEPS[] = {
+  { &FreeSansBold12pt7b, 17, 22, 2 },
+  { &FreeSansBold9pt7b,  13, 17, 3 },
+};
+
+static std::mutex   mtx;
+static GFXcanvas16 *s_canvas = nullptr;
+static JPEGENC      s_jpeg;
+
+static uint16_t rgb565(uint32_t rgb) {
+  return ((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07E0) | ((rgb >> 3) & 0x001F);
+}
+
+static int textWidth(const String &s) {
+  int16_t x1, y1; uint16_t w, h;
+  s_canvas->getTextBounds(s.c_str(), 0, 0, &x1, &y1, &w, &h);
+  return w;
+}
+
+// Greedy word wrap. Returns false if a word is too wide or there are too many lines.
+static bool wrapWords(const String &text, int maxLines, String *lines, int &n) {
+  n = 0;
+  String cur;
+  int from = 0;
+  while (from <= (int)text.length()) {
+    int sp = text.indexOf(' ', from);
+    String word = text.substring(from, sp < 0 ? text.length() : sp);
+    from = sp < 0 ? text.length() + 1 : sp + 1;
+    if (word.isEmpty()) continue;
+    if (textWidth(word) > MAXW) return false;
+    String trial = cur.length() ? cur + " " + word : word;
+    if (textWidth(trial) <= MAXW) { cur = trial; continue; }
+    if (n == maxLines) return false;
+    lines[n++] = cur; cur = word;
+  }
+  if (cur.length()) { if (n == maxLines) return false; lines[n++] = cur; }
+  return true;
+}
+
+// Last resort: break anywhere (very long single words).
+static void wrapChars(const String &text, int maxLines, String *lines, int &n) {
+  n = 0;
+  String cur;
+  for (size_t i = 0; i < text.length() && n < maxLines; i++) {
+    String trial = cur + text[i];
+    if (textWidth(trial) > MAXW && cur.length()) { lines[n++] = cur; cur = String(text[i]); }
+    else cur = trial;
+  }
+  if (cur.length() && n < maxLines) lines[n++] = cur;
+}
+
+size_t render(const char *text, Look look, uint8_t *out, size_t cap, uint32_t *micros) {
+  std::lock_guard<std::mutex> lk(mtx);
+  const uint32_t t0 = micros ? (uint32_t)esp_timer_get_time() : 0;
+  if (!s_canvas) s_canvas = new GFXcanvas16(SIZE, SIZE);
+  if (!s_canvas || !s_canvas->getBuffer()) return 0;
+
+  // Colours (global key colours become settings in Stage 5)
+  const uint16_t bg = rgb565(look == Look::Active ? 0x2ECC71 : 0x000000);
+  const uint16_t fg = rgb565(look == Look::Active ? 0x000000 : 0xFFFFFF);
+  s_canvas->fillScreen(bg);
+  s_canvas->setTextColor(fg);
+  s_canvas->setTextWrap(false);
+
+  String t(text); t.trim();
+  String lines[3];
+  int n = 0;
+  const FontStep *step = nullptr;
+  for (const FontStep &fs : STEPS) {
+    s_canvas->setFont(fs.font);
+    if (wrapWords(t, fs.maxLines, lines, n)) { step = &fs; break; }
+  }
+  if (!step) {                                    // nothing fits by words
+    step = &STEPS[1];
+    s_canvas->setFont(step->font);
+    wrapChars(t, step->maxLines, lines, n);
+  }
+
+  int y = (SIZE - n * step->lineH) / 2 + step->ascent;
+  for (int i = 0; i < n; i++, y += step->lineH) {
+    int16_t x1, y1; uint16_t w, h;
+    s_canvas->getTextBounds(lines[i].c_str(), 0, 0, &x1, &y1, &w, &h);
+    s_canvas->setCursor((SIZE - (int)w) / 2 - x1, y);
+    s_canvas->print(lines[i]);
+  }
+
+  JPEGENCODE enc;
+  if (s_jpeg.open(out, (int)cap) != JPEGE_SUCCESS) return 0;
+  if (s_jpeg.encodeBegin(&enc, SIZE, SIZE, JPEGE_PIXEL_RGB565, JPEGE_SUBSAMPLE_444, JPEGE_Q_HIGH) != JPEGE_SUCCESS) {
+    s_jpeg.close(); return 0;
+  }
+  s_jpeg.addFrame(&enc, (uint8_t *)s_canvas->getBuffer(), SIZE * 2);
+  const int size = s_jpeg.close();
+  if (micros) *micros = (uint32_t)esp_timer_get_time() - t0;
+  return size > 0 ? (size_t)size : 0;
+}
+
+}  // namespace keys

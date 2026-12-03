@@ -155,8 +155,8 @@ String uploadStart(const String &filename, size_t contentLength) {
   s_markPos = 0; s_inVersion = false; s_newVersion = "";
 
   String lower = filename; lower.toLowerCase();
-  if (lower.endsWith(".merged.bin")) {
-    return "That's the full USB image (.merged.bin). Upload the plain .bin file instead.";
+  if (lower.endsWith(".merged.bin") || lower.endsWith("-usb.bin")) {
+    return "That's the USB image (-usb.bin). Upload the -ota.bin file instead.";
   }
   if (!lower.endsWith(".bin")) {
     return "Please choose a firmware .bin file.";

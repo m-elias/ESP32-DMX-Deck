@@ -4,8 +4,9 @@
 #
 # Usage: scripts/build.sh <sketch-dir> <board> [version]
 #   board: thingplus | feather-s3
-# Output: build/<sketch>-<board>-<version>.bin        (app only — for web/OTA update)
-#         build/<sketch>-<board>-<version>.merged.bin (full image at 0x0 — first USB flash)
+# Output: build/<sketch>-<board>-<version>-ota.bin  (app only: Firmware page / over Wi-Fi; keeps settings)
+#         build/<sketch>-<board>-<version>-usb.bin  (complete flash image at 0x0: USB flashing; resets everything)
+#           The USB image is the "merged" file: bootloader + partition table + app in one.
 # Extra compiler defines can be passed in EXTRA_FLAGS, e.g.
 #   EXTRA_FLAGS="-DOTA_TEST_CRASH" scripts/build.sh poc/01b_ota thingplus v0.2.0-crashtest
 set -euo pipefail
@@ -31,6 +32,6 @@ arduino-cli compile \
   --output-dir "$TMP" \
   "$SKETCH_DIR"
 
-cp "$TMP/$NAME.ino.bin"        "$ROOT/build/$NAME-$BOARD-$VERSION.bin"
-cp "$TMP/$NAME.ino.merged.bin" "$ROOT/build/$NAME-$BOARD-$VERSION.merged.bin"
-echo "Built: build/$NAME-$BOARD-$VERSION.bin (+ .merged.bin)"
+cp "$TMP/$NAME.ino.bin"        "$ROOT/build/$NAME-$BOARD-$VERSION-ota.bin"
+cp "$TMP/$NAME.ino.merged.bin" "$ROOT/build/$NAME-$BOARD-$VERSION-usb.bin"
+echo "Built: build/$NAME-$BOARD-$VERSION-ota.bin (+ -usb.bin)"

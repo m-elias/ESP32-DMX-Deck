@@ -132,6 +132,10 @@ void begin() {
   s_host = prefs.getString("host", DEFAULT_HOSTNAME);
 
   WiFi.persistent(false);          // we keep credentials in our own prefs
+  // No Wi-Fi power saving: in modem-sleep the radio only wakes every few
+  // beacons, which made the first page load after a pause lag. The device
+  // is mains powered, so the extra ~20 mA doesn't matter.
+  WiFi.setSleep(false);
   WiFi.setAutoReconnect(true);
   WiFi.setHostname(s_host.c_str());
 
