@@ -810,13 +810,22 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <h1>Settings</h1>
   </div>
   <div id="msg" class="status"></div>
+  <div class="card-grid">
   <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">DMX</h2>
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Scenes</h2>
     <div class="form-group">
       <label for="first">First DMX channel for scenes</label>
       <input type="number" id="first" min="1" max="497" inputmode="numeric">
       <p class="hint" id="firstHint">Scenes use this channel and the 15 after it.</p>
     </div>
+    <div class="form-group">
+      <label for="mstep">Master step (%)</label>
+      <input type="number" id="mstep" min="1" max="50" step="1" inputmode="numeric">
+      <p class="hint">How much Master − / + changes the whole stage per press.</p>
+    </div>
+  </div>
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Fades</h2>
     <div class="form-group">
       <label for="fade">Default fade time (seconds)</label>
       <input type="number" id="fade" min="0" max="60" step="0.1" data-bstep="0.5" inputmode="decimal">
@@ -831,11 +840,9 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <input type="number" id="slow" min="0" max="60" step="0.1" data-bstep="0.5" inputmode="decimal">
       <p class="hint">The Fade key cycles Fast / Normal / Slow for every scene recall.</p>
     </div>
-    <div class="form-group">
-      <label for="mstep">Master step (%)</label>
-      <input type="number" id="mstep" min="1" max="50" step="1" inputmode="numeric">
-      <p class="hint">How much Master − / + changes the whole stage per press.</p>
-    </div>
+  </div>
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Console hand-off</h2>
     <div class="form-group">
       <label for="hback">When the console stops sending</label>
       <select id="hback">
@@ -854,10 +861,13 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <input type="number" id="bgrey" min="5" max="100" step="5" inputmode="numeric">
       <p class="hint">A grey flash, scaled by the deck's own brightness. 0 blinks turns it off.</p>
     </div>
-    <h2 style="color:#2c3e50;border-color:#ecf0f1;margin-top:20px">Channel names</h2>
+  </div>
+  <div class="card wide">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Channel names</h2>
     <p class="hint">Shown on the faders instead of channel numbers, e.g. "Choir L". Up to 12 characters; long names wrap to two lines. Leave blank to show the number.</p>
     <div class="names" id="names"></div>
     <button class="touch-button" onclick="save()">Save DMX settings</button>
+    <p class="hint">Saves the Scenes, Fades, Console hand-off and Channel names settings.</p>
   </div>
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Appearance</h2>
@@ -878,6 +888,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <p class="hint">Factory reset erases every setting: Wi-Fi, device name, passwords, sign-ins, scenes and channel names. The firmware stays. The device restarts with its open setup hotspot.</p>
     <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
     <p class="hint">Without the web page: hold the device's approve button (BOOT) for 30 seconds. The light stays on, then blinks fast after 10 s; let go between 10 and 30 s to clear only the passwords.</p>
+  </div>
   </div>
 </div>
 <script>

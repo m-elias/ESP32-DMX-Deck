@@ -522,4 +522,8 @@ input:checked + .toggle-slider { background-color:#1e8449; }
 select { padding-right:48px; cursor:pointer;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10' viewBox='0 0 16 10'%3E%3Cpath d='M1 1l7 7 7-7' fill='none' stroke='%23cfd5dd' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat:no-repeat; background-position:right 18px center; background-size:16px 10px; }
+/* Settings: cards that arrange themselves by width */
+.card-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap:15px; align-items:start; }
+.card-grid > .card { margin:0; }
+.card-grid > .card.wide { grid-column:1 / -1; }
 )rawliteral";
