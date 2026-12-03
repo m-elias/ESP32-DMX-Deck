@@ -547,6 +547,14 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
   <div id="msg" class="status"></div>
 
   <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Status without sign-in</h2>
+    <label class="row" style="justify-content:space-between;cursor:pointer">
+      <span>Show the status page to anyone on the network (read-only)</span>
+      <input type="checkbox" id="pub" onchange="setPub()" style="width:28px;height:28px;flex:none">
+    </label>
+  </div>
+
+  <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Operator access</h2>
     <p class="hint">Operators can sign in with approval at the device, or with this password if one is set.</p>
     <div class="status-item"><span>Operator password</span><span id="opState">…</span></div>
@@ -558,13 +566,6 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
     <button class="touch-button secondary" id="opClear" onclick="clearOp()" style="margin-top:10px">Remove operator password</button>
   </div>
 
-  <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Status without sign-in</h2>
-    <label class="row" style="justify-content:space-between;cursor:pointer">
-      <span>Show the status page to anyone on the network (read-only)</span>
-      <input type="checkbox" id="pub" onchange="setPub()" style="width:28px;height:28px;flex:none">
-    </label>
-  </div>
 
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Signed-in devices</h2>
@@ -583,23 +584,11 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
       <input type="password" id="nw2" maxlength="64" autocomplete="new-password"></div>
     <button class="touch-button" onclick="setAdmin()">Change admin password</button>
   </div>
-  <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Factory reset</h2>
-    <p class="hint">Erases every setting: Wi-Fi, device name, passwords and sign-ins. The firmware stays. The device restarts with its open setup hotspot.</p>
-    <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
-  </div>
-  <div class="info"><p>Forgot the admin password? Hold the device's approve button for 10 seconds to clear all passwords and sign everyone out; Wi-Fi and other settings are kept. Keep holding to 30 seconds to erase everything.</p></div>
+  <div class="info"><p>Forgot the admin password? Hold the device's approve button for 10 seconds to clear all passwords and sign everyone out; Wi-Fi and other settings are kept. Keep holding to 30 seconds to erase everything (or use Factory reset on the Settings page).</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
-async function factoryReset(){
-  const c=prompt('This erases ALL settings, including Wi-Fi. Type RESET to confirm.');
-  if(c===null)return;
-  const r=await post('/api/users/factoryreset',{confirm:c.trim().toUpperCase()});
-  if(!r.ok){msg(r.text,false);return;}
-  msg('Erasing and restarting. Join the )rawliteral" APP_HOTSPOT_PREFIX R"rawliteral(… hotspot and open http://192.168.4.1/ to set it up again.',true);
-}
 async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};}
 async function load(){
   try{
@@ -884,6 +873,11 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <button class="touch-button secondary" onclick="resetAccent()">Default</button>
     </div>
   </div>
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Device</h2>
+    <p class="hint">Erases every setting: Wi-Fi, device name, passwords and sign-ins. The firmware stays. The device restarts with its open setup hotspot.</p>
+    <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
+  </div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -904,6 +898,14 @@ async function save(){
   const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
   if(!r.ok){ msg(await r.text(),false); return; }
   show(await r.json()); msg('DMX settings saved.',true);
+}
+async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};}
+async function factoryReset(){
+  const c=prompt('This erases ALL settings, including Wi-Fi. Type RESET to confirm.');
+  if(c===null)return;
+  const r=await post('/api/users/factoryreset',{confirm:c.trim().toUpperCase()});
+  if(!r.ok){msg(r.text,false);return;}
+  msg('Erasing and restarting. Join the )rawliteral" APP_HOTSPOT_PREFIX R"rawliteral(… hotspot and open http://192.168.4.1/ to set it up again.',true);
 }
 load();
 let accentDefault='#4a8fcc';
