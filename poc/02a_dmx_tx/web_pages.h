@@ -703,11 +703,11 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
 
   <div class="card">
     <div class="form-group">
-      <label for="start">First channel (the light's DMX address)</label>
+      <label for="start">Faders start at channel</label>
       <div class="row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
         <button class="touch-button" style="min-height:52px;padding:10px 16px" onclick="setStart()">Set</button></div>
       <p class="hint" id="consHint" style="display:none;color:#f0c27b">The console is in control: the faders show what it's sending and can't be moved.</p>
-      <p class="hint">The 16 faders below control this channel and the 15 after it. Drag a fader by its round handle; touches elsewhere scroll the page. While dragging, move your finger away from the fader for finer control.</p>
+      <p class="hint">For testing only: this moves the 16 faders below to this channel and the 15 after it. The channels the scenes use are set in Settings &gt; Scenes. Drag a fader by its round handle; touches elsewhere scroll the page. While dragging, move your finger away from the fader for finer control.</p>
     </div>
     <div class="seg" id="layout" style="margin-bottom:14px">
       <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>

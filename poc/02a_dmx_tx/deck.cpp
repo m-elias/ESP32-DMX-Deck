@@ -454,7 +454,7 @@ static Face faceFor(int k, bool blinkOn) {
       strlcpy(f.text, "Lock", sizeof(f.text)); f.bg = 0x000000; f.fg = 0x3A3A3A;   // comes in Stage 5
       break;
     default:
-      if (con)                { strlcpy(f.text, "CONSOLE", sizeof(f.text)); f.bg = 0xB35A00; }
+      if (con)                { strlcpy(f.text, "Console", sizeof(f.text)); f.bg = 0xB35A00; }
       else if (scenes::held()) { strlcpy(f.text, "HELD", sizeof(f.text)); f.bg = 0x8A6A00; }
       else                     { strlcpy(f.text, "Status", sizeof(f.text)); }
       break;

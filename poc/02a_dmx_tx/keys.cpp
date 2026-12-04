@@ -7,6 +7,7 @@
 #include <Adafruit_GFX.h>
 #include <Fonts/FreeSansBold12pt7b.h>
 #include <Fonts/FreeSansBold9pt7b.h>
+#include <Fonts/FreeSans9pt7b.h>
 #include <JPEGENC.h>
 #include <mutex>
 #include <algorithm>
@@ -20,6 +21,7 @@ struct FontStep { const GFXfont *font; int ascent, lineH, maxLines; };
 static const FontStep STEPS[] = {
   { &FreeSansBold12pt7b, 17, 22, 2 },
   { &FreeSansBold9pt7b,  13, 17, 3 },
+  { &FreeSans9pt7b,      13, 17, 3 },   // not bold: a little narrower, for words like "Console"
 };
 
 static std::mutex   mtx;

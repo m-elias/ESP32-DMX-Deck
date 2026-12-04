@@ -227,8 +227,19 @@ String saveSettings(int first, const String names[CHANNELS], uint16_t defaultFad
     joined += nm;
   }
   std::lock_guard<std::mutex> lk(mtx);
+  const int oldFirst = s_first;
   s_first = first;
   s_defaultFade = defaultFadeDs;
+  if (first != oldFirst) {
+    // Scenes are stored per position (1-16), not per DMX channel, so they now
+    // play on the new channels. Clear the old ones that are no longer ours,
+    // and put the current look on the new ones right away.
+    for (int ch = oldFirst; ch < oldFirst + CHANNELS; ch++)
+      if (ch < first || ch >= first + CHANNELS) dmx::set(ch, 0);
+    portENTER_CRITICAL(&fmux);
+    if (f_engaged) { m_from = m_now; m_start = millis(); m_ramping = true; }   // makes the next frame write
+    portEXIT_CRITICAL(&fmux);
+  }
   int from = 0;
   for (int i = 0; i < CHANNELS; i++) {
     int nl = joined.indexOf('\n', from);
