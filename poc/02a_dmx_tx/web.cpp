@@ -97,9 +97,9 @@ static Need needFor(const String &url) {
   if (url == "/scenes" || url.startsWith("/api/scenes") || url == "/ws" || url == "/key.jpg") return Need::Operator;
   if (url == "/network" || url == "/firmware" || url == "/users" || url == "/dmx" || url == "/settings")
     return Need::Admin;
-  if (url == "/theme.css") return Need::Public;
+  if (url == "/theme.css" || url == "/restore.js") return Need::Public;
   if (url.startsWith("/api/")) {
-    if (url == "/api/me" || url == "/api/setup" || url == "/api/logout" ||
+    if (url == "/api/me" || url == "/api/setup" || url == "/api/setup/restore" || url == "/api/logout" ||
         url.startsWith("/api/login")) return Need::Public;
     return Need::Admin;
   }
@@ -347,6 +347,7 @@ static void addBackupRoutes() {
 }
 
 static void addSceneRoutes() {
+  server.on("/restore.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", RESTORE_JS, true); });
   server.on("/faders.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", FADERS_JS, true); });
   server.on("/scenes", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", SCENES_PAGE, false); });
   server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", SETTINGS_PAGE, false); });
@@ -414,6 +415,12 @@ static void addAuthRoutes() {
   server.on("/users", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", USERS_PAGE, false); });
   server.on("/api/me", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, meJson(r)); });
 
+  // Before /api/setup: a plain "/api/setup" handler also matches "/api/setup/...".
+  server.on("/api/setup/restore", HTTP_POST, [](AsyncWebServerRequest *r) {
+    AsyncWebServerResponse *res = r->beginResponse(200, "text/plain", "ok");
+    String e = auth::setupFromBackup(formArg(r, "admin"), formArg(r, "oper"), res);
+    if (e.length()) { delete res; r->send(400, "text/plain", e); } else r->send(res);
+  });
   server.on("/api/setup", HTTP_POST, [](AsyncWebServerRequest *r) {
     AsyncWebServerResponse *res = r->beginResponse(200, "text/plain", "ok");
     String e = auth::setupAdmin(formArg(r, "pw"), res);

@@ -394,6 +394,18 @@ String importHashes(const String &admin, const String &oper) {
   return String();
 }
 
+String setupFromBackup(const String &admin, const String &oper, AsyncWebServerResponse *res) {
+  {
+    std::lock_guard<std::mutex> lk(mtx);
+    if (s_adminHash.length()) return "An admin password is already set. Sign in instead.";
+  }
+  String e = importHashes(admin, oper);
+  if (e.length()) return e;
+  std::lock_guard<std::mutex> lk(mtx);
+  setCookie(res, newSession(Role::Admin));
+  return String();
+}
+
 void setStatusPublic(bool on) {
   std::lock_guard<std::mutex> lk(mtx);
   s_statusPublic = on;

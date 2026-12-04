@@ -61,5 +61,8 @@ void   setStatusPublic(bool on);
 String adminHash();
 String operatorHash();
 String importHashes(const String &admin, const String &oper);
+// First run only (no admin password yet): take the passwords from a backup
+// and sign this browser in as admin, so the rest of the restore can follow.
+String setupFromBackup(const String &admin, const String &oper, AsyncWebServerResponse *res);
 
 }  // namespace auth
