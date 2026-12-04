@@ -6,6 +6,8 @@
 // inverting the UART's TX line for a moment, so the whole frame uses the
 // hardware UART and needs no bit-banging.
 #include "dmx.h"
+#include <driver/gpio.h>
+#include <esp_system.h>
 #include <HardwareSerial.h>
 #include <driver/uart.h>
 
@@ -110,10 +112,35 @@ static void sendFrame(int slots) {
   s_txing = false;
 }
 
+// ---- Keeping the shield's transmitter off ---------------------------------
+// The shield's EN pin lights an optocoupler LED to the 3.3 V rail: the
+// transmitter is OFF only while the pin is actively driven LOW. Not driven
+// (from reset until our code runs) or high = transmitting. So:
+//  - drive it low as early as possible after reset (constructor below);
+//  - before a planned restart, drive it low and latch ("hold") it, so it stays
+//    low right through the reset and boot (OTA, settings, factory reset);
+//  - while the console is in control (we never send), keep it latched low too,
+//    so even an unexpected reset can't disturb the console's DMX.
+static void enHoldLow() {
+  gpio_hold_dis((gpio_num_t)PIN_EN);
+  gpio_set_level((gpio_num_t)PIN_EN, 0);
+  gpio_set_direction((gpio_num_t)PIN_EN, GPIO_MODE_OUTPUT);
+  gpio_hold_en((gpio_num_t)PIN_EN);
+}
+static void enRelease() { gpio_hold_dis((gpio_num_t)PIN_EN); }
+
+__attribute__((constructor)) static void enEarlyLow() {
+  // Before setup(). If the pin is still latched from before a restart, this
+  // just confirms the level; begin() releases the latch.
+  gpio_set_level((gpio_num_t)PIN_EN, 0);
+  gpio_set_direction((gpio_num_t)PIN_EN, GPIO_MODE_OUTPUT);
+}
+
 static void setMode(Mode m) {
   const Mode from = s_mode;
   if (m == from) return;
   s_mode = m;
+  if (m == Mode::Console) enHoldLow(); else enRelease();
   if (m == Mode::Console) logf("CONSOLE: DMX from another source; stopped sending, listening only");
   else { s_handbacks++; logf("PRESETS: no console DMX for %.1f s; sending again", RETURN_MS / 1000.0); }
   if (s_modeHook) s_modeHook(from, m);
@@ -166,6 +193,8 @@ static void txTask(void *) {
 void begin() {
   pinMode(PIN_EN, OUTPUT);
   digitalWrite(PIN_EN, LOW);                  // receive mode: not driving the line
+  enRelease();                                // latched low across the restart, if it was planned
+  esp_register_shutdown_handler(enHoldLow);   // every planned restart: stay off through boot
   memset(s_levels, 0, sizeof(s_levels));
   uart.setTxBufferSize(UNIVERSE + 64);
   uart.setRxBufferSize(2048);
