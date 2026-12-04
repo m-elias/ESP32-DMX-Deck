@@ -155,7 +155,6 @@ static String meJson(AsyncWebServerRequest *r) {
 
 // ---- DMX test page (Stage 2a) ----------------------------------------------
 
-static Preferences dmxPrefs;
 static int s_dmxStart = 1;               // first channel shown on the 16 sliders
 
 static int intArg(AsyncWebServerRequest *r, const char *name, int def) {
@@ -237,8 +236,9 @@ static void addDmxRoutes() {
   // Double check at connect time (the access check also covers /ws).
   ws.handleHandshake([](AsyncWebServerRequest *r) { return auth::roleOf(r) >= auth::Role::Operator; });
   server.addHandler(&ws);
-  dmxPrefs.begin("dmx", false);
-  s_dmxStart = dmxPrefs.getInt("start", 1);
+  // The test faders start at the scenes' first channel; the DMX Test page
+  // resets them to it each time it opens (a change there is just for that visit).
+  s_dmxStart = scenes::firstChannel();
   server.on("/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", DMX_PAGE, false); });
   server.on("/api/dmx/output", HTTP_POST, [](AsyncWebServerRequest *r) {
     dmx::setOutput(formArg(r, "on") == "1"); sendJson(r, dmxJson());
@@ -252,7 +252,6 @@ static void addDmxRoutes() {
   });
   server.on("/api/dmx/start", HTTP_POST, [](AsyncWebServerRequest *r) {
     s_dmxStart = constrain(intArg(r, "ch", 1), 1, dmx::UNIVERSE - 15);
-    dmxPrefs.putInt("start", s_dmxStart);
     sendJson(r, dmxJson());
   });
   server.on("/api/dmx/walk", HTTP_POST, [](AsyncWebServerRequest *r) {

@@ -707,7 +707,7 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <div class="row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
         <button class="touch-button" style="min-height:52px;padding:10px 16px" onclick="setStart()">Set</button></div>
       <p class="hint" id="consHint" style="display:none;color:#f0c27b">The console is in control: the faders show what it's sending and can't be moved.</p>
-      <p class="hint">For testing only: this moves the 16 faders below to this channel and the 15 after it. The channels the scenes use are set in Settings &gt; Scenes. Drag a fader by its round handle; touches elsewhere scroll the page. While dragging, move your finger away from the fader for finer control.</p>
+      <p class="hint">For testing: moves the 16 faders below to this channel and the 15 after it, for this visit. Each time the page opens they start at the scenes' first channel (Settings &gt; Scenes). Drag a fader by its round handle; touches elsewhere scroll the page. While dragging, move your finger away from the fader for finer control.</p>
     </div>
     <div class="seg" id="layout" style="margin-bottom:14px">
       <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>
@@ -754,7 +754,8 @@ async function post(url,data){return fetch(url,{method:'POST',body:new URLSearch
 let st=null, pending={}, ws=null, names=null;
 const strips=Strips($('sliders'),$('layout'),(i,v)=>{ pending[st.start+i]=v; });
 // Channel names from Settings show for channels inside the scene range.
-fetch('/api/settings/dmx').then(r=>r.json()).then(s=>{ names=s; if(st) build(st.start); }).catch(()=>{});
+// Each visit starts the test faders at the scenes' first channel.
+fetch('/api/settings/dmx').then(r=>r.json()).then(s=>{ names=s; if(st&&st.start==s.first) build(st.start); act('/api/dmx/start',{ch:s.first}); }).catch(()=>{});
 function build(start){
   const lbl=[...Array(16)].map((_,i)=>{ const ch=start+i, k=names?ch-names.first:-1;
     return {ch, name:(names&&k>=0&&k<16)?names.names[k]:''}; });
