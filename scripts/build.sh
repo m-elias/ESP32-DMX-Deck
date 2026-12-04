@@ -17,7 +17,7 @@ VERSION="${3:-$(git -C "$(dirname "$0")/.." describe --tags --always --dirty 2>/
 
 case "$BOARD" in
   thingplus)  FQBN="esp32:esp32:esp32thing_plus" ;;  # 16 MB flash confirmed
-  feather-s3) FQBN="esp32:esp32:adafruit_feather_esp32s3:CDCOnBoot=cdc" ;;
+  feather-s3) FQBN="esp32:esp32:adafruit_feather_esp32s3:CDCOnBoot=cdc,PartitionScheme=min_spiffs" ;;  # 4 MB: two 1.9 MB app slots for OTA (board default has no OTA)
   *) echo "unknown board '$BOARD'" >&2; exit 1 ;;
 esac
 
