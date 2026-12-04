@@ -294,9 +294,19 @@ static bool openDevice(uint8_t addr) {
     int off = 0;
     const usb_ep_desc_t *ep = usb_parse_endpoint_descriptor_by_index(intf, i, cd->wTotalLength, &off);
     if (!ep || (ep->bmAttributes & 0x03) != 0x03) continue;  // interrupt endpoints only
+    // The MK.2 describes its interrupt endpoints as 512-byte packets even at
+    // full speed, where the limit is 64 (the S3's USB is full speed only).
+    // The host library then refuses them. Linux fixes this the same way:
+    // treat it as 64. The descriptor is the library's copy in RAM.
+    if ((ep->wMaxPacketSize & 0x7FF) > 64) {
+      logf("endpoint 0x%02x says %d-byte packets; using 64 (full speed)", ep->bEndpointAddress, ep->wMaxPacketSize & 0x7FF);
+      ((usb_ep_desc_t *)ep)->wMaxPacketSize = 64;
+    }
     if (ep->bEndpointAddress & 0x80) s_epIn = ep->bEndpointAddress; else s_epOut = ep->bEndpointAddress;
   }
-  if (!s_epIn || usb_host_interface_claim(s_client, s_dev, s_ifc, 0) != ESP_OK) {
+  esp_err_t ce = s_epIn ? usb_host_interface_claim(s_client, s_dev, s_ifc, 0) : ESP_ERR_NOT_FOUND;
+  if (ce != ESP_OK) {
+    logf("couldn't claim interface %d: %s", s_ifc, esp_err_to_name(ce));
     setInfo(State::Error, "Couldn't claim the deck's interface");
     usb_host_device_close(s_client, s_dev); s_dev = nullptr; s_epIn = s_epOut = 0;
     return false;
