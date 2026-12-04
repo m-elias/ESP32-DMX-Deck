@@ -360,7 +360,9 @@ const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware / Backup - " APP_NAME) 
     </div>
     <input type="file" id="rsFile" accept=".json,application/json" style="display:none" onchange="restoreFile(this.files[0]);this.value=''">
     <p class="ed-note" id="rsNote"></p>
+  </div>
 </div>
+<script src="/restore.js?v=)rawliteral" FW_VERSION R"rawliteral("></script>
 <script>
 const $=id=>document.getElementById(id);
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
@@ -454,33 +456,7 @@ load(); setInterval(()=>{ if(!busy) load(); },5000);
 async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};}
 // ---- backup / restore ----
 function downloadBackup(){ location.href='/api/backup'+($('bkSecrets').checked?'?secrets=1':''); }
-async function restoreFile(f){
-  if(!f) return;
-  const note=t=>$('rsNote').textContent=t;
-  let b; try{ b=JSON.parse(await f.text()); }catch(e){ msg('That file isn\'t a backup (not readable).',false); return; }
-  if(b.app!==")rawliteral" APP_NAME R"rawliteral(" || !Array.isArray(b.scenes) || !b.settings){ msg('That file isn\'t a backup from this kind of device.',false); return; }
-  if(b.format>1){ msg('That backup is from newer firmware. Update this device first, then restore.',false); return; }
-  const what='scenes, channel names and settings'+(b.secrets?', plus Wi-Fi ('+b.secrets.ssid+'), the device name ('+b.host+') and the sign-in passwords':'');
-  if(!confirm('Restore '+what+' from '+f.name+'? This replaces what is on the device now.')) return;
-  try{
-    note('Restoring settings…');
-    const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks,bgrey:s.bgrey};
-    s.names.forEach((n,i)=>d['n'+i]=n);
-    let r=await post('/api/settings/dmx',d); if(!r.ok) throw r.text;
-    for(const sc of b.scenes){
-      if(sc.n<2) continue;                                  // scene 1 (Off) is fixed
-      note('Restoring scene '+sc.n+'…');
-      r=await post('/api/scenes/save',{n:sc.n,name:sc.name,levels:sc.levels.join(','),fade:sc.fade==null?'':sc.fade,op:sc.op?'1':'0'});
-      if(!r.ok) throw 'Scene '+sc.n+': '+r.text;
-    }
-    r=await post('/api/settings/ui',{accent:b.accent||''}); if(!r.ok) throw r.text;
-    const sec={statpub:b.statusPublic?'1':'0'};
-    if(b.secrets) Object.assign(sec,{admin:b.secrets.admin,oper:b.secrets.oper,host:b.host,ssid:b.secrets.ssid,pass:b.secrets.pass});
-    r=await post('/api/restore/secrets',sec); if(!r.ok) throw r.text;
-    note('');
-    msg('Restored from '+f.name+'.'+(b.secrets?' If the Wi-Fi or device name changed, the device may move: find it again at http://'+b.host+'.local/':''),true);
-  }catch(e){ note(''); msg('Restore stopped: '+e,false); }
-}
+function restoreFile(f){ restoreBackup(f,{msg,note:t=>$('rsNote').textContent=t}); }
 </script></body></html>)rawliteral";
 
 
@@ -501,6 +477,13 @@ const char SETUP_PAGE[] PROGMEM = PAGE_HEAD("Setup - " APP_NAME) R"rawliteral(
     </div>
     <button class="touch-button" id="go" onclick="create()">Create &amp; continue</button>
   </div>
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Replacing a device?</h2>
+    <p class="hint">Restore a backup file instead. If the backup includes the passwords, they become this device's passwords: no need to create one above. If it doesn't, fill in a new admin password above first.</p>
+    <button class="touch-button secondary" onclick="$('rsFile').click()">Restore a backup…</button>
+    <input type="file" id="rsFile" accept=".json,application/json" style="display:none" onchange="restore(this.files[0]);this.value=''">
+    <p class="ed-note" id="rsNote"></p>
+  </div>
   <div class="info"><p>Forgot it later? Hold the device's approve button for 10 seconds to clear the passwords (Wi-Fi and other settings are kept), or 30 seconds to erase everything.</p></div>
 </div>
 <script>
@@ -515,10 +498,23 @@ async function create(){
   try{ r=await fetch('/api/setup',{method:'POST',body:new URLSearchParams({pw}),signal:AbortSignal.timeout(10000)}); }
   catch(e){ $('go').disabled=false; msg('Lost contact with the device. If it restarted with its setup hotspot, join ")rawliteral" APP_HOTSPOT_PREFIX R"rawliteral(…" and open http://192.168.4.1/',false); return; }
   if(!r.ok){$('go').disabled=false;msg(await r.text(),false);return;}
+  next();
+}
+async function next(){
   let s=null; try{s=await (await fetch('/api/status')).json();}catch(e){}
   location.href=(s&&!s.ssid)?'/network':'/';
 }
-</script></body></html>)rawliteral";
+function newPw(){
+  const pw=$('pw').value;
+  if(pw.length<8 || pw!==$('pw2').value) return null;
+  return pw;
+}
+async function restore(f){
+  const ok=await restoreBackup(f,{msg,note:t=>$('rsNote').textContent=t,firstRun:true,setupPw:newPw});
+  if(ok){ $('go').disabled=true; if(!/Wi-Fi/.test($('msg').textContent)) setTimeout(next,2500); }
+}
+</script>
+<script src="/restore.js?v=)rawliteral" FW_VERSION R"rawliteral("></script></body></html>)rawliteral";
 
 
 const char LOGIN_PAGE[] PROGMEM = PAGE_HEAD("Sign in - " APP_NAME) R"rawliteral(
@@ -793,6 +789,54 @@ connect();
 
 
 // Shared fader strips: DMX Test page and scene editor.
+const char RESTORE_JS[] PROGMEM = R"rawliteral(
+// Shared by the Firmware / Backup page and the first-run Setup page.
+// Restores a backup file by replaying it through the normal settings APIs.
+// ui: {msg(text,ok), note(text), firstRun, setupPw} where setupPw() returns
+// a new admin password (first run, backup without passwords) or null.
+async function restoreBackup(f,ui){
+  if(!f) return false;
+  const msg=ui.msg, note=ui.note||(()=>{});
+  const post=async(url,data)=>{const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};};
+  let b; try{ b=JSON.parse(await f.text()); }catch(e){ msg('That file isn\'t a backup (not readable).',false); return false; }
+  if(b.app!==")rawliteral" APP_NAME R"rawliteral(" || !Array.isArray(b.scenes) || !b.settings){ msg('That file isn\'t a backup from this kind of device.',false); return false; }
+  if(b.format>1){ msg('That backup is from newer firmware. Update this device first, then restore.',false); return false; }
+  let pw=null;
+  if(ui.firstRun && !b.secrets){
+    pw=ui.setupPw();
+    if(pw===null){ msg('This backup has no passwords in it. Fill in a new admin password above, then press Restore again.',false); return false; }
+  }
+  const what='scenes, channel names and settings'+(b.secrets?', plus Wi-Fi ('+b.secrets.ssid+'), the device name ('+b.host+') and the sign-in passwords':'');
+  if(!confirm('Restore '+what+' from '+f.name+'?'+(ui.firstRun?'':' This replaces what is on the device now.'))) return false;
+  try{
+    if(ui.firstRun){
+      note('Signing in…');
+      const r=b.secrets ? await post('/api/setup/restore',{admin:b.secrets.admin,oper:b.secrets.oper})
+                        : await post('/api/setup',{pw});
+      if(!r.ok) throw r.text;
+    }
+    note('Restoring settings…');
+    const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks,bgrey:s.bgrey};
+    s.names.forEach((n,i)=>d['n'+i]=n);
+    let r=await post('/api/settings/dmx',d); if(!r.ok) throw r.text;
+    for(const sc of b.scenes){
+      if(sc.n<2) continue;                                  // scene 1 (Off) is fixed
+      note('Restoring scene '+sc.n+'…');
+      r=await post('/api/scenes/save',{n:sc.n,name:sc.name,levels:sc.levels.join(','),fade:sc.fade==null?'':sc.fade,op:sc.op?'1':'0'});
+      if(!r.ok) throw 'Scene '+sc.n+': '+r.text;
+    }
+    r=await post('/api/settings/ui',{accent:b.accent||''}); if(!r.ok) throw r.text;
+    const sec={statpub:b.statusPublic?'1':'0'};
+    if(b.secrets) Object.assign(sec,{admin:b.secrets.admin,oper:b.secrets.oper,host:b.host,ssid:b.secrets.ssid,pass:b.secrets.pass});
+    r=await post('/api/restore/secrets',sec); if(!r.ok) throw r.text;
+    note('');
+    msg('Restored from '+f.name+'.'+(b.secrets&&b.secrets.ssid?' The device is joining the Wi-Fi network "'+b.secrets.ssid+'"'+(ui.firstRun?' and its hotspot will close. Reconnect your phone to that network, then':'. If the network or device name changed,')+' find it at http://'+b.host+'.local/ (sign in with the backup\'s admin password).':''),true);
+    return true;
+  }catch(e){ note(''); msg('Restore stopped: '+e,false); return false; }
+}
+)rawliteral";
+
+
 const char FADERS_JS[] PROGMEM = R"rawliteral(
 // ESP32-DMX-Deck fader strips. SPDX-License-Identifier: GPL-3.0-or-later
 // Strips(box, layoutBar, onChange) -> {build(labels), set(i,v), values(), held(), lock(i,on), mark(i,cls,on)}

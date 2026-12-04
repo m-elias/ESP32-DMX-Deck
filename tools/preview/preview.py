@@ -51,7 +51,7 @@ WS_STATE = {"on": not CONSOLE, "forced": False, "mode": MODE, "held": False, "hb
 PAGES = {"home": "/", "network": "/network", "firmware": "/firmware", "users": "/users", "dmx": "/dmx",
          "settings": "/settings", "scenes": "/scenes", "login": "/login", "setup": "/setup"}
 FILES = {"/": "home.html", **{v: k + ".html" for k, v in PAGES.items() if v != "/"},
-         "/touch.css": "touch.css", "/faders.js": "faders.js"}
+         "/touch.css": "touch.css", "/faders.js": "faders.js", "/restore.js": "restore.js"}
 
 
 def handle(route):
