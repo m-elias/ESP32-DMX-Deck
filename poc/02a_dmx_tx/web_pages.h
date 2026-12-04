@@ -740,6 +740,7 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <div class="status-item"><span>USB errors</span><span id="dkErr">—</span></div>
     </div>
     <p class="hint" id="dkMsg"></p>
+    <pre id="dkLog" style="font-size:12px;line-height:1.4;white-space:pre-wrap;word-break:break-word;background:#1b222c;border-radius:8px;padding:8px 10px;margin:10px 0;color:#b8c2cc"></pre>
     <p class="hint">Keys are numbered 1-15, left to right from the top row. The deck plugs into this board's USB-C port, powered from the shield's 5 V terminal.</p>
   </div>
 
@@ -805,6 +806,7 @@ function showDeck(d){
   $('dkFull').textContent=d.fullMs?d.fullMs+' ms':'—';
   $('dkErr').textContent=d.err;
   $('dkMsg').textContent=d.msg||'';
+  $('dkLog').textContent=(d.log||[]).join('\n')||'(no USB messages yet)';
 }
 // Live connection: the device pushes every change. Reconnects on its own.
 function connect(){

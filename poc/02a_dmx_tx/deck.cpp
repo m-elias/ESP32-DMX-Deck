@@ -51,6 +51,7 @@ String json() { return "{\"sup\":false}"; }
 #else
 
 #include "usb/usb_host.h"
+#include <esp_log.h>
 #include <freertos/queue.h>
 #include <freertos/semphr.h>
 #include <mutex>
@@ -60,10 +61,44 @@ String json() { return "{\"sup\":false}"; }
 
 namespace deck {
 
+// ---- USB log, shown on the DMX Test page (USB serial is the deck's port now) ----
+constexpr int LOG_LINES = 14, LOG_LEN = 96;
+static char s_log[LOG_LINES][LOG_LEN];
+static int  s_logNext = 0;
+static std::atomic<uint32_t> s_logSeq{0};
+static portMUX_TYPE logMux = portMUX_INITIALIZER_UNLOCKED;
+
+static void logLine(const char *text) {
+  char line[LOG_LEN];
+  snprintf(line, sizeof(line), "%6.1f %s", millis() / 1000.0, text);
+  for (char *c = line; *c; c++) if (*c == '\n' || *c == '\r' || *c == '\033') *c = ' ';
+  portENTER_CRITICAL(&logMux);
+  memcpy(s_log[s_logNext], line, LOG_LEN);
+  s_logNext = (s_logNext + 1) % LOG_LINES;
+  portEXIT_CRITICAL(&logMux);
+  s_logSeq++;
+}
+
 static void logf(const char *fmt, ...) {
   char buf[160];
   va_list ap; va_start(ap, fmt); vsnprintf(buf, sizeof(buf), fmt, ap); va_end(ap);
   Serial.printf("[%7.1fs] deck: %s\r\n", millis() / 1000.0, buf);
+  logLine(buf);
+}
+
+// ESP-IDF's own messages (errors only in this build), e.g. the USB host's
+// enumeration errors. Copied into the log above, then passed on as usual.
+static vprintf_like_t s_prevVprintf = nullptr;
+static int idfLog(const char *fmt, va_list ap) {
+  char buf[LOG_LEN];
+  va_list cp; va_copy(cp, ap);
+  vsnprintf(buf, sizeof(buf), fmt, cp);
+  va_end(cp);
+  // "E (1234) TAG: text" -> "E TAG: text"
+  const char *t = buf;
+  if (t[0] && t[1] == ' ' && t[2] == '(') { const char *c = strchr(t, ')'); if (c) { static char b2[LOG_LEN]; snprintf(b2, sizeof(b2), "%c%s", t[0], c + 1); t = b2; } }
+  if (strlen(t) > 3) logLine(t);
+  return s_prevVprintf ? s_prevVprintf(fmt, ap) : vprintf(fmt, ap);
 }
 
 constexpr uint16_t VID = 0x0FD9;
@@ -123,14 +158,25 @@ static void clientCb(const usb_host_client_event_msg_t *msg, void *) {
   xQueueSend(s_events, &e, 0);
 }
 
+// Called for every device the host enumerates, as soon as its device
+// descriptor is read: proof the S3 sees it, before anything can go wrong later.
+static bool enumFilter(const usb_device_desc_t *dd, uint8_t *) {
+  logf("USB device %04x:%04x seen (USB %x.%02x, class %d)", dd->idVendor, dd->idProduct,
+       dd->bcdUSB >> 8, dd->bcdUSB & 0xFF, dd->bDeviceClass);
+  return true;
+}
+
 static void libTask(void *) {
   // Start a moment after boot: from here on the USB-C port belongs to the
   // deck, and the USB serial log (handy right after flashing) goes quiet.
   vTaskDelay(pdMS_TO_TICKS(2000));
   usb_host_config_t cfg = {};
   cfg.intr_flags = ESP_INTR_FLAG_LEVEL1;
+  cfg.enum_filter_cb = enumFilter;
+  logf("starting USB host");
   esp_err_t err = usb_host_install(&cfg);
-  if (err != ESP_OK) { setInfo(State::Error, "USB host didn't start (" + String(esp_err_to_name(err)) + ")"); vTaskDelete(nullptr); }
+  if (err != ESP_OK) {
+    logf("USB host didn't start: %s", esp_err_to_name(err)); setInfo(State::Error, "USB host didn't start (" + String(esp_err_to_name(err)) + ")"); vTaskDelete(nullptr); }
   xTaskNotifyGive(s_clientTask);
   for (;;) {
     uint32_t flags = 0;
@@ -147,7 +193,7 @@ static void clientTask(void *) {
   cc.async.client_event_callback = clientCb;
   if (usb_host_client_register(&cc, &s_client) != ESP_OK) { setInfo(State::Error, "USB client didn't start"); vTaskDelete(nullptr); }
   setInfo(State::Waiting, "");
-  logf("USB host ready; waiting for the deck");
+  logf("USB host ready; waiting for a device");
   for (;;) usb_host_client_handle_events(s_client, portMAX_DELAY);
 }
 
@@ -370,10 +416,20 @@ static void deckTask(void *) {
   uint32_t phaseAt = 0;
   bool full = false;                   // first complete draw after connecting, for timing
   uint32_t fullT0 = 0;
+  uint32_t infoAt = 0; int lastDevs = -1;
   for (;;) {
+    if (millis() - infoAt >= 2000 && s_client) {
+      infoAt = millis();
+      usb_host_lib_info_t li;
+      if (usb_host_lib_info(&li) == ESP_OK && li.num_devices != lastDevs) {
+        lastDevs = li.num_devices;
+        logf("USB devices on the port: %d", li.num_devices);
+      }
+    }
     Event e;
     if (xQueueReceive(s_events, &e, pdMS_TO_TICKS(20)) == pdTRUE) {
       if (e.ev == Ev::NewDev) {
+        logf("new device on address %d", e.arg);
         if (openDevice(e.arg)) { for (bool &ok : s_sentOk) ok = false; full = true; fullT0 = millis(); }
       } else if (e.ev == Ev::Gone) {
         if (s_dev) { logf("deck unplugged"); closeDevice(); }
@@ -415,6 +471,7 @@ static void deckTask(void *) {
 
 void begin() {
   loadBrightness();
+  s_prevVprintf = esp_log_set_vprintf(idfLog);
   s_events  = xQueueCreate(16, sizeof(Event));
   s_outDone = xSemaphoreCreateBinary();
   s_ctlDone = xSemaphoreCreateBinary();
@@ -447,7 +504,19 @@ String json() {
   std::lock_guard<std::mutex> lk(infoMtx);
   jsonStr(j, "model", s_model); jsonStr(j, "pid", s_pid);
   jsonStr(j, "serial", s_serial); jsonStr(j, "fw", s_fw); jsonStr(j, "msg", s_msg);
-  return j + "}";
+  j += ",\"log\":[";
+  char lines[LOG_LINES][LOG_LEN]; int next;
+  portENTER_CRITICAL(&logMux);
+  memcpy(lines, s_log, sizeof(lines)); next = s_logNext;
+  portEXIT_CRITICAL(&logMux);
+  bool first = true;
+  for (int i = 0; i < LOG_LINES; i++) {
+    const char *l = lines[(next + i) % LOG_LINES];
+    if (!l[0]) continue;
+    String v; for (const char *c = l; *c; c++) { if (*c == '"' || *c == '\\') v += '\\'; if ((uint8_t)*c >= 32) v += *c; }
+    j += first ? "\"" : ",\""; j += v; j += '"'; first = false;
+  }
+  return j + "]}";
 }
 
 }  // namespace deck
