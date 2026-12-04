@@ -5,7 +5,6 @@
 // the font exception.
 #include "keys.h"
 #include <Adafruit_GFX.h>
-#include <Fonts/FreeSansBold12pt7b.h>
 #include <Fonts/FreeSansBold9pt7b.h>
 #include <Fonts/FreeSans9pt7b.h>
 #include <JPEGENC.h>
@@ -19,7 +18,7 @@ static constexpr int MAXW = SIZE - 2 * MARGIN;
 
 struct FontStep { const GFXfont *font; int ascent, lineH, maxLines; };
 static const FontStep STEPS[] = {
-  { &FreeSansBold12pt7b, 17, 22, 2 },
+  // One size on every key (9 pt: three lines fit, as "Master / - / 100%" needs).
   { &FreeSansBold9pt7b,  13, 17, 3 },
   { &FreeSans9pt7b,      13, 17, 3 },   // not bold: a little narrower, for words like "Console"
 };
@@ -116,7 +115,7 @@ size_t draw(const char *text, uint32_t bgRgb, uint32_t fgRgb, bool flip, uint8_t
     if (explicitLines ? splitLines(t, fs.maxLines, lines, n) : wrapWords(t, fs.maxLines, lines, n)) { step = &fs; break; }
   }
   if (!step) {                                    // nothing fits by words
-    step = &STEPS[1];
+    step = &STEPS[0];
     s_canvas->setFont(step->font);
     wrapChars(t, step->maxLines, lines, n);
   }
