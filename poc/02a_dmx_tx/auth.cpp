@@ -373,6 +373,27 @@ String setOperatorPassword(const String &pw) {
   return String();
 }
 
+String adminHash()    { std::lock_guard<std::mutex> lk(mtx); return s_adminHash; }
+String operatorHash() { std::lock_guard<std::mutex> lk(mtx); return s_operHash; }
+
+static bool validHash(const String &h) {
+  int d = h.indexOf('$');
+  if (d != 32 || h.length() != 32 + 1 + 64) return false;
+  for (size_t i = 0; i < h.length(); i++) if (i != 32 && !isxdigit((unsigned char)h[i])) return false;
+  return true;
+}
+
+String importHashes(const String &admin, const String &oper) {
+  if (!validHash(admin)) return "The backup's admin password entry is damaged.";
+  if (oper.length() && !validHash(oper)) return "The backup's operator password entry is damaged.";
+  std::lock_guard<std::mutex> lk(mtx);
+  s_adminHash = admin; prefs.putString("admin", admin);
+  s_operHash = oper;
+  if (oper.length()) prefs.putString("oper", oper); else prefs.remove("oper");
+  logf("passwords restored from a backup");
+  return String();
+}
+
 void setStatusPublic(bool on) {
   std::lock_guard<std::mutex> lk(mtx);
   s_statusPublic = on;

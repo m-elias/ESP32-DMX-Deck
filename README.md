@@ -25,6 +25,7 @@ When the console is switched on, the box detects its DMX and steps aside
 ## Repository layout
 
 ```
+tools/preview/  Screenshot the web pages with sample data (see its README)
 poc/        Proof-of-concept sketches, one per development step
             (01c_login has the reusable Wi-Fi / update / sign-in core;
             project names are in its app_config.h)

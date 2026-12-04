@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Screenshot the firmware's web pages with made-up device data.
+
+usage: preview.py [page ...]   (page = home network firmware users dmx settings scenes login setup)
+Writes shots/<page>-desktop.png and shots/<page>-phone.png.
+Options via env: MODE=console|presets  ROLE=admin|operator
+"""
+import json, os, sys, pathlib
+from playwright.sync_api import sync_playwright
+
+HERE = pathlib.Path(__file__).parent
+OUT = HERE / "out"
+SHOTS = HERE / "shots"
+MODE = os.environ.get("MODE", "presets")
+ROLE = os.environ.get("ROLE", "admin")
+
+NAMES = ["Stage 1L", "Stage 2L", "Pulpit 3L", "Stage 4L", "Stage 5L", "Rear L", "Ceiling N", "Ceiling NE",
+         "Ceiling SE", "Ceiling S", "Stage 1R", "Stage 2R", "Pulpit 3R", "Stage 4R", "Stage 5R", "Rear R"]
+LEVELS = [216, 156, 139, 98, 76, 58, 38, 15, 0, 41, 66, 105, 144, 166, 202, 228]
+SETTINGS = {"first": 1, "fade": 1.5, "fast": 0.5, "slow": 4.0, "mstep": 10, "hback": 0, "blinks": 2,
+            "bgrey": 40, "names": NAMES}
+SCENE_NAMES = ["Off", "Sunday band", "Full Stage", "Pulpit only", "Pulpit w/ceil", "Scene 6", "Scene 7", "Scene 8"]
+SCENES = [{"n": i + 1, "name": nm, "levels": [0] * 16 if i == 0 else LEVELS, "fade": None,
+           "op": i >= 2, "edit": i > 0 and (ROLE == "admin" or i >= 2)} for i, nm in enumerate(SCENE_NAMES)]
+CONSOLE = MODE == "console"
+
+API = {
+    "/api/status": {"fw": "preview", "mode": "connected", "ssid": "example-wifi", "hotspot": "DMX-Deck-8B48",
+                    "host": "dmx-deck", "ip": "192.168.12.214", "linked": True, "rssi": -62, "closesIn": 0,
+                    "uptime": 3725, "heap": 190000, "bssid": "4E:D9:E7:F3:43:EE", "channel": 11},
+    "/api/me": {"role": ROLE, "adminSet": True, "statusPublic": False, "operatorPassword": False, "sessions": 3},
+    "/api/settings/dmx": SETTINGS,
+    "/api/settings/ui": {"accent": "#4a8fcc", "default": "#4a8fcc"},
+    "/api/scenes": {"role": ROLE, "output": not CONSOLE, "forced": False, "active": 0 if CONSOLE else 3, "sv": 1,
+                    "master": 100, "fmode": "Normal", "mode": MODE, "held": False, "hb": 0,
+                    "settings": SETTINGS, "stage": LEVELS, "scenes": SCENES},
+    "/api/fw": {"version": "preview", "built": "Dec 2 2026 20:00:00", "chip": "ESP32-D0WD", "pendingVerify": False,
+                "running": {"label": "app0", "version": "preview", "state": "valid"},
+                "other": {"label": "app1", "size": 6553600, "hasImage": True, "version": "v0.7.1",
+                          "built": "Dec 2 2026 18:00:00", "state": "valid"}},
+    "/api/scan": {"scanning": False, "networks": [
+        {"ssid": "example-wifi", "rssi": -59, "ch": 11, "aps": 2, "open": False},
+        {"ssid": "guest", "rssi": -60, "ch": 11, "aps": 2, "open": False}]},
+}
+WS_STATE = {"on": not CONSOLE, "forced": False, "mode": MODE, "held": False, "hb": 0, "start": 1, "walk": 0,
+            "slots": 24, "fps": 33.3, "levels": LEVELS,
+            "in": {"fps": 28.4 if CONSOLE else 0, "slots": 48 if CONSOLE else 0, "age": 20 if CONSOLE else -1,
+                   "bad": 1, "err": 0, "levels": LEVELS},
+            "active": 0 if CONSOLE else 3, "sv": 1, "master": 100, "fmode": "Normal", "fading": False,
+            "stage": LEVELS}
+PAGES = {"home": "/", "network": "/network", "firmware": "/firmware", "users": "/users", "dmx": "/dmx",
+         "settings": "/settings", "scenes": "/scenes", "login": "/login", "setup": "/setup"}
+FILES = {"/": "home.html", **{v: k + ".html" for k, v in PAGES.items() if v != "/"},
+         "/touch.css": "touch.css", "/faders.js": "faders.js"}
+
+
+def handle(route):
+    path = "/" + route.request.url.split("/", 3)[3].split("?")[0].split("#")[0]
+    if path in API:
+        return route.fulfill(status=200, content_type="application/json", body=json.dumps(API[path]))
+    if path in FILES:
+        name = FILES[path]
+        ctype = "text/css" if name.endswith(".css") else "text/javascript" if name.endswith(".js") else "text/html"
+        return route.fulfill(status=200, content_type=ctype, body=(OUT / name).read_text())
+    if path == "/theme.css":
+        return route.fulfill(status=200, content_type="text/css", body="")
+    return route.fulfill(status=404, body="")
+
+
+def main():
+    pages = sys.argv[1:] or list(PAGES)
+    SHOTS.mkdir(exist_ok=True)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path="/usr/bin/google-chrome")
+        for label, vp, dpr in (("desktop", {"width": 1280, "height": 900}, 1), ("phone", {"width": 390, "height": 844}, 2)):
+            ctx = browser.new_context(viewport=vp, device_scale_factor=dpr)
+            ctx.route("http://dmx-deck.local/**", handle)
+            for name in pages:
+                page = ctx.new_page()
+                page.route_web_socket("**/ws", lambda ws: ws.send(json.dumps(WS_STATE)))
+                page.goto("http://dmx-deck.local" + PAGES[name])
+                page.wait_for_timeout(700)
+                out = SHOTS / f"{name}-{label}.png"
+                page.screenshot(path=str(out), full_page=True)
+                print(out)
+                page.close()
+            ctx.close()
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -449,7 +449,7 @@ a.dkey.other { color:#bbb; }
 .seg button { flex:1; border:0; padding:10px; background:#fff; color:#2c3e50; font-size:1em; cursor:pointer; }
 .seg button.on { background:var(--accent); color:#fff; }
 .btn-row { display:flex; gap:10px; flex-wrap:wrap; }
-.btn-row .touch-button { flex:1; min-width:120px; }
+.btn-row .touch-button { flex:1; min-width:150px; white-space:nowrap; }   /* stack rather than wrap text */
 .file-name { margin:8px 0 0; font-weight:bold; overflow-wrap:anywhere; }
 .status-item { gap:12px; flex-wrap:wrap; align-items:center; }
 .status-item span:last-child { text-align:right; margin-left:auto; }
@@ -463,15 +463,15 @@ a.dkey.other { color:#bbb; }
   --accent-btn:color-mix(in srgb, var(--accent) 70%, #000);   /* deeper for buttons: light text reaches ~5:1 */
   --accent-btn-dk:color-mix(in srgb, var(--accent) 58%, #000);
   --accent-lt:color-mix(in srgb, var(--accent) 65%, #fff);
-  --on-color:#e6eaef; }                                  /* text on coloured buttons/badges: softer than white */
+  --on-color:#d5dbe2; }                                  /* text on coloured buttons/badges: softer than white */
 body { background:linear-gradient(135deg, #0b1322 0%, #13213a 100%) fixed; }
-.card { background:#1c2533; color:#e2e6ec; box-shadow:0 2px 8px rgba(0,0,0,.45); }
-.card h2 { color:#e2e6ec !important; border-color:#2d3848 !important; }
-.form-group, label, .status-item span:last-child { color:#e2e6ec; }
+.card { background:#1c2533; color:#d5dbe2; box-shadow:0 2px 8px rgba(0,0,0,.45); }
+.card h2 { color:#d5dbe2 !important; border-color:#2d3848 !important; }
+.form-group, label, .status-item span:last-child { color:#d5dbe2; }
 .status-item, th, td, .net-list li { border-color:#2d3848 !important; }
 .status { background:#2d3848; }
 input[type="text"], input[type="number"], input[type="password"], select {
-  background:#121a26; color:#e2e6ec; border-color:#3a4658; }
+  background:#121a26; color:#d5dbe2; border-color:#3a4658; }
 input::placeholder { color:#6b778a; }
 .hint, .strip .lbl .num, .net-list .rssi { color:#93a0b3; }
 .touch-button.secondary { background:#4a5567; }
@@ -479,7 +479,7 @@ input::placeholder { color:#6b778a; }
 .progress, .sigbar { background:#2d3848; }
 .fader::before { background:#3a4658; }
 .seg { border-color:#3a4658; }
-.seg button { background:#121a26; color:#e2e6ec; }
+.seg button { background:#121a26; color:#d5dbe2; }
 .seg button.on { background:var(--accent); color:#fff; }
 .toggle-slider { background-color:#4a5567; }
 .info { background:rgba(255,255,255,.08); }
@@ -515,22 +515,28 @@ input:checked + .toggle-slider { background-color:#1e8449; }
 .deck.console .dkey { background:#000 !important; color:#555 !important; cursor:default; }
 .deck.console .dkey small { color:#555; }
 .dkey.stkey { flex-direction:column; }
-.dkey.stkey.on { color:#e6eaef; font-weight:bold; }
+.dkey.stkey.on { color:#d5dbe2; font-weight:bold; }
 .deck.console .dkey.stkey { color:#cfd5dd !important; }
 .dkey .sub { display:block; font-size:.7em; font-weight:normal; color:#9aa5b4; margin-top:.2em; }
 /* Drop-down lists: a chevron, since the native arrow is hidden */
 select { padding-right:48px; cursor:pointer;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10' viewBox='0 0 16 10'%3E%3Cpath d='M1 1l7 7 7-7' fill='none' stroke='%23cfd5dd' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat:no-repeat; background-position:right 18px center; background-size:16px 10px; }
-/* Settings: cards that arrange themselves by width */
-.card-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap:15px; align-items:start; }
-.card-grid > .card { margin:0; }
-.card-grid > .card.wide { grid-column:1 / -1; }
-/* Info rows as small tiles that arrange themselves by width */
-.tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap:10px; margin:4px 0 12px; }
-.tiles .status-item { flex-direction:column; align-items:flex-start; justify-content:space-between; gap:6px;
-  background:#1d2532; border:0 !important; border-radius:10px; padding:10px 12px; min-height:68px; }
-.tiles .status-item > span:first-child { font-size:.82em; color:#93a0b3; }
-.tiles .status-item > span:last-child, .tiles .status-item > label { font-size:1.05em; overflow-wrap:anywhere; }
+/* Settings: cards side by side (300 px+ each). Cards in a row stretch to the
+   same height, and a row's cards widen to fill it, so there are no gaps. */
+.card-cols { display:flex; flex-wrap:wrap; gap:15px; margin-bottom:15px; }
+.card-cols > .card { flex:1 1 300px; margin:0; min-width:0; }
+/* Info rows as small tiles. Flex-wrap: each row's tiles stretch to fill
+   the width, so there are never empty gaps (2 across on a phone). */
+.tiles { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 12px; }
+.tiles .status-item { flex:1 1 140px; flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:4px;
+  background:#1d2532; border:0 !important; border-radius:10px; padding:8px 12px; margin:0; min-width:0; }
+.tiles .status-item > span:first-child { font-size:.8em; color:#93a0b3; }
+.tiles .status-item > span:last-child, .tiles .status-item > label { font-size:1em; text-align:left; overflow-wrap:anywhere; }
+.tiles .status-item a.addr { display:block; }
+.tiles .sig { white-space:normal; flex-wrap:wrap; justify-content:flex-start; }
+.tiles .status-item > *:last-child { margin-left:0; text-align:left; }   /* values sit under their label */
 .stepper { max-width:380px; }                 /* number fields don't need the full card width */
+/* Page text a touch below pure white (deck keys stay white, like the real deck) */
+body, h1, h2 { color:#dde2e8; }
 )rawliteral";

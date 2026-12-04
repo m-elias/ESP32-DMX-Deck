@@ -296,6 +296,56 @@ static void addAppearanceRoutes() {
   });
 }
 
+// ---- backup / restore (admin) --------------------------------------------------
+// The backup is one JSON file. Restore happens in the browser, which sends the
+// file's parts back through the normal settings and scene APIs, plus
+// /api/restore/secrets for the network and password entries.
+
+static String backupJson(bool secrets) {
+  String j = "{\"app\":\"" APP_NAME "\",\"format\":" + String(settings::SCHEMA);
+  j += ",\"fw\":\"" FW_VERSION "\",\"host\":\"" + net::jsonEscape(net::hostname()) + "\"";
+  j += ",\"settings\":" + scenes::settingsJson();
+  j += ",\"accent\":\"" + s_accent + "\",\"statusPublic\":" + String(auth::statusPublic() ? "true" : "false");
+  j += ",\"scenes\":[";
+  for (int n = 1; n <= scenes::COUNT; n++) {
+    const scenes::Scene &s = scenes::get(n);
+    if (n > 1) j += ',';
+    j += "{\"n\":" + String(n) + ",\"name\":\"" + net::jsonEscape(s.name) + "\",\"levels\":[";
+    for (int i = 0; i < scenes::CHANNELS; i++) { if (i) j += ','; j += String(s.level[i]); }
+    j += "],\"fade\":" + (s.fadeDs == scenes::FADE_DEFAULT ? String("null") : String(s.fadeDs / 10.0, 1));
+    j += ",\"op\":" + String(s.operatorEdit ? "true" : "false") + "}";
+  }
+  j += "]";
+  if (secrets) {
+    j += ",\"secrets\":{\"ssid\":\"" + net::jsonEscape(net::savedSsid()) + "\",\"pass\":\"" +
+         net::jsonEscape(net::savedPass()) + "\",\"admin\":\"" + auth::adminHash() + "\",\"oper\":\"" +
+         auth::operatorHash() + "\"}";
+  }
+  return j + "}";
+}
+
+static void addBackupRoutes() {
+  server.on("/api/backup", HTTP_GET, [](AsyncWebServerRequest *r) {
+    bool secrets = r->hasParam("secrets") && r->getParam("secrets")->value() == "1";
+    AsyncWebServerResponse *res = r->beginResponse(200, "application/json", backupJson(secrets));
+    res->addHeader("Content-Disposition", "attachment; filename=\"" + net::hostname() + "-backup.json\"");
+    res->addHeader("Cache-Control", "no-store");
+    r->send(res);
+  });
+  server.on("/api/restore/secrets", HTTP_POST, [](AsyncWebServerRequest *r) {
+    String e;
+    if (formArg(r, "admin").length()) e = auth::importHashes(formArg(r, "admin"), formArg(r, "oper"));
+    if (e.length()) { r->send(400, "text/plain", e); return; }
+    if (formArg(r, "statpub").length()) auth::setStatusPublic(formArg(r, "statpub") == "1");
+    if (formArg(r, "host").length() && !net::setHostname(formArg(r, "host"))) {
+      r->send(400, "text/plain", "The backup's device name isn't valid."); return;
+    }
+    // Wi-Fi last: joining may move the device to another network.
+    if (formArg(r, "ssid").length()) net::requestConnect(formArg(r, "ssid"), formArg(r, "pass"));
+    r->send(200, "text/plain", "ok");
+  });
+}
+
 static void addSceneRoutes() {
   server.on("/faders.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", FADERS_JS, true); });
   server.on("/scenes", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", SCENES_PAGE, false); });
@@ -441,6 +491,7 @@ void begin() {
   addDmxRoutes();
   addSceneRoutes();
   addAppearanceRoutes();
+  addBackupRoutes();
 
   for (const char *path : PROBE_PATHS) {
     server.on(path, HTTP_ANY, [](AsyncWebServerRequest *r) {

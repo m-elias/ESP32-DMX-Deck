@@ -56,4 +56,10 @@ String changeAdminPassword(const String &current, const String &next);
 String setOperatorPassword(const String &pw);   // "" clears it
 void   setStatusPublic(bool on);
 
+// Backup / restore: the stored password hashes ("salt$hash", never the
+// passwords themselves). Import returns "" or an error.
+String adminHash();
+String operatorHash();
+String importHashes(const String &admin, const String &oper);
+
 }  // namespace auth

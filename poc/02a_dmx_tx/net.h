@@ -21,6 +21,7 @@ Mode mode();
 const char *modeName();
 String hostname();
 String savedSsid();
+String savedPass();       // for backups only
 String hotspotSsid();
 IPAddress ip();          // station IP when connected, else hotspot IP
 int rssi();              // station signal, 0 if not connected
