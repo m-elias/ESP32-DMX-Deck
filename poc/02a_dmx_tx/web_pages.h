@@ -64,7 +64,7 @@ const char HOME_PAGE[] PROGMEM = PAGE_HEAD(APP_NAME) R"rawliteral(
   <div class="card">
     <div class="tiles">
       <div class="status-item"><span>Wi-Fi</span><span id="mode">…</span></div>
-      <div class="status-item"><span>Network</span><span id="ssid">…</span></div>
+      <div class="status-item"><span id="ssidLbl">Network</span><span id="ssid">…</span></div>
       <div class="status-item"><span>Address</span><span id="addr">…</span></div>
       <div class="status-item"><span>Signal</span><span id="rssi">…</span></div>
     </div>
@@ -136,7 +136,10 @@ async function poll(){
   try{
     const s=await (await fetch('/api/status')).json();
     document.getElementById('mode').innerHTML=badgeFor(s);
-    document.getElementById('ssid').textContent=s.mode=='hotspot'?s.hotspot:(s.ssid||'—');
+    // Setup hotspot only: its own Wi-Fi name. Otherwise the network it joined.
+    const ap=s.mode=='hotspot'&&!s.linked;
+    document.getElementById('ssidLbl').textContent=ap?'Hotspot name':'Network';
+    document.getElementById('ssid').textContent=ap?s.hotspot:(s.ssid||'—');
     document.getElementById('addr').innerHTML=addrLinks(s);
     document.getElementById('rssi').innerHTML=s.linked?sigHtml(s.rssi):'—';
     document.getElementById('fw').textContent=s.fw;
