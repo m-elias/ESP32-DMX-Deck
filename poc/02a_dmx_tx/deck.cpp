@@ -51,6 +51,7 @@ String json() { return "{\"sup\":false}"; }
 #else
 
 #include "usb/usb_host.h"
+#include "soc/usb_dwc_struct.h"
 #include <esp_log.h>
 #include <freertos/queue.h>
 #include <freertos/semphr.h>
@@ -89,6 +90,7 @@ static void logf(const char *fmt, ...) {
 // ESP-IDF's own messages (errors only in this build), e.g. the USB host's
 // enumeration errors. Copied into the log above, then passed on as usual.
 static vprintf_like_t s_prevVprintf = nullptr;
+static std::atomic<bool> s_fifoBad{false};      // the USB host refused our buffer sizes
 static int idfLog(const char *fmt, va_list ap) {
   char buf[LOG_LEN];
   va_list cp; va_copy(cp, ap);
@@ -98,6 +100,7 @@ static int idfLog(const char *fmt, va_list ap) {
   const char *t = buf;
   if (t[0] && t[1] == ' ' && t[2] == '(') { const char *c = strchr(t, ')'); if (c) { static char b2[LOG_LEN]; snprintf(b2, sizeof(b2), "%c%s", t[0], c + 1); t = b2; } }
   if (strlen(t) > 3) logLine(t);
+  if (strstr(t, "Invalid FIFO")) s_fifoBad = true;
   return s_prevVprintf ? s_prevVprintf(fmt, ap) : vprintf(fmt, ap);
 }
 
@@ -173,14 +176,22 @@ static void libTask(void *) {
   usb_host_config_t cfg = {};
   cfg.intr_flags = ESP_INTR_FLAG_LEVEL1;
   cfg.enum_filter_cb = enumFilter;
-  // The S3's USB has 1 KB of packet buffer (256 lines of 4 bytes). The MK.2
-  // sends its key reports as single 512-byte packets even at full speed, so
-  // give most of it to receiving: RX 160 lines (640 B), periodic TX 64 (the
-  // image reports go out as 64-byte packets), control TX 32.
-  cfg.fifo_settings_custom.nptx_fifo_lines = 32;
-  cfg.fifo_settings_custom.ptx_fifo_lines  = 64;
-  cfg.fifo_settings_custom.rx_fifo_lines   = 160;
-  logf("starting USB host");
+  // The MK.2 sends its key reports as single 512-byte packets even at full
+  // speed, so give most of the USB packet buffer to receiving. The usable
+  // size is in a hardware register (on the S3 it's 200 lines of 4 bytes; the
+  // rest holds DMA addresses). 256 lines, tried first, was refused.
+  // Control TX: 16 lines (one 64-byte packet), periodic TX: 48 (three of the
+  // 64-byte image packets), RX: the rest (136 lines = 544 B, room for one
+  // 512-byte packet plus its status words).
+  const bool useDefaults = prefs.getBool("fifobad", false);
+  unsigned depth = USB_DWC.ghwcfg3_reg.dfifodepth;
+  if (depth < 150 || depth > 1024) depth = 200;   // clock may be off before install: use the S3's value
+  if (!useDefaults) {
+    cfg.fifo_settings_custom.nptx_fifo_lines = 16;
+    cfg.fifo_settings_custom.ptx_fifo_lines  = 48;
+    cfg.fifo_settings_custom.rx_fifo_lines   = depth - 64;
+    logf("starting USB host (buffer %u lines: RX %u)", depth, depth - 64);
+  } else logf("starting USB host (standard buffers; keys by polling)");
   esp_err_t err = usb_host_install(&cfg);
   if (err != ESP_OK) {
     logf("custom USB buffers refused (%s); using the defaults", esp_err_to_name(err));
@@ -492,6 +503,14 @@ static void deckTask(void *) {
   uint32_t fullT0 = 0;
   uint32_t infoAt = 0; int lastDevs = -1;
   for (;;) {
+    if (s_fifoBad.exchange(false) && !prefs.getBool("fifobad", false)) {
+      // Can't resize the buffers while running: remember, restart once with the
+      // standard sizes (keys then come by polling). DMX stays safe (EN hold).
+      prefs.putBool("fifobad", true);
+      logf("USB buffer sizes refused; restarting with the standard ones");
+      vTaskDelay(pdMS_TO_TICKS(1500));
+      ESP.restart();
+    }
     if (millis() - infoAt >= 2000 && s_client) {
       infoAt = millis();
       usb_host_lib_info_t li;
