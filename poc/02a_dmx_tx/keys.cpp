@@ -75,8 +75,12 @@ static bool splitLines(const String &text, int maxLines, String *lines, int &n) 
   while (true) {
     int nl = text.indexOf('\n', from);
     String l = text.substring(from, nl < 0 ? text.length() : nl); l.trim();
-    if (n == maxLines || textWidth(l) > MAXW) return false;
-    lines[n++] = l;
+    if (n == maxLines) return false;
+    if (textWidth(l) > MAXW) {                    // too wide: break this line at its spaces
+      int k = 0;
+      if (!wrapWords(l, maxLines - n, lines + n, k)) return false;
+      n += k;
+    } else lines[n++] = l;
     if (nl < 0) return true;
     from = nl + 1;
   }

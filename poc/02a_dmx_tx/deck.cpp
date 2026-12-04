@@ -137,7 +137,7 @@ static void setInfo(State st, const String &msg) {
 }
 
 // ---- USB --------------------------------------------------------------------
-enum class Ev : uint8_t { NewDev, Gone, Key };
+enum class Ev : uint8_t { NewDev, Gone, Key, InErr };
 struct Event { Ev ev; uint8_t arg; };
 static QueueHandle_t s_events;
 
@@ -146,7 +146,7 @@ static usb_device_handle_t      s_dev = nullptr;
 static uint8_t  s_ifc = 0, s_epIn = 0, s_epOut = 0;
 static usb_transfer_t *s_inX = nullptr, *s_outX = nullptr, *s_ctlX = nullptr;
 static SemaphoreHandle_t s_outDone, s_ctlDone;
-static std::atomic<bool> s_ready{false}, s_inBusy{false};
+static std::atomic<bool> s_ready{false}, s_inBusy{false}, s_pollKeys{false};
 static TaskHandle_t s_clientTask = nullptr;
 static uint16_t s_prevKeys = 0;
 
@@ -173,8 +173,20 @@ static void libTask(void *) {
   usb_host_config_t cfg = {};
   cfg.intr_flags = ESP_INTR_FLAG_LEVEL1;
   cfg.enum_filter_cb = enumFilter;
+  // The S3's USB has 1 KB of packet buffer (256 lines of 4 bytes). The MK.2
+  // sends its key reports as single 512-byte packets even at full speed, so
+  // give most of it to receiving: RX 160 lines (640 B), periodic TX 64 (the
+  // image reports go out as 64-byte packets), control TX 32.
+  cfg.fifo_settings_custom.nptx_fifo_lines = 32;
+  cfg.fifo_settings_custom.ptx_fifo_lines  = 64;
+  cfg.fifo_settings_custom.rx_fifo_lines   = 160;
   logf("starting USB host");
   esp_err_t err = usb_host_install(&cfg);
+  if (err != ESP_OK) {
+    logf("custom USB buffers refused (%s); using the defaults", esp_err_to_name(err));
+    cfg.fifo_settings_custom = {};
+    err = usb_host_install(&cfg);
+  }
   if (err != ESP_OK) {
     logf("USB host didn't start: %s", esp_err_to_name(err)); setInfo(State::Error, "USB host didn't start (" + String(esp_err_to_name(err)) + ")"); vTaskDelete(nullptr); }
   xTaskNotifyGive(s_clientTask);
@@ -199,18 +211,38 @@ static void clientTask(void *) {
 
 static void doneCb(usb_transfer_t *x) { xSemaphoreGive((SemaphoreHandle_t)x->context); }
 
-// Key reports: compare with the last one and queue each new press.
+static const char *statusName(int st) {
+  static const char *const N[] = { "completed", "error", "timed out", "canceled", "stall", "overflow", "skipped", "no device" };
+  return st >= 0 && st < 8 ? N[st] : "?";
+}
+
+// Key report [01 00 0F 00 k1..k15]: compare with the last one, queue each new press.
+static void processKeys(const uint8_t *d, int len) {
+  if (len < 4 + KEYS || d[0] != 0x01) return;
+  uint16_t now = 0;
+  for (int k = 0; k < KEYS; k++) if (d[4 + k]) now |= 1u << k;
+  const uint16_t pressed = now & ~s_prevKeys;
+  s_prevKeys = now; s_keysDown = now;
+  for (int k = 0; k < KEYS; k++) if (pressed & (1u << k)) { Event e{Ev::Key, (uint8_t)k}; xQueueSend(s_events, &e, 0); }
+}
+
 static void inCb(usb_transfer_t *x) {
-  if (x->status == USB_TRANSFER_STATUS_COMPLETED && x->actual_num_bytes >= 4 + KEYS && x->data_buffer[0] == 0x01) {
-    uint16_t now = 0;
-    for (int k = 0; k < KEYS; k++) if (x->data_buffer[4 + k]) now |= 1u << k;
-    const uint16_t pressed = now & ~s_prevKeys;
-    s_prevKeys = now; s_keysDown = now;
-    for (int k = 0; k < KEYS; k++) if (pressed & (1u << k)) { Event e{Ev::Key, (uint8_t)k}; xQueueSend(s_events, &e, 0); }
+  if (x->status == USB_TRANSFER_STATUS_COMPLETED) processKeys(x->data_buffer, x->actual_num_bytes);
+  else if (x->status != USB_TRANSFER_STATUS_NO_DEVICE && x->status != USB_TRANSFER_STATUS_CANCELED) {
+    Event e{Ev::InErr, (uint8_t)x->status}; xQueueSend(s_events, &e, 0);   // the deck task switches to polling
+    s_inBusy = false;
+    return;
   }
-  if (s_ready && x->status != USB_TRANSFER_STATUS_NO_DEVICE && x->status != USB_TRANSFER_STATUS_CANCELED &&
-      usb_host_transfer_submit(x) == ESP_OK) return;
+  if (s_ready && x->status == USB_TRANSFER_STATUS_COMPLETED && usb_host_transfer_submit(x) == ESP_OK) return;
   s_inBusy = false;
+}
+
+// After an error an endpoint stays halted: clear it so it can be used again.
+static void recoverEp(uint8_t ep) {
+  if (!s_dev || !ep) return;
+  usb_host_endpoint_halt(s_dev, ep);
+  usb_host_endpoint_flush(s_dev, ep);
+  usb_host_endpoint_clear(s_dev, ep);
 }
 
 static bool control(uint8_t reqType, uint8_t req, uint16_t value, uint8_t *data, uint16_t len) {
@@ -224,7 +256,11 @@ static bool control(uint8_t reqType, uint8_t req, uint16_t value, uint8_t *data,
   if (usb_host_transfer_submit_control(s_client, s_ctlX) != ESP_OK) return false;
   if (xSemaphoreTake(s_ctlDone, pdMS_TO_TICKS(1000)) != pdTRUE) return false;   // (not freed: one buffer, reused)
   if (s_ctlX->status != USB_TRANSFER_STATUS_COMPLETED) return false;
-  if (in) memcpy(data, s_ctlX->data_buffer + sizeof(usb_setup_packet_t), len);
+  if (in) {
+    const int got = s_ctlX->actual_num_bytes - (int)sizeof(usb_setup_packet_t);
+    memset(data, 0, len);
+    if (got > 0) memcpy(data, s_ctlX->data_buffer + sizeof(usb_setup_packet_t), got < len ? got : len);
+  }
   return true;
 }
 // HID class requests. Report type 3 = feature, 2 = output.
@@ -237,9 +273,20 @@ static bool sendReport(const uint8_t *buf, int len) {
   s_outX->num_bytes = len;
   s_outX->device_handle = s_dev; s_outX->bEndpointAddress = s_epOut;
   s_outX->callback = doneCb; s_outX->context = s_outDone; s_outX->timeout_ms = 1000;
-  if (usb_host_transfer_submit(s_outX) != ESP_OK) return false;
-  if (xSemaphoreTake(s_outDone, pdMS_TO_TICKS(1000)) != pdTRUE) return false;
-  return s_outX->status == USB_TRANSFER_STATUS_COMPLETED;
+  if (usb_host_transfer_submit(s_outX) != ESP_OK) { recoverEp(s_epOut); return false; }
+  static uint32_t logged = 0;
+  if (xSemaphoreTake(s_outDone, pdMS_TO_TICKS(1000)) != pdTRUE) {
+    if (logged++ < 5) logf("key image: no answer from the deck in 1 s");
+    recoverEp(s_epOut);                       // cancels the stuck transfer (its callback runs)
+    xSemaphoreTake(s_outDone, pdMS_TO_TICKS(100));
+    return false;
+  }
+  if (s_outX->status != USB_TRANSFER_STATUS_COMPLETED) {
+    if (logged++ < 5) logf("key image: %s", statusName(s_outX->status));
+    recoverEp(s_epOut);
+    return false;
+  }
+  return true;
 }
 
 static String reportString(const uint8_t *p, int len) {
@@ -290,6 +337,7 @@ static bool openDevice(uint8_t addr) {
   }
   if (!intf) { setInfo(State::Error, "Deck found, but no HID interface"); usb_host_device_close(s_client, s_dev); s_dev = nullptr; return false; }
   s_ifc = intf->bInterfaceNumber;
+  const usb_ep_desc_t *inEp = nullptr;
   for (int i = 0; i < intf->bNumEndpoints; i++) {
     int off = 0;
     const usb_ep_desc_t *ep = usb_parse_endpoint_descriptor_by_index(intf, i, cd->wTotalLength, &off);
@@ -298,13 +346,26 @@ static bool openDevice(uint8_t addr) {
     // full speed, where the limit is 64 (the S3's USB is full speed only).
     // The host library then refuses them. Linux fixes this the same way:
     // treat it as 64. The descriptor is the library's copy in RAM.
-    if ((ep->wMaxPacketSize & 0x7FF) > 64) {
+    // OUT (images) works with 64-byte packets. IN (keys) is kept as described:
+    // the deck really sends 512-byte packets, and a 64-byte limit made the
+    // first key report an error that stopped the port.
+    const bool isIn = ep->bEndpointAddress & 0x80;
+    if (!isIn && (ep->wMaxPacketSize & 0x7FF) > 64) {
       logf("endpoint 0x%02x says %d-byte packets; using 64 (full speed)", ep->bEndpointAddress, ep->wMaxPacketSize & 0x7FF);
       ((usb_ep_desc_t *)ep)->wMaxPacketSize = 64;
     }
-    if (ep->bEndpointAddress & 0x80) s_epIn = ep->bEndpointAddress; else s_epOut = ep->bEndpointAddress;
+    if (isIn) { s_epIn = ep->bEndpointAddress; inEp = ep; } else s_epOut = ep->bEndpointAddress;
   }
+  s_pollKeys = false;
   esp_err_t ce = s_epIn ? usb_host_interface_claim(s_client, s_dev, s_ifc, 0) : ESP_ERR_NOT_FOUND;
+  if (ce != ESP_OK && inEp && (inEp->wMaxPacketSize & 0x7FF) > 64) {
+    // The USB buffers can't take the 512-byte key reports: open the interface
+    // anyway (for the images) and ask for the keys over the control channel.
+    logf("keys endpoint refused (%s); reading keys by polling instead", esp_err_to_name(ce));
+    ((usb_ep_desc_t *)inEp)->wMaxPacketSize = 64;
+    s_pollKeys = true;
+    ce = usb_host_interface_claim(s_client, s_dev, s_ifc, 0);
+  }
   if (ce != ESP_OK) {
     logf("couldn't claim interface %d: %s", s_ifc, esp_err_to_name(ce));
     setInfo(State::Error, "Couldn't claim the deck's interface");
@@ -312,7 +373,8 @@ static bool openDevice(uint8_t addr) {
     return false;
   }
   { std::lock_guard<std::mutex> lk(infoMtx); s_model = m->name; s_pid = pid; s_serial = ""; s_fw = ""; }
-  logf("%s (pid %s) on address %d, interface %d, IN 0x%02x, OUT 0x%02x", m->name, pid, addr, s_ifc, s_epIn, s_epOut);
+  logf("%s (pid %s) on address %d, interface %d, IN 0x%02x (%d B), OUT 0x%02x", m->name, pid, addr, s_ifc, s_epIn,
+       inEp ? inEp->wMaxPacketSize & 0x7FF : 0, s_epOut);
 
   uint8_t buf[32];
   memset(buf, 0, sizeof(buf)); buf[0] = 0x03; buf[1] = 0x02;          // reset (clears the keys)
@@ -327,8 +389,10 @@ static bool openDevice(uint8_t addr) {
   s_inX->num_bytes = IN_SIZE;
   s_inX->device_handle = s_dev; s_inX->bEndpointAddress = s_epIn;
   s_inX->callback = inCb; s_inX->context = nullptr; s_inX->timeout_ms = 0;
-  s_inBusy = usb_host_transfer_submit(s_inX) == ESP_OK;
-  if (!s_inBusy) logf("couldn't start reading the keys");
+  if (!s_pollKeys) {
+    s_inBusy = usb_host_transfer_submit(s_inX) == ESP_OK;
+    if (!s_inBusy) { logf("couldn't start reading the keys; polling instead"); s_pollKeys = true; }
+  }
   setInfo(State::Ready, "");
   return true;
 }
@@ -445,9 +509,25 @@ static void deckTask(void *) {
         if (s_dev) { logf("deck unplugged"); closeDevice(); }
         setInfo(State::Waiting, "");
       } else if (e.ev == Ev::Key && s_ready) onKey(e.arg);
+      else if (e.ev == Ev::InErr && s_ready) {
+        logf("reading keys failed (%s); polling for keys instead", statusName(e.arg));
+        recoverEp(s_epIn);
+        s_pollKeys = true;
+      }
       continue;                         // drain events (presses) first
     }
     if (!s_ready) continue;
+
+    // Polling: ask for the key report over the control channel (HID GET_REPORT, input).
+    static uint32_t pollAt = 0;
+    if (s_pollKeys && millis() - pollAt >= 25) {
+      pollAt = millis();
+      uint8_t r[64] = {};
+      static uint32_t pollErrs = 0;
+      if (control(0xA1, 0x01, 0x0100 | 0x01, r, sizeof(r))) processKeys(r, sizeof(r));
+      else if (pollErrs++ < 3) logf("key poll failed: %s", statusName(s_ctlX->status));
+      if (uxQueueMessagesWaiting(s_events)) continue;
+    }
 
     if (s_brightDirty.exchange(false)) {
       uint8_t b[32] = { 0x03, 0x08, (uint8_t)s_bright };
@@ -510,7 +590,7 @@ String json() {
   j += ",\"keys\":" + String((unsigned)s_keysDown) + ",\"presses\":" + String((unsigned long)s_presses);
   j += ",\"last\":" + String((int)s_lastKey) + ",\"keyMs\":" + String((unsigned long)s_keyMs);
   j += ",\"fullMs\":" + String((unsigned long)s_fullMs) + ",\"jpg\":" + String((unsigned long)s_lastJpg);
-  j += ",\"err\":" + String((unsigned long)s_errors);
+  j += ",\"err\":" + String((unsigned long)s_errors) + ",\"poll\":" + String(s_pollKeys ? "true" : "false");
   std::lock_guard<std::mutex> lk(infoMtx);
   jsonStr(j, "model", s_model); jsonStr(j, "pid", s_pid);
   jsonStr(j, "serial", s_serial); jsonStr(j, "fw", s_fw); jsonStr(j, "msg", s_msg);

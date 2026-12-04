@@ -801,7 +801,7 @@ function showDeck(d){
   $('dkBr').textContent=d.br+'%';
   const held=[]; for(let k=0;k<15;k++) if(d.keys&(1<<k)) held.push(k+1);
   $('dkKeys').textContent=held.length?held.join(', '):'none';
-  $('dkPress').textContent=d.presses+(d.last>=0?' · key '+(d.last+1):'');
+  $('dkPress').textContent=d.presses+(d.last>=0?' · key '+(d.last+1):'')+(d.on&&d.poll?' (polling)':'');
   $('dkKey').textContent=d.keyMs?d.keyMs+' ms ('+(d.jpg/1024).toFixed(1)+' KB)':'—';
   $('dkFull').textContent=d.fullMs?d.fullMs+' ms':'—';
   $('dkErr').textContent=d.err;
