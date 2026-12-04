@@ -707,7 +707,7 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <div class="row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
         <button class="touch-button" style="min-height:52px;padding:10px 16px" onclick="setStart()">Set</button></div>
       <p class="hint" id="consHint" style="display:none;color:#f0c27b">The console is in control: the faders show what it's sending and can't be moved.</p>
-      <p class="hint">For testing: moves the 16 faders below to this channel and the 15 after it, for this visit. Each time the page opens they start at the scenes' first channel (Settings &gt; Scenes). Drag a fader by its round handle; touches elsewhere scroll the page. While dragging, move your finger away from the fader for finer control.</p>
+      <p class="hint">Opens at the scenes' first channel. Changing it here moves only these faders, until you leave the page. Drag a fader by its round handle; touches elsewhere scroll the page. While dragging, move your finger away from the fader for finer control.</p>
     </div>
     <div class="seg" id="layout" style="margin-bottom:14px">
       <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>
@@ -990,13 +990,9 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <p class="hint">The device takes over sending 1 s after the console stops (switched off or unplugged).</p>
     </div>
     <div class="form-group">
-      <label for="blinks">Key blinks when the deck takes over again</label>
+      <label for="blinks">Deck blinks when it takes over again</label>
       <input type="number" id="blinks" min="0" max="3" step="1" inputmode="numeric">
-    </div>
-    <div class="form-group">
-      <label for="bgrey">Blink brightness (%)</label>
-      <input type="number" id="bgrey" min="5" max="100" step="5" inputmode="numeric">
-      <p class="hint">A grey flash, scaled by the deck's own brightness. 0 blinks turns it off.</p>
+      <p class="hint">The whole deck goes dark and back. 0 turns it off.</p>
     </div>
   </div>
   </div>
@@ -1037,7 +1033,7 @@ function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'s
 function show(s){
   $('first').value=s.first; $('fade').value=s.fade;
   $('fast').value=s.fast; $('slow').value=s.slow; $('mstep').value=s.mstep;
-  $('hback').value=s.hback; $('blinks').value=s.blinks; $('bgrey').value=s.bgrey;
+  $('hback').value=s.hback; $('blinks').value=s.blinks;
   $('names').innerHTML=s.names.map((n,i)=>`<div class="form-group"><label for="n${i}">Ch ${i+1} <small>(DMX ${s.first+i})</small></label>`+
     `<input type="text" id="n${i}" maxlength="12" autocomplete="off"></div>`).join('');
   s.names.forEach((n,i)=>$('n'+i).value=n);
@@ -1045,7 +1041,7 @@ function show(s){
 async function load(){ try{ show(await (await fetch('/api/settings/dmx')).json()); }catch(e){} }
 async function save(){
   const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
-           hback:$('hback').value,blinks:$('blinks').value,bgrey:$('bgrey').value};
+           hback:$('hback').value,blinks:$('blinks').value};
   for(let i=0;i<16;i++) d['n'+i]=$('n'+i).value;
   const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
   if(!r.ok){ msg(await r.text(),false); return; }
@@ -1200,16 +1196,14 @@ function editModeChanged(){
   render();
 }
 async function outputOn(){ const r=await post('/api/dmx/output',{on:'1'}); if(r.ok){ data.forced=false; render(); } }
-// Hand-back from the console: blink the scene keys (count and grey level from Settings).
+// Hand-back from the console: the whole deck goes dark and back, like the real one.
 function blinkKeys(){
-  const n=data.settings.blinks, g=Math.round(data.settings.bgrey*2.55);
+  const n=data.settings.blinks, el=$('list');
   if(!n) return;
-  const keys=[...$('list').querySelectorAll('.dkey')].slice(0,8);
   let i=0;
   const step=()=>{
-    const on=i%2==0;
-    keys.forEach(k=>{ k.style.background=on?`rgb(${g},${g},${g})`:''; k.style.color=on?'#000':''; });
-    if(++i<n*2) setTimeout(step,150);
+    el.style.opacity=i%2==0?'0.08':'';
+    if(++i<n*2) setTimeout(step,200);
   };
   step();
 }
