@@ -427,7 +427,7 @@ a.dkey.other { color:#bbb; }
 .deck.editing .dkey.no::after { content:"🔒"; position:absolute; top:3%; right:5%; font-size:.6em; }
 .dkey.cur { box-shadow:inset 0 0 0 3px var(--accent) !important; }
 .dkey.drawn { padding:0; overflow:hidden; }
-.dkey .kimg { width:100%; height:100%; display:block; image-rendering:pixelated; border-radius:inherit; }
+.dkey .kimg { width:100%; height:100%; display:block; image-rendering:auto; border-radius:inherit; }  /* smooth scaling: closer to how the real keys look */
 .key-btn { border:0; padding:0; background:none; cursor:pointer; border-radius:8px; touch-action:manipulation; }
 .key-btn:active .key { transform:scale(.93); }
 .key-btn:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
