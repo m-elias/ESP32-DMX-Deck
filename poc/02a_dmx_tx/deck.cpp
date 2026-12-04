@@ -17,6 +17,8 @@
 #include "deck.h"
 #include <Preferences.h>
 #include <atomic>
+#include "scenes.h"
+#include "dmx.h"
 
 namespace deck {
 
@@ -35,6 +37,72 @@ void brightnessStep(int dir) {
   if (b == s_bright) return;
   s_bright = b; s_brightDirty = true;
   prefs.putInt("bright", b);
+}
+
+constexpr int KEYS = 15;
+
+
+constexpr uint32_t FN_BG = 0x1F2A38, DIM = 0x4A4F57;
+
+static void fmtDs(char *out, size_t n, uint16_t ds) {
+  if (ds % 10) snprintf(out, n, "%u.%u s", ds / 10, ds % 10); else snprintf(out, n, "%u s", ds / 10);
+}
+
+Face faceFor(int k) {
+  Face f{}; f.bg = 0x000000; f.fg = 0xFFFFFF;
+  const bool con = dmx::mode() == dmx::Mode::Console;
+  if (k < 8) {
+    const int n = k + 1;
+    strlcpy(f.text, scenes::get(n).name, sizeof(f.text));
+    if (con) { f.bg = 0x101010; f.fg = 0x5A5A5A; }
+    else if (n == scenes::active()) { f.bg = 0x2ECC71; f.fg = 0x000000; }
+    return f;
+  }
+  f.bg = FN_BG;
+  switch (k) {
+    case 8: case 9:
+      snprintf(f.text, sizeof(f.text), "Master %c\n%d%%", k == 8 ? '-' : '+', scenes::master());
+      if (con) f.fg = DIM;
+      break;
+    case 10: case 11:
+      snprintf(f.text, sizeof(f.text), "Deck %c\n%d%%", k == 10 ? '-' : '+', (int)s_bright);
+      break;
+    case 12: {
+      char t[12];
+      const int m = scenes::fadeMode();
+      if (m == 1) strlcpy(t, "Scene", sizeof(t)); else fmtDs(t, sizeof(t), m == 0 ? scenes::fastDs() : scenes::slowDs());
+      snprintf(f.text, sizeof(f.text), "Fade\n%s", t);
+      if (con) f.fg = DIM;
+      break;
+    }
+    case 13:
+      strlcpy(f.text, "Lock", sizeof(f.text)); f.bg = 0x000000; f.fg = 0x3A3A3A;   // comes in Stage 5
+      break;
+    default:
+      if (con)                { strlcpy(f.text, "Console", sizeof(f.text)); f.bg = 0xB35A00; }
+      else if (scenes::held()) { strlcpy(f.text, "HELD", sizeof(f.text)); f.bg = 0x8A6A00; }
+      else                     { strlcpy(f.text, "Status", sizeof(f.text)); }
+      break;
+  }
+  return f;
+}
+
+// The 15 faces as JSON for the web pages: [["text","#bg","#fg"],...]. The
+// Scenes page draws its keys from these, so it always matches the deck.
+String facesJson() {
+  String j = "[";
+  char c[24];
+  for (int k = 0; k < KEYS; k++) {
+    const Face f = faceFor(k);
+    j += k ? ",[\"" : "[\"";
+    for (const char *t = f.text; *t; t++) {
+      if (*t == '\n') j += "\\n";
+      else { if (*t == '"' || *t == '\\') j += '\\'; j += *t; }
+    }
+    snprintf(c, sizeof(c), "\",\"#%06lx\",\"#%06lx\"]", (unsigned long)f.bg, (unsigned long)f.fg);
+    j += c;
+  }
+  return j + "]";
 }
 
 }  // namespace deck
@@ -110,7 +178,8 @@ static const Model MODELS[] = {
   { 0x0080, "Stream Deck MK.2" }, { 0x00A5, "Stream Deck MK.2" }, { 0x00B9, "Stream Deck MK.2" },
   { 0x006D, "Stream Deck (V2)" },
 };
-constexpr int KEYS = 15;
+static Face s_sent[KEYS];
+static bool s_sentOk[KEYS];
 constexpr int IMG_REPORT = 1024, IMG_HEADER = 8, IMG_PAYLOAD = IMG_REPORT - IMG_HEADER;
 constexpr int IN_SIZE = 512;
 
@@ -409,58 +478,6 @@ static bool openDevice(uint8_t addr) {
 }
 
 // ---- key faces ----------------------------------------------------------------
-struct Face {
-  char text[28]; uint32_t bg, fg;
-  bool operator==(const Face &o) const { return bg == o.bg && fg == o.fg && !strcmp(text, o.text); }
-};
-static Face s_sent[KEYS];
-static bool s_sentOk[KEYS];
-
-constexpr uint32_t FN_BG = 0x1F2A38, DIM = 0x4A4F57;
-
-static void fmtDs(char *out, size_t n, uint16_t ds) {
-  if (ds % 10) snprintf(out, n, "%u.%u s", ds / 10, ds % 10); else snprintf(out, n, "%u s", ds / 10);
-}
-
-static Face faceFor(int k, bool blinkOn) {
-  Face f{}; f.bg = 0x000000; f.fg = 0xFFFFFF;
-  const bool con = dmx::mode() == dmx::Mode::Console;
-  if (k < 8) {
-    const int n = k + 1;
-    if (blinkOn) { uint32_t g = scenes::blinkGrey() * 255 / 100; f.bg = g << 16 | g << 8 | g; return f; }
-    strlcpy(f.text, scenes::get(n).name, sizeof(f.text));
-    if (con) { f.bg = 0x101010; f.fg = 0x5A5A5A; }
-    else if (n == scenes::active()) { f.bg = 0x2ECC71; f.fg = 0x000000; }
-    return f;
-  }
-  f.bg = FN_BG;
-  switch (k) {
-    case 8: case 9:
-      snprintf(f.text, sizeof(f.text), "Master %c\n%d%%", k == 8 ? '-' : '+', scenes::master());
-      if (con) f.fg = DIM;
-      break;
-    case 10: case 11:
-      snprintf(f.text, sizeof(f.text), "Deck %c\n%d%%", k == 10 ? '-' : '+', (int)s_bright);
-      break;
-    case 12: {
-      char t[12];
-      const int m = scenes::fadeMode();
-      if (m == 1) strlcpy(t, "Scene", sizeof(t)); else fmtDs(t, sizeof(t), m == 0 ? scenes::fastDs() : scenes::slowDs());
-      snprintf(f.text, sizeof(f.text), "Fade\n%s", t);
-      if (con) f.fg = DIM;
-      break;
-    }
-    case 13:
-      strlcpy(f.text, "Lock", sizeof(f.text)); f.bg = 0x000000; f.fg = 0x3A3A3A;   // comes in Stage 5
-      break;
-    default:
-      if (con)                { strlcpy(f.text, "Console", sizeof(f.text)); f.bg = 0xB35A00; }
-      else if (scenes::held()) { strlcpy(f.text, "HELD", sizeof(f.text)); f.bg = 0x8A6A00; }
-      else                     { strlcpy(f.text, "Status", sizeof(f.text)); }
-      break;
-  }
-  return f;
-}
 
 static uint8_t s_jpg[8192];
 static uint8_t s_rep[IMG_REPORT];
@@ -570,7 +587,7 @@ static void deckTask(void *) {
 
     bool allSent = true;
     for (int k = 0; k < KEYS && s_ready; k++) {
-      const Face f = faceFor(k, false);
+      const Face f = faceFor(k);
       if (s_sentOk[k] && f == s_sent[k]) continue;
       if (sendKey(k, f)) { s_sent[k] = f; s_sentOk[k] = true; }
       else { s_errors++; allSent = false; break; }

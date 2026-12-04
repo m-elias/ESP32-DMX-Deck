@@ -416,7 +416,7 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
 .dkey.active { background:#2ecc71; color:#000; }
 .dkey.other { color:#777; font-weight:normal; }
 .dkey.fn { flex-direction:column; color:#ddd; font-weight:normal; }
-.dkey small { display:block; font-weight:bold; color:#fff; font-size:1.15em; margin-top:.2em; }
+.dkey small { display:block; font-weight:bold; color:inherit; font-size:1.15em; margin-top:.2em; }
 .deck.editing .dkey.fn { opacity:.35; }
 .dkey.other:disabled { cursor:default; }
 a.dkey.other { color:#bbb; }
@@ -512,11 +512,9 @@ input:checked + .toggle-slider { background-color:#1e8449; }
 /* Console hand-off */
 .status.console-box { display:block; background:#4a5567; color:var(--on-color); }
 .status.held-box { display:block; background:#2d3848; color:var(--on-color); border:1px solid #6b778a; }
-.deck.console .dkey { background:#000 !important; color:#555 !important; cursor:default; }
-.deck.console .dkey small { color:#555; }
+.deck.console .dkey { cursor:default; }   /* colours come from the device (same as the deck) */
 .dkey.stkey { flex-direction:column; }
 .dkey.stkey.on { color:#d5dbe2; font-weight:bold; }
-.deck.console .dkey.stkey { color:#cfd5dd !important; }
 .dkey .sub { display:block; font-size:.7em; font-weight:normal; color:#9aa5b4; margin-top:.2em; }
 /* Drop-down lists: a chevron, since the native arrow is hidden */
 select { padding-right:48px; cursor:pointer;

@@ -23,6 +23,14 @@ bool connected();                 // a deck is plugged in and ready
 int  brightness();                // %, saved
 void brightnessStep(int dir);     // +1 / -1 (10 % steps, 10-100 %)
 
+// What each of the 15 keys shows: text ('\n' = line break) and colours.
+struct Face {
+  char text[28]; uint32_t bg, fg;
+  bool operator==(const Face &o) const { return bg == o.bg && fg == o.fg && !strcmp(text, o.text); }
+};
+Face faceFor(int key);
+String facesJson();             // all 15, for the web pages
+
 // Short JSON for the live (websocket) state: {"sup":..,"on":..,"br":..,...}
 String json();
 

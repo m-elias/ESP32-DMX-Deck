@@ -1095,13 +1095,6 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
       <label class="toggle-switch"><input type="checkbox" id="editMode" onchange="editModeChanged()"><span class="toggle-slider"></span></label>
     </div>
   </div>
-  <div class="deck-bar">
-    <span class="hint" style="color:#cfd5dd" id="drawnHint">Show scene keys exactly as the deck will draw them.</span>
-    <div class="row" style="gap:8px;color:#fff;flex:none">
-      <span>Deck-drawn keys</span>
-      <label class="toggle-switch"><input type="checkbox" id="drawn" onchange="setDrawn()"><span class="toggle-slider"></span></label>
-    </div>
-  </div>
 
   <div class="card" id="editor" style="display:none">
     <h2 style="color:#2c3e50;border-color:#ecf0f1"><span id="edTitle"></span> <span id="dirty" class="dirty" title="Unsaved changes" style="display:none">●</span></h2>
@@ -1155,6 +1148,15 @@ function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed
 // Lock arrives in Stage 5; shown dimmed until then.
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
 const OTHER={'m-':'Master −','m+':'Master +','b-':'Deck −','b+':'Deck +','fade':'Fade','lock':'Lock','ip':'Status'};
+// Every key shows exactly what the deck shows: the device sends each key's
+// text and colours (data.faces), the same ones it draws on the real keys.
+function face(i,k){
+  const f=data.faces&&data.faces[i];
+  if(!f) return {html:esc(OTHER[k]||''),style:''};
+  const lines=f[0].replace(/ -(\n|$)/,' −$1').replace(/ \+(\n|$)/,' +$1').split('\n');
+  return {html:esc(lines[0])+(lines.length>1?'<small>'+lines.slice(1).map(esc).join(' ')+'</small>':''),
+          style:`background:${f[1]};color:${f[2]};border-color:${f[1]=='#000000'?'#2a2f36':f[1]}`};
+}
 function render(){
   const con=data.mode=='console';
   $('outWarn').style.display=data.forced&&!con?'block':'none';
@@ -1166,25 +1168,22 @@ function render(){
   $('editSw').style.display=editable?'':'none';
   const editing=editable&&$('editMode').checked;
   $('list').className='deck'+(editing?' editing':'')+(con&&!editing?' console':'');
-  $('list').innerHTML=LAYOUT.map(k=>{
+  $('list').innerHTML=LAYOUT.map((k,i)=>{
+    const fc=face(i,k);
     if(k[0]=='s'){
       const s=data.scenes[+k.slice(1)-1];
-      const cls=['dkey',s.n==data.active?'active':'',editing?(s.edit?'can':'no'):'',ed&&ed.n==s.n?'cur':''].join(' ');
+      const cls=['dkey',editing?(s.edit?'can':'no'):'',ed&&ed.n==s.n?'cur':''].join(' ');
       const title=editing?(s.edit?'Edit':s.n==1?'Fixed':'Admin only'):'Recall';
-      const face=$('drawn').checked?`<img class="kimg" alt="${esc(s.name)}" src="/key.jpg?n=${s.n}&a=${s.n==data.active?1:0}&v=${data.sv}">`:esc(s.name);
-      return `<button class="${cls}${$('drawn').checked?' drawn':''}" onclick="keyTap(${s.n})" title="${title}">${face}</button>`;
+      return `<button class="${cls}" style="${editing?'':fc.style}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
     }
-    if(k=='ip') return `<a class="dkey other stkey${con||data.held?' on':''}" href="/" title="Status">${con?'CONSOLE':data.held?'HELD<span class="sub">console look</span>':OTHER[k]}</a>`;
-    if(k=='m-'||k=='m+') return `<button class="dkey fn" onclick="fnKey('m=${k=='m+'?1:-1}')">${OTHER[k]}<small>${data.master}%</small></button>`;
+    if(k=='ip') return `<a class="dkey other stkey" style="${fc.style}" href="/" title="Status">${fc.html}</a>`;
+    if(k=='m-'||k=='m+') return `<button class="dkey fn" style="${fc.style}" onclick="fnKey('m=${k=='m+'?1:-1}')">${fc.html}</button>`;
     if(k=='b-'||k=='b+'){                 // deck brightness: works whenever a deck is connected
       if(!data.dk||!data.dk.on) return `<button class="dkey other" disabled title="No deck connected">${OTHER[k]}</button>`;
-      return `<button class="dkey fn" onclick="deckKey('b=${k=='b+'?1:-1}')">${OTHER[k]}<small>${data.dk.br}%</small></button>`;
+      return `<button class="dkey fn" style="${fc.style}" onclick="deckKey('b=${k=='b+'?1:-1}')">${fc.html}</button>`;
     }
-    if(k=='fade'){                       // shows the fade time; Normal = each scene's own time
-      const t=data.fmode=='Fast'?data.settings.fast+' s':data.fmode=='Slow'?data.settings.slow+' s':'Scene';
-      return `<button class="dkey fn" onclick="fnKey('f=1')" title="${data.fmode}">Fade<small>${t}</small></button>`;
-    }
-    return `<button class="dkey other" disabled title="Coming with the deck">${OTHER[k]}</button>`;
+    if(k=='fade') return `<button class="dkey fn" style="${fc.style}" onclick="fnKey('f=1')" title="${data.fmode}">${fc.html}</button>`;
+    return `<button class="dkey other" style="${fc.style}" disabled title="Coming in Stage 5">${fc.html}</button>`;
   }).join('');
 }
 // Switching Edit scenes off closes the editor (asking first if there are unsaved changes).
@@ -1206,16 +1205,6 @@ function blinkKeys(){
     if(++i<n*2) setTimeout(step,200);
   };
   step();
-}
-// Deck-drawn keys: the device renders each scene key as the 72x72 JPEG the MK.2 gets.
-try{ $('drawn').checked=localStorage.getItem('drawnKeys')=='1'; }catch(e){}
-async function setDrawn(){
-  try{ localStorage.setItem('drawnKeys',$('drawn').checked?'1':'0'); }catch(e){}
-  render();
-  if($('drawn').checked){
-    try{ const r=await fetch('/key.jpg?n=2&a=0&t='+Date.now()); const us=+r.headers.get('X-Render-Us');
-      $('drawnHint').textContent='Drawn on the device as 72×72 JPEGs ('+(us/1000).toFixed(1)+' ms per key).'; }catch(e){}
-  } else $('drawnHint').textContent='Show scene keys exactly as the deck will draw them.';
 }
 function deckKey(cmd){ if($('editMode').checked) return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function fnKey(cmd){ if($('editMode').checked||data.mode=='console') return; if(ws&&ws.readyState===1) ws.send(cmd); }
@@ -1299,6 +1288,7 @@ function connect(){
     const blink=s.hb>data.hb;
     const dk=s.deck&&{on:s.deck.on,br:s.deck.br};
     if(JSON.stringify(dk)!==JSON.stringify(data.dk)){ data.dk=dk; render(); }
+    if(JSON.stringify(s.faces)!==JSON.stringify(data.faces)){ data.faces=s.faces; render(); }
     if(s.active!==data.active||s.forced!==data.forced||s.mode!==data.mode||s.held!==data.held||
        s.master!==data.master||s.fmode!==data.fmode||s.hb!==data.hb){
       Object.assign(data,{active:s.active,forced:s.forced,mode:s.mode,held:s.held,master:s.master,fmode:s.fmode,hb:s.hb});

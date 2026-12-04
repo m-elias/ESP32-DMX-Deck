@@ -191,7 +191,7 @@ static String dmxJson() {
     if (i) j += ',';
     j += String(con ? dmx::inputLevel(scenes::firstChannel() + i) : dmx::get(scenes::firstChannel() + i));
   }
-  j += "],\"deck\":" + deck::json();
+  j += "],\"deck\":" + deck::json() + ",\"faces\":" + deck::facesJson();
   return j + "}";
 }
 
@@ -353,7 +353,11 @@ static void addSceneRoutes() {
   server.on("/faders.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", FADERS_JS, true); });
   server.on("/scenes", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", SCENES_PAGE, false); });
   server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", SETTINGS_PAGE, false); });
-  server.on("/api/scenes", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, scenes::json(auth::roleOf(r))); });
+  server.on("/api/scenes", HTTP_GET, [](AsyncWebServerRequest *r) {
+    String j = scenes::json(auth::roleOf(r));             // + the deck's key faces, so the page matches it
+    j.remove(j.length() - 1);
+    sendJson(r, j + ",\"faces\":" + deck::facesJson() + "}");
+  });
   server.on("/api/scenes/recall", HTTP_POST, [](AsyncWebServerRequest *r) {
     scenes::recall(intArg(r, "n", 0));
     sendJson(r, scenes::json(auth::roleOf(r)));
