@@ -1,0 +1,29 @@
+// ESP32-DMX-Deck — Elgato Stream Deck MK.2 over USB host (ESP32-S3 only)
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The deck plugs into the S3's USB-C port (the board's USB is a host then;
+// power comes from the shield's 5 V terminal). The 15 keys mirror the
+// Scenes page, in the same order:
+//
+//   Scene 1  Scene 2  Scene 3  Scene 4  Scene 5
+//   Scene 6  Scene 7  Scene 8  Master-  Master+
+//   Deck -   Deck +   Fade     Lock     Status
+//
+// Key images are drawn on the device (keys.cpp) and sent as JPEGs. All USB
+// work runs in its own tasks, so the deck keeps working with Wi-Fi down.
+// On boards without USB host (Thing Plus) everything here is a no-op.
+#pragma once
+#include <Arduino.h>
+
+namespace deck {
+
+void begin();
+bool supported();                 // this board can host the deck
+bool connected();                 // a deck is plugged in and ready
+int  brightness();                // %, saved
+void brightnessStep(int dir);     // +1 / -1 (10 % steps, 10-100 %)
+
+// Short JSON for the live (websocket) state: {"sup":..,"on":..,"br":..,...}
+String json();
+
+}  // namespace deck

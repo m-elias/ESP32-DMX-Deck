@@ -723,6 +723,23 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
     <p class="hint">Walk: each of the 16 channels goes to full for 2 s in turn, on top of the slider levels. Raise a light's master/dimmer channel first so you can see the colours.</p>
   </div>
 
+  <div class="card" id="deckCard" style="display:none">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Stream Deck</h2>
+    <div class="tiles">
+      <div class="status-item"><span>Deck</span><span id="dkState">…</span></div>
+      <div class="status-item"><span>Model</span><span id="dkModel">—</span></div>
+      <div class="status-item"><span>Serial · firmware</span><span id="dkSerial">—</span></div>
+      <div class="status-item"><span>Brightness</span><span id="dkBr">—</span></div>
+      <div class="status-item"><span>Keys held</span><span id="dkKeys">—</span></div>
+      <div class="status-item"><span>Presses · last key</span><span id="dkPress">—</span></div>
+      <div class="status-item"><span>One key image</span><span id="dkKey">—</span></div>
+      <div class="status-item"><span>All 15 keys</span><span id="dkFull">—</span></div>
+      <div class="status-item"><span>USB errors</span><span id="dkErr">—</span></div>
+    </div>
+    <p class="hint" id="dkMsg"></p>
+    <p class="hint">Keys are numbered 1-15, left to right from the top row. The deck plugs into this board's USB-C port, powered from the shield's 5 V terminal.</p>
+  </div>
+
 
 </div>
 <script src="/faders.js?v=)rawliteral" FW_VERSION R"rawliteral("></script>
@@ -767,6 +784,24 @@ function show(s){
     '<span class="badge warn">lost '+Math.round(n.age/1000)+' s ago</span>';
   $('inFps').textContent=live?n.fps.toFixed(1)+' / '+n.slots:'—';
   $('inErr').textContent=n.bad+' / '+n.err;
+  showDeck(s.deck);
+}
+function showDeck(d){
+  $('deckCard').style.display=d&&d.sup?'':'none';
+  if(!d||!d.sup) return;
+  const ST={starting:'<span class="badge warn">starting</span>',waiting:'<span class="badge warn">not connected</span>',
+    ready:'<span class="badge ok">connected</span>',other:'<span class="badge warn">other device</span>',error:'<span class="badge warn">error</span>'};
+  $('dkState').innerHTML=ST[d.st]||d.st;
+  $('dkModel').textContent=d.on?d.model+' ('+d.pid+')':'—';
+  $('dkSerial').textContent=d.on?(d.serial||'?')+' · '+(d.fw||'?'):'—';
+  $('dkBr').textContent=d.br+'%';
+  const held=[]; for(let k=0;k<15;k++) if(d.keys&(1<<k)) held.push(k+1);
+  $('dkKeys').textContent=held.length?held.join(', '):'none';
+  $('dkPress').textContent=d.presses+(d.last>=0?' · key '+(d.last+1):'');
+  $('dkKey').textContent=d.keyMs?d.keyMs+' ms ('+(d.jpg/1024).toFixed(1)+' KB)':'—';
+  $('dkFull').textContent=d.fullMs?d.fullMs+' ms':'—';
+  $('dkErr').textContent=d.err;
+  $('dkMsg').textContent=d.msg||'';
 }
 // Live connection: the device pushes every change. Reconnects on its own.
 function connect(){
@@ -788,7 +823,6 @@ connect();
 </script></body></html>)rawliteral";
 
 
-// Shared fader strips: DMX Test page and scene editor.
 const char RESTORE_JS[] PROGMEM = R"rawliteral(
 // Shared by the Firmware / Backup page and the first-run Setup page.
 // Restores a backup file by replaying it through the normal settings APIs.
@@ -837,6 +871,7 @@ async function restoreBackup(f,ui){
 )rawliteral";
 
 
+// Shared fader strips: DMX Test page and scene editor.
 const char FADERS_JS[] PROGMEM = R"rawliteral(
 // ESP32-DMX-Deck fader strips. SPDX-License-Identifier: GPL-3.0-or-later
 // Strips(box, layoutBar, onChange) -> {build(labels), set(i,v), values(), held(), lock(i,on), mark(i,cls,on)}
@@ -1114,10 +1149,10 @@ const strips=Strips($('faders'),$('layout'),(i,v)=>{ markDirty(); if($('prev').c
 
 function keyHtml(name,active){ return `<div class="key${active?' active':''}">${esc(name)}</div>`; }
 function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed(1)+' s)':'fade '+f.toFixed(1)+' s'; }
-// The page mirrors the 15-key deck (5x3, same order). Deck brightness and
-// Lock arrive with the deck (Stage 5); shown dimmed until then.
+// The page mirrors the 15-key deck (5x3, same order). Deck brightness works with a deck connected;
+// Lock arrives in Stage 5; shown dimmed until then.
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
-const OTHER={'m-':'Master −','m+':'Master +','b-':'Deck ☀ −','b+':'Deck ☀ +','fade':'Fade','lock':'Lock','ip':'Status'};
+const OTHER={'m-':'Master −','m+':'Master +','b-':'Deck −','b+':'Deck +','fade':'Fade','lock':'Lock','ip':'Status'};
 function render(){
   const con=data.mode=='console';
   $('outWarn').style.display=data.forced&&!con?'block':'none';
@@ -1139,6 +1174,10 @@ function render(){
     }
     if(k=='ip') return `<a class="dkey other stkey${con||data.held?' on':''}" href="/" title="Status">${con?'CONSOLE':data.held?'HELD<span class="sub">console look</span>':OTHER[k]}</a>`;
     if(k=='m-'||k=='m+') return `<button class="dkey fn" onclick="fnKey('m=${k=='m+'?1:-1}')">${OTHER[k]}<small>${data.master}%</small></button>`;
+    if(k=='b-'||k=='b+'){                 // deck brightness: works whenever a deck is connected
+      if(!data.dk||!data.dk.on) return `<button class="dkey other" disabled title="No deck connected">${OTHER[k]}</button>`;
+      return `<button class="dkey fn" onclick="deckKey('b=${k=='b+'?1:-1}')">${OTHER[k]}<small>${data.dk.br}%</small></button>`;
+    }
     if(k=='fade'){                       // shows the fade time; Normal = each scene's own time
       const t=data.fmode=='Fast'?data.settings.fast+' s':data.fmode=='Slow'?data.settings.slow+' s':'Scene';
       return `<button class="dkey fn" onclick="fnKey('f=1')" title="${data.fmode}">Fade<small>${t}</small></button>`;
@@ -1178,6 +1217,7 @@ async function setDrawn(){
       $('drawnHint').textContent='Drawn on the device as 72×72 JPEGs ('+(us/1000).toFixed(1)+' ms per key).'; }catch(e){}
   } else $('drawnHint').textContent='Show scene keys exactly as the deck will draw them.';
 }
+function deckKey(cmd){ if($('editMode').checked) return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function fnKey(cmd){ if($('editMode').checked||data.mode=='console') return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function keyTap(n){
   if($('editMode').checked){ if(data.scenes[n-1].edit) openEditor(n); return; }   // editing works in Console mode too
@@ -1257,6 +1297,8 @@ function connect(){
     data.stage=s.stage;
     if(s.sv!==data.sv){ load(); return; }                  // a scene or setting was saved somewhere
     const blink=s.hb>data.hb;
+    const dk=s.deck&&{on:s.deck.on,br:s.deck.br};
+    if(JSON.stringify(dk)!==JSON.stringify(data.dk)){ data.dk=dk; render(); }
     if(s.active!==data.active||s.forced!==data.forced||s.mode!==data.mode||s.held!==data.held||
        s.master!==data.master||s.fmode!==data.fmode||s.hb!==data.hb){
       Object.assign(data,{active:s.active,forced:s.forced,mode:s.mode,held:s.held,master:s.master,fmode:s.fmode,hb:s.hb});

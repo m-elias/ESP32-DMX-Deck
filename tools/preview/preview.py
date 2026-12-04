@@ -47,7 +47,10 @@ WS_STATE = {"on": not CONSOLE, "forced": False, "mode": MODE, "held": False, "hb
             "in": {"fps": 28.4 if CONSOLE else 0, "slots": 48 if CONSOLE else 0, "age": 20 if CONSOLE else -1,
                    "bad": 1, "err": 0, "levels": LEVELS},
             "active": 0 if CONSOLE else 3, "sv": 1, "master": 100, "fmode": "Normal", "fading": False,
-            "stage": LEVELS}
+            "stage": LEVELS,
+            "deck": {"sup": True, "on": True, "st": "ready", "br": 60, "keys": 4, "presses": 12, "last": 2,
+                     "keyMs": 41, "fullMs": 690, "jpg": 2150, "err": 0, "model": "Stream Deck MK.2",
+                     "pid": "0080", "serial": "A00SA0000000", "fw": "1.01.000", "msg": ""}}
 PAGES = {"home": "/", "network": "/network", "firmware": "/firmware", "users": "/users", "dmx": "/dmx",
          "settings": "/settings", "scenes": "/scenes", "login": "/login", "setup": "/setup"}
 FILES = {"/": "home.html", **{v: k + ".html" for k, v in PAGES.items() if v != "/"},

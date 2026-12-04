@@ -60,6 +60,8 @@ int  blinkGrey();                 // blink brightness, % grey
 int    firstChannel();            // scenes use firstChannel() .. +15
 String channelName(int i);        // i = 0..15, "" = unnamed
 uint16_t defaultFadeDs();
+uint16_t fastDs();
+uint16_t slowDs();
 String saveSettings(int first, const String names[CHANNELS], uint16_t defaultFadeDs);
 String saveFadeSettings(uint16_t fastDs, uint16_t slowDs, int masterStep);
 String saveConsoleSettings(int handback, int blinks, int blinkGrey);

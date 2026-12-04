@@ -10,6 +10,7 @@
 #include "settings.h"
 #include "dmx.h"
 #include "scenes.h"
+#include "deck.h"
 #include "keys.h"
 #include <Preferences.h>
 #include <mutex>
@@ -191,7 +192,8 @@ static String dmxJson() {
     if (i) j += ',';
     j += String(con ? dmx::inputLevel(scenes::firstChannel() + i) : dmx::get(scenes::firstChannel() + i));
   }
-  return j + "]}";
+  j += "],\"deck\":" + deck::json();
+  return j + "}";
 }
 
 // Live updates for the DMX page: the device pushes its state when it
@@ -214,6 +216,7 @@ static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type
     if (!strcmp(buf, "r")) scenes::recall(atoi(eq + 1));          // "r=<scene>": recall
     else if (!strcmp(buf, "m")) scenes::masterStep(atoi(eq + 1)); // "m=1" / "m=-1": master step
     else if (!strcmp(buf, "f")) scenes::cycleFadeMode();          // "f=1": Fast / Normal / Slow
+    else if (!strcmp(buf, "b")) deck::brightnessStep(atoi(eq + 1)); // "b=1" / "b=-1": deck brightness
     else dmx::set(atoi(buf), (uint8_t)constrain(atoi(eq + 1), 0, 255));   // "<channel>=<level>"
   }
 }

@@ -213,6 +213,8 @@ uint32_t version() { return s_version; }
 int      firstChannel()       { return s_first; }
 String   channelName(int i)   { return (i >= 0 && i < CHANNELS) ? s_chName[i] : String(); }
 uint16_t defaultFadeDs()      { return s_defaultFade; }
+uint16_t fastDs()             { return s_fastDs; }
+uint16_t slowDs()             { return s_slowDs; }
 
 String saveSettings(int first, const String names[CHANNELS], uint16_t defaultFadeDs) {
   if (first < 1 || first > dmx::UNIVERSE - CHANNELS + 1) return "First channel must be 1-497.";

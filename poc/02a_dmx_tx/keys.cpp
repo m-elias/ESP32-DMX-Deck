@@ -9,6 +9,7 @@
 #include <Fonts/FreeSansBold9pt7b.h>
 #include <JPEGENC.h>
 #include <mutex>
+#include <algorithm>
 
 namespace keys {
 
@@ -67,26 +68,46 @@ static void wrapChars(const String &text, int maxLines, String *lines, int &n) {
   if (cur.length() && n < maxLines) lines[n++] = cur;
 }
 
+// Explicit lines ('\n'): fit if there are few enough and each is narrow enough.
+static bool splitLines(const String &text, int maxLines, String *lines, int &n) {
+  n = 0;
+  int from = 0;
+  while (true) {
+    int nl = text.indexOf('\n', from);
+    String l = text.substring(from, nl < 0 ? text.length() : nl); l.trim();
+    if (n == maxLines || textWidth(l) > MAXW) return false;
+    lines[n++] = l;
+    if (nl < 0) return true;
+    from = nl + 1;
+  }
+}
+
 size_t render(const char *text, Look look, uint8_t *out, size_t cap, uint32_t *micros) {
+  // Colours (global key colours become settings in Stage 5)
+  return draw(text, look == Look::Active ? 0x2ECC71 : 0x000000, look == Look::Active ? 0x000000 : 0xFFFFFF,
+              false, out, cap, micros);
+}
+
+size_t draw(const char *text, uint32_t bgRgb, uint32_t fgRgb, bool flip, uint8_t *out, size_t cap, uint32_t *micros) {
   std::lock_guard<std::mutex> lk(mtx);
   const uint32_t t0 = micros ? (uint32_t)esp_timer_get_time() : 0;
   if (!s_canvas) s_canvas = new GFXcanvas16(SIZE, SIZE);
   if (!s_canvas || !s_canvas->getBuffer()) return 0;
 
-  // Colours (global key colours become settings in Stage 5)
-  const uint16_t bg = rgb565(look == Look::Active ? 0x2ECC71 : 0x000000);
-  const uint16_t fg = rgb565(look == Look::Active ? 0x000000 : 0xFFFFFF);
+  const uint16_t bg = rgb565(bgRgb);
+  const uint16_t fg = rgb565(fgRgb);
   s_canvas->fillScreen(bg);
   s_canvas->setTextColor(fg);
   s_canvas->setTextWrap(false);
 
   String t(text); t.trim();
+  const bool explicitLines = t.indexOf('\n') >= 0;
   String lines[3];
   int n = 0;
   const FontStep *step = nullptr;
   for (const FontStep &fs : STEPS) {
     s_canvas->setFont(fs.font);
-    if (wrapWords(t, fs.maxLines, lines, n)) { step = &fs; break; }
+    if (explicitLines ? splitLines(t, fs.maxLines, lines, n) : wrapWords(t, fs.maxLines, lines, n)) { step = &fs; break; }
   }
   if (!step) {                                    // nothing fits by words
     step = &STEPS[1];
@@ -100,6 +121,11 @@ size_t render(const char *text, Look look, uint8_t *out, size_t cap, uint32_t *m
     s_canvas->getTextBounds(lines[i].c_str(), 0, 0, &x1, &y1, &w, &h);
     s_canvas->setCursor((SIZE - (int)w) / 2 - x1, y);
     s_canvas->print(lines[i]);
+  }
+
+  if (flip) {                                     // rotate 180°: reverse the pixel order
+    uint16_t *px = s_canvas->getBuffer();
+    std::reverse(px, px + SIZE * SIZE);
   }
 
   JPEGENCODE enc;
