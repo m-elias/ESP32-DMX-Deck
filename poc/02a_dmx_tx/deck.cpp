@@ -497,7 +497,8 @@ static void onKey(int k) {
 
 static void deckTask(void *) {
   uint32_t lastHb = dmx::handbacks();
-  int blinkPhase = -1;                 // -1 = not blinking; even = grey, odd = normal
+  int blinkPhase = -1;                 // -1 = not blinking; even = dark, odd = normal
+  constexpr uint32_t BLINK_MS = 200;
   uint32_t phaseAt = 0;
   bool full = false;                   // first complete draw after connecting, for timing
   uint32_t fullT0 = 0;
@@ -548,18 +549,28 @@ static void deckTask(void *) {
       if (uxQueueMessagesWaiting(s_events)) continue;
     }
 
-    if (s_brightDirty.exchange(false)) {
+    if (blinkPhase < 0 && s_brightDirty.exchange(false)) {
       uint8_t b[32] = { 0x03, 0x08, (uint8_t)s_bright };
       if (!setFeature(b, 32)) { s_errors++; s_brightDirty = true; }
     }
 
-    // Hand-back from the console: blink the scene keys.
+    // Hand-back from the console: blink the whole deck by dipping its backlight
+    // to black and back (one tiny command each way, so all keys at once). Going
+    // dark adds no light to a dark room, and shows at any brightness setting.
     const uint32_t hb = dmx::handbacks();
     if (hb != lastHb) { lastHb = hb; if (scenes::blinks() > 0) { blinkPhase = 0; phaseAt = 0; } }
+    if (blinkPhase >= 0 && (!phaseAt || millis() - phaseAt >= BLINK_MS)) {
+      if (phaseAt && ++blinkPhase >= scenes::blinks() * 2) { blinkPhase = -1; s_brightDirty = true; }
+      else {
+        uint8_t b[32] = { 0x03, 0x08, (uint8_t)(blinkPhase % 2 == 0 ? 0 : (int)s_bright) };
+        setFeature(b, 32);
+        phaseAt = millis();
+      }
+    }
 
     bool allSent = true;
     for (int k = 0; k < KEYS && s_ready; k++) {
-      const Face f = faceFor(k, blinkPhase >= 0 && blinkPhase % 2 == 0);
+      const Face f = faceFor(k, false);
       if (s_sentOk[k] && f == s_sent[k]) continue;
       if (sendKey(k, f)) { s_sent[k] = f; s_sentOk[k] = true; }
       else { s_errors++; allSent = false; break; }
@@ -568,13 +579,6 @@ static void deckTask(void *) {
     }
     if (!allSent) continue;
     if (full) { full = false; s_fullMs = millis() - fullT0; logf("all 15 keys drawn in %lu ms", (unsigned long)s_fullMs); }
-    if (blinkPhase >= 0) {
-      if (!phaseAt) phaseAt = millis();
-      if (millis() - phaseAt >= 150) {
-        phaseAt = 0;
-        if (++blinkPhase >= scenes::blinks() * 2) blinkPhase = -1;
-      }
-    }
   }
 }
 
