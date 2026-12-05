@@ -3,6 +3,21 @@
 // Copyright (C) 2026 Matt Elias
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
+// Stage 3 test plan (Feather S3 on the shield, 5 V into the shield's
+// terminal, Stream Deck MK.2 in the S3's USB-C port; no computer on USB):
+//  1. Power up: ~2 s later the deck lights with the 15 keys (scenes, Master,
+//     Deck, Fade, Lock, Status), right way up. DMX Test page > Stream Deck
+//     card: connected, model, serial, firmware, time for all 15 keys.
+//  2. Each key: "Keys held" shows its number while held; presses count up.
+//  3. Scene keys recall scenes (green on the deck and the Scenes page).
+//     Master -/+ and Fade change the key text on both.
+//  4. Deck -/+ (on the deck or the Scenes page) change the brightness;
+//     it's kept after a restart.
+//  5. Console on: scene keys grey out, Status shows CONSOLE; presses do
+//     nothing. Console off: HELD, scene keys blink.
+//  6. Unplug and replug the deck: "not connected", then back with all keys.
+//  7. Wi-Fi off (router unplugged): the deck keeps working.
+//
 // Stage 2c/2d test plan (console on the DMX line; a light on it too if possible):
 //  1. Console off: Mode "Presets" ~33 frames/s; scenes work.
 //  2. Console on: within ~0.1 s Mode "Console", the deck page greys, Status
@@ -89,6 +104,7 @@
 #include "app_config.h"
 #include "dmx.h"
 #include "scenes.h"
+#include "deck.h"
 
 #ifndef FW_VERSION
 #define FW_VERSION "dev"
@@ -128,6 +144,7 @@ void setup() {
   ota::begin();
   auth::begin();
   scenes::begin();
+  deck::begin();                  // ESP32-S3: Stream Deck over USB host
   net::begin();
   web::begin();
 }

@@ -37,7 +37,7 @@ void begin() {
 void factoryReset() {
   // Every settings namespace. "ota" is left alone: it only records which
   // firmware version is in each slot, for the Firmware page.
-  static const char *const NAMESPACES[] = { "net", "auth", "sys", "dmx", "scenes", "ui" };
+  static const char *const NAMESPACES[] = { "net", "auth", "sys", "dmx", "scenes", "ui", "deck" };
   for (const char *ns : NAMESPACES) {
     Preferences p;
     if (p.begin(ns, false)) { p.clear(); p.end(); }

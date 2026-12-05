@@ -20,7 +20,7 @@ namespace auth {
 static constexpr const char *COOKIE        = APP_COOKIE;
 static constexpr int      MAX_SESSIONS     = 16;
 static constexpr uint32_t SESSION_DAYS     = 30;
-static constexpr uint32_t APPROVAL_WAIT_MS = 60000;   // press the button within this
+static constexpr uint32_t APPROVAL_WAIT_MS = 20000;   // press the button within this
 static constexpr uint32_t PICKUP_WAIT_MS   = 30000;   // browser collects its cookie
 static constexpr uint32_t RESET_HOLD_MS    = 10000;   // hold to clear passwords
 static constexpr uint32_t FACTORY_HOLD_MS  = 30000;   // keep holding: erase everything
@@ -180,38 +180,27 @@ void loop() {
   bool down = digitalRead(APPROVE_PIN) == LOW;
   if (down && !wasDown) {
     downAt = ms;
-    logf("approve button pressed");
+    logf("BOOT button pressed");
   }
   const uint32_t held = ms - downAt;
   if (down && held >= RESET_HOLD_MS && s_buttonStage != 2)
     logf("held 10 s: let go now to clear passwords, or keep holding to 30 s to erase ALL settings");
   if (down && held >= FACTORY_HOLD_MS) {
-    logf("approve button held 30 s: factory reset");
+    logf("BOOT button held 30 s: factory reset");
     settings::factoryReset();            // does not return
   }
   s_buttonStage = !down ? 0 : held >= RESET_HOLD_MS ? 2 : 1;
-  if (!down && wasDown && held >= RESET_HOLD_MS) {
-    std::lock_guard<std::mutex> lk(mtx);
-    prefs.remove("admin"); prefs.remove("oper");
-    s_adminHash = ""; s_operHash = "";
-    clearSessions();
-    s_appr.state = 0;
-    logf("passwords cleared, everyone signed out. Open the web page to set a new admin password.");
-  }
-  if (!down && wasDown && held > 30 && held < 1500) {
-    std::lock_guard<std::mutex> lk(mtx);
-    if (s_appr.state == 1) {
-      strcpy(s_appr.tok, newSession(Role::Operator));
-      s_appr.state = 2;
-      s_appr.startMs = ms;
-      logf("approved at the device");
-    }
-  }
+  if (!down && wasDown && held >= RESET_HOLD_MS) clearPasswords("with the BOOT button");
+  if (!down && wasDown && held > 30 && held < 1500) approve("with the BOOT button");
   wasDown = down;
 
   std::lock_guard<std::mutex> lk(mtx);
-  if (s_appr.state == 1 && ms - s_appr.startMs > APPROVAL_WAIT_MS) { s_appr.state = 0; logf("approval request expired"); }
-  if (s_appr.state == 2 && ms - s_appr.startMs > PICKUP_WAIT_MS)  { s_appr.state = 0; }
+  // Signed, and read under the lock: a request or approval from another task
+  // (web, deck) can set startMs after `ms` was taken above. Unsigned, that
+  // wrapped to a huge age and cancelled it at once ("not approved in time").
+  const int32_t age = (int32_t)(millis() - s_appr.startMs);
+  if (s_appr.state == 1 && age > (int32_t)APPROVAL_WAIT_MS) { s_appr.state = 0; logf("approval request expired"); }
+  if (s_appr.state == 2 && age > (int32_t)PICKUP_WAIT_MS)  { s_appr.state = 0; }
 
   // Expire unused sessions and save last-seen dates (at most daily per session).
   static uint32_t lastHousekeep = 0;
@@ -232,6 +221,25 @@ bool adminSet()            { std::lock_guard<std::mutex> lk(mtx); return s_admin
 bool operatorPasswordSet() { std::lock_guard<std::mutex> lk(mtx); return s_operHash.length(); }
 bool statusPublic()        { return s_statusPublic; }
 bool approvalPending()     { return s_appr.state == 1; }
+
+void clearPasswords(const char *where) {
+  std::lock_guard<std::mutex> lk(mtx);
+  prefs.remove("admin"); prefs.remove("oper");
+  s_adminHash = ""; s_operHash = "";
+  clearSessions();
+  s_appr.state = 0;
+  logf("passwords cleared %s, everyone signed out. Open the web page to set a new admin password.", where);
+}
+
+bool approve(const char *where) {
+  std::lock_guard<std::mutex> lk(mtx);
+  if (s_appr.state != 1) return false;
+  strcpy(s_appr.tok, newSession(Role::Operator));
+  s_appr.state = 2;
+  s_appr.startMs = millis();
+  logf("sign-in approved %s", where);
+  return true;
+}
 int  buttonStage()         { return s_buttonStage; }
 
 int sessionCount() {
@@ -308,7 +316,7 @@ String approvalStart(String &idOut) {
   s_appr.startMs = millis();
   s_appr.state = 1;
   idOut = s_appr.id;
-  logf("approval requested: press the approve button within %lu s", APPROVAL_WAIT_MS / 1000);
+  logf("approval requested: press Auth sign-in on the deck or the BOOT button within %lu s", APPROVAL_WAIT_MS / 1000);
   return String();
 }
 

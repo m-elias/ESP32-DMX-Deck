@@ -60,6 +60,10 @@ uint32_t inputBadFrames();               // frames with a non-zero start code (e
 uint32_t inputErrors();                  // framing/parity/overflow errors
 
 int   frameSlots();                      // channels sent per frame
+// DMX Test page: frame shape override (0 = automatic). Not saved.
+void  setTestFrame(int slots, int periodMs);
+int   testSlots();
+int   testPeriodMs();
 float framesPerSecond();
 
 }  // namespace dmx

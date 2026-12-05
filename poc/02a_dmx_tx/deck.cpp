@@ -1,0 +1,686 @@
+// ESP32-DMX-Deck — Elgato Stream Deck MK.2 over USB host (ESP32-S3 only)
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// MK.2 protocol (same as the Stream Deck "Original V2"), HID:
+//   input report 0x01:    [01 00 0F 00] + 15 key states (1 = pressed),
+//                          keys numbered left to right, top to bottom
+//   output report 0x02:   1024 bytes: [02 07 key last lenLo lenHi pageLo pageHi]
+//                          + up to 1016 bytes of a 72x72 JPEG, rotated 180°
+//   feature 0x03 0x08 n:  brightness n %          feature 0x03 0x02: reset
+//   feature 0x06 / 0x05:  serial number / firmware version (read)
+//
+// Tasks (all on core 0, below Wi-Fi; DMX has core 1 to itself):
+//   usb-lib    USB Host Library events
+//   usb-client client events: a device arrived or left -> queue
+//   deck       opens the deck, reads its keys, draws and sends key images,
+//              and acts on presses (same actions as the Scenes page)
+#include "deck.h"
+#include <Preferences.h>
+#include <atomic>
+#include "scenes.h"
+#include "dmx.h"
+#include "auth.h"
+
+namespace deck {
+
+static Preferences prefs;
+static std::atomic<int>  s_bright{60};
+static std::atomic<bool> s_brightDirty{true};
+static std::atomic<bool> s_resetAllowed{false};
+
+static void loadBrightness() {
+  prefs.begin("deck", false);
+  s_bright = constrain(prefs.getInt("bright", 60), 10, 100);
+  s_resetAllowed = prefs.getBool("rstok", false);
+}
+
+bool resetAllowed() { return s_resetAllowed; }
+void setResetAllowed(bool on) { s_resetAllowed = on; prefs.putBool("rstok", on); }
+
+int brightness() { return s_bright; }
+void brightnessStep(int dir) {
+  int b = constrain(s_bright + (dir > 0 ? 10 : -10), 10, 100);
+  if (b == s_bright) return;
+  s_bright = b; s_brightDirty = true;
+  prefs.putInt("bright", b);
+}
+
+constexpr int KEYS = 15;
+uint32_t s_clearedAt = 0;          // when the deck cleared the passwords (shown on Status)
+
+
+constexpr uint32_t FN_BG = 0x1F2A38, DIM = 0x4A4F57;
+
+static void fmtDs(char *out, size_t n, uint16_t ds) {
+  if (ds % 10) snprintf(out, n, "%u.%u s", ds / 10, ds % 10); else snprintf(out, n, "%u s", ds / 10);
+}
+
+Face faceFor(int k, bool web) {
+  Face f{}; f.bg = 0x000000; f.fg = 0xFFFFFF;
+  const bool con = dmx::mode() == dmx::Mode::Console;
+  if (k < 8) {
+    const int n = k + 1;
+    strlcpy(f.text, scenes::get(n).name, sizeof(f.text));
+    if (con) { f.bg = 0x101010; f.fg = 0x5A5A5A; }
+    else if (n == scenes::active()) { f.bg = 0x2ECC71; f.fg = 0x000000; }
+    return f;
+  }
+  f.bg = FN_BG;
+  switch (k) {
+    case 8: case 9:
+      snprintf(f.text, sizeof(f.text), "Master %c\n%d%%", k == 8 ? '-' : '+', scenes::master());
+      if (con) f.fg = DIM;
+      break;
+    case 10: case 11:
+      snprintf(f.text, sizeof(f.text), "Deck %c\n%d%%", k == 10 ? '-' : '+', (int)s_bright);
+      break;
+    case 12: {
+      char t[12];
+      const int m = scenes::fadeMode();
+      if (m == 1) strlcpy(t, "Scene", sizeof(t)); else fmtDs(t, sizeof(t), m == 0 ? scenes::fastDs() : scenes::slowDs());
+      snprintf(f.text, sizeof(f.text), "Fade\n%s", t);
+      if (con) f.fg = DIM;
+      break;
+    }
+    case 13:
+      strlcpy(f.text, "Lock", sizeof(f.text)); f.bg = 0x000000; f.fg = 0x3A3A3A;   // comes in Stage 5
+      break;
+    default:
+      // Approving and the passwords message are for the person at the deck;
+      // the web page keeps showing the usual state on this key.
+      if (!web && s_clearedAt && millis() - s_clearedAt < 4000) { strlcpy(f.text, "Logins\ncleared", sizeof(f.text)); f.bg = 0x8E2B22; }
+      else if (!web && auth::approvalPending()) {  // someone is waiting to sign in: flash, press to allow
+        strlcpy(f.text, "Auth\nsign-in", sizeof(f.text));
+        f.bg = (millis() / 1000) % 2 ? FN_BG : 0x1E7A46;   // green 1 s of every 2 s
+      }
+      else if (con)            { strlcpy(f.text, "Console", sizeof(f.text)); f.bg = 0xB35A00; }
+      else if (scenes::held()) { strlcpy(f.text, "HELD", sizeof(f.text)); f.bg = 0x8A6A00; }
+      else                     { strlcpy(f.text, "Status", sizeof(f.text)); }
+      break;
+  }
+  return f;
+}
+
+// The 15 faces as JSON for the web pages: [["text","#bg","#fg"],...]. The
+// Scenes page draws its keys from these, so it always matches the deck.
+String facesJson() {
+  String j = "[";
+  char c[24];
+  for (int k = 0; k < KEYS; k++) {
+    const Face f = faceFor(k, true);
+    j += k ? ",[\"" : "[\"";
+    for (const char *t = f.text; *t; t++) {
+      if (*t == '\n') j += "\\n";
+      else { if (*t == '"' || *t == '\\') j += '\\'; j += *t; }
+    }
+    snprintf(c, sizeof(c), "\",\"#%06lx\",\"#%06lx\"]", (unsigned long)f.bg, (unsigned long)f.fg);
+    j += c;
+  }
+  return j + "]";
+}
+
+}  // namespace deck
+
+#if !CONFIG_IDF_TARGET_ESP32S3
+
+namespace deck {
+void begin() { loadBrightness(); }
+bool supported() { return false; }
+bool connected() { return false; }
+String json() { return "{\"sup\":false}"; }
+}  // namespace deck
+
+#else
+
+#include "usb/usb_host.h"
+#include "soc/usb_dwc_struct.h"
+#include <esp_log.h>
+#include <freertos/queue.h>
+#include <freertos/semphr.h>
+#include <mutex>
+#include "keys.h"
+#include "scenes.h"
+#include "dmx.h"
+
+namespace deck {
+
+// ---- USB log, shown on the DMX Test page (USB serial is the deck's port now) ----
+constexpr int LOG_LINES = 14, LOG_LEN = 96;
+static char s_log[LOG_LINES][LOG_LEN];
+static int  s_logNext = 0;
+static std::atomic<uint32_t> s_logSeq{0};
+static portMUX_TYPE logMux = portMUX_INITIALIZER_UNLOCKED;
+
+static void logLine(const char *text) {
+  char line[LOG_LEN];
+  snprintf(line, sizeof(line), "%6.1f %s", millis() / 1000.0, text);
+  for (char *c = line; *c; c++) if (*c == '\n' || *c == '\r' || *c == '\033') *c = ' ';
+  portENTER_CRITICAL(&logMux);
+  memcpy(s_log[s_logNext], line, LOG_LEN);
+  s_logNext = (s_logNext + 1) % LOG_LINES;
+  portEXIT_CRITICAL(&logMux);
+  s_logSeq++;
+}
+
+static void logf(const char *fmt, ...) {
+  char buf[160];
+  va_list ap; va_start(ap, fmt); vsnprintf(buf, sizeof(buf), fmt, ap); va_end(ap);
+  Serial.printf("[%7.1fs] deck: %s\r\n", millis() / 1000.0, buf);
+  logLine(buf);
+}
+
+// ESP-IDF's own messages (errors only in this build), e.g. the USB host's
+// enumeration errors. Copied into the log above, then passed on as usual.
+static vprintf_like_t s_prevVprintf = nullptr;
+static std::atomic<bool> s_fifoBad{false};      // the USB host refused our buffer sizes
+static int idfLog(const char *fmt, va_list ap) {
+  char buf[LOG_LEN];
+  va_list cp; va_copy(cp, ap);
+  vsnprintf(buf, sizeof(buf), fmt, cp);
+  va_end(cp);
+  // "E (1234) TAG: text" -> "E TAG: text"
+  const char *t = buf;
+  if (t[0] && t[1] == ' ' && t[2] == '(') { const char *c = strchr(t, ')'); if (c) { static char b2[LOG_LEN]; snprintf(b2, sizeof(b2), "%c%s", t[0], c + 1); t = b2; } }
+  if (strlen(t) > 3) logLine(t);
+  if (strstr(t, "Invalid FIFO")) s_fifoBad = true;
+  return s_prevVprintf ? s_prevVprintf(fmt, ap) : vprintf(fmt, ap);
+}
+
+constexpr uint16_t VID = 0x0FD9;
+struct Model { uint16_t pid; const char *name; };
+static const Model MODELS[] = {
+  { 0x0080, "Stream Deck MK.2" }, { 0x00A5, "Stream Deck MK.2" }, { 0x00B9, "Stream Deck MK.2" },
+  { 0x006D, "Stream Deck (V2)" },
+};
+static Face s_sent[KEYS];
+static bool s_sentOk[KEYS];
+constexpr int IMG_REPORT = 1024, IMG_HEADER = 8, IMG_PAYLOAD = IMG_REPORT - IMG_HEADER;
+constexpr int IN_SIZE = 512;
+
+enum class State : uint8_t { Starting, Waiting, Ready, Other, Error };
+static const char *stateName(State s) {
+  switch (s) {
+    case State::Starting: return "starting";
+    case State::Waiting:  return "waiting";
+    case State::Ready:    return "ready";
+    case State::Other:    return "other";
+    default:              return "error";
+  }
+}
+
+// ---- shared state (shown on the web pages) ---------------------------------
+static std::mutex        infoMtx;
+static String            s_model, s_serial, s_fw, s_msg, s_pid;
+static std::atomic<State> s_state{State::Starting};
+static std::atomic<uint16_t> s_keysDown{0};
+static std::atomic<uint32_t> s_presses{0};
+static std::atomic<int>      s_lastKey{-1};
+static std::atomic<uint32_t> s_keyMs{0}, s_fullMs{0}, s_errors{0}, s_lastJpg{0};
+
+static void setInfo(State st, const String &msg) {
+  std::lock_guard<std::mutex> lk(infoMtx);
+  s_state = st; s_msg = msg;
+}
+
+// ---- USB --------------------------------------------------------------------
+enum class Ev : uint8_t { NewDev, Gone, Key, InErr };
+struct Event { Ev ev; uint8_t arg; };
+static QueueHandle_t s_events;
+
+static usb_host_client_handle_t s_client = nullptr;
+static usb_device_handle_t      s_dev = nullptr;
+static uint8_t  s_ifc = 0, s_epIn = 0, s_epOut = 0;
+static usb_transfer_t *s_inX = nullptr, *s_outX = nullptr, *s_ctlX = nullptr;
+static SemaphoreHandle_t s_outDone, s_ctlDone;
+static std::atomic<bool> s_ready{false}, s_inBusy{false}, s_pollKeys{false};
+extern uint32_t s_clearedAt;
+static TaskHandle_t s_clientTask = nullptr;
+static uint16_t s_prevKeys = 0;
+
+static void clientCb(const usb_host_client_event_msg_t *msg, void *) {
+  Event e{};
+  if (msg->event == USB_HOST_CLIENT_EVENT_NEW_DEV) { e.ev = Ev::NewDev; e.arg = msg->new_dev.address; }
+  else if (msg->event == USB_HOST_CLIENT_EVENT_DEV_GONE) { e.ev = Ev::Gone; s_ready = false; }
+  else return;
+  xQueueSend(s_events, &e, 0);
+}
+
+// Called for every device the host enumerates, as soon as its device
+// descriptor is read: proof the S3 sees it, before anything can go wrong later.
+static bool enumFilter(const usb_device_desc_t *dd, uint8_t *) {
+  logf("USB device %04x:%04x seen (USB %x.%02x, class %d)", dd->idVendor, dd->idProduct,
+       dd->bcdUSB >> 8, dd->bcdUSB & 0xFF, dd->bDeviceClass);
+  return true;
+}
+
+static void libTask(void *) {
+  // Start a moment after boot: from here on the USB-C port belongs to the
+  // deck, and the USB serial log (handy right after flashing) goes quiet.
+  vTaskDelay(pdMS_TO_TICKS(2000));
+  usb_host_config_t cfg = {};
+  cfg.intr_flags = ESP_INTR_FLAG_LEVEL1;
+  cfg.enum_filter_cb = enumFilter;
+  // The MK.2 sends its key reports as single 512-byte packets even at full
+  // speed, so give most of the USB packet buffer to receiving. The usable
+  // size is in a hardware register (on the S3 it's 200 lines of 4 bytes; the
+  // rest holds DMA addresses). 256 lines, tried first, was refused.
+  // Control TX: 16 lines (one 64-byte packet), periodic TX: 48 (three of the
+  // 64-byte image packets), RX: the rest (136 lines = 544 B, room for one
+  // 512-byte packet plus its status words).
+  const bool useDefaults = prefs.getBool("fifobad", false);
+  unsigned depth = USB_DWC.ghwcfg3_reg.dfifodepth;
+  if (depth < 150 || depth > 1024) depth = 200;   // clock may be off before install: use the S3's value
+  if (!useDefaults) {
+    cfg.fifo_settings_custom.nptx_fifo_lines = 16;
+    cfg.fifo_settings_custom.ptx_fifo_lines  = 48;
+    cfg.fifo_settings_custom.rx_fifo_lines   = depth - 64;
+    logf("starting USB host (buffer %u lines: RX %u)", depth, depth - 64);
+  } else logf("starting USB host (standard buffers; keys by polling)");
+  esp_err_t err = usb_host_install(&cfg);
+  if (err != ESP_OK) {
+    logf("custom USB buffers refused (%s); using the defaults", esp_err_to_name(err));
+    cfg.fifo_settings_custom = {};
+    err = usb_host_install(&cfg);
+  }
+  if (err != ESP_OK) {
+    logf("USB host didn't start: %s", esp_err_to_name(err)); setInfo(State::Error, "USB host didn't start (" + String(esp_err_to_name(err)) + ")"); vTaskDelete(nullptr); }
+  xTaskNotifyGive(s_clientTask);
+  for (;;) {
+    uint32_t flags = 0;
+    usb_host_lib_handle_events(portMAX_DELAY, &flags);
+    if (flags & USB_HOST_LIB_EVENT_FLAGS_NO_CLIENTS) usb_host_device_free_all();
+  }
+}
+
+static void clientTask(void *) {
+  ulTaskNotifyTake(pdTRUE, portMAX_DELAY);          // wait for usb_host_install()
+  usb_host_client_config_t cc = {};
+  cc.is_synchronous = false;
+  cc.max_num_event_msg = 5;
+  cc.async.client_event_callback = clientCb;
+  if (usb_host_client_register(&cc, &s_client) != ESP_OK) { setInfo(State::Error, "USB client didn't start"); vTaskDelete(nullptr); }
+  setInfo(State::Waiting, "");
+  logf("USB host ready; waiting for a device");
+  for (;;) usb_host_client_handle_events(s_client, portMAX_DELAY);
+}
+
+static void doneCb(usb_transfer_t *x) { xSemaphoreGive((SemaphoreHandle_t)x->context); }
+
+static const char *statusName(int st) {
+  static const char *const N[] = { "completed", "error", "timed out", "canceled", "stall", "overflow", "skipped", "no device" };
+  return st >= 0 && st < 8 ? N[st] : "?";
+}
+
+// Key report [01 00 0F 00 k1..k15]: compare with the last one, queue each new press.
+static void processKeys(const uint8_t *d, int len) {
+  if (len < 4 + KEYS || d[0] != 0x01) return;
+  uint16_t now = 0;
+  for (int k = 0; k < KEYS; k++) if (d[4 + k]) now |= 1u << k;
+  const uint16_t pressed = now & ~s_prevKeys;
+  s_prevKeys = now; s_keysDown = now;
+  for (int k = 0; k < KEYS; k++) if (pressed & (1u << k)) { Event e{Ev::Key, (uint8_t)k}; xQueueSend(s_events, &e, 0); }
+}
+
+static void inCb(usb_transfer_t *x) {
+  if (x->status == USB_TRANSFER_STATUS_COMPLETED) processKeys(x->data_buffer, x->actual_num_bytes);
+  else if (x->status != USB_TRANSFER_STATUS_NO_DEVICE && x->status != USB_TRANSFER_STATUS_CANCELED) {
+    Event e{Ev::InErr, (uint8_t)x->status}; xQueueSend(s_events, &e, 0);   // the deck task switches to polling
+    s_inBusy = false;
+    return;
+  }
+  if (s_ready && x->status == USB_TRANSFER_STATUS_COMPLETED && usb_host_transfer_submit(x) == ESP_OK) return;
+  s_inBusy = false;
+}
+
+// After an error an endpoint stays halted: clear it so it can be used again.
+static void recoverEp(uint8_t ep) {
+  if (!s_dev || !ep) return;
+  usb_host_endpoint_halt(s_dev, ep);
+  usb_host_endpoint_flush(s_dev, ep);
+  usb_host_endpoint_clear(s_dev, ep);
+}
+
+static bool control(uint8_t reqType, uint8_t req, uint16_t value, uint8_t *data, uint16_t len) {
+  usb_setup_packet_t *sp = (usb_setup_packet_t *)s_ctlX->data_buffer;
+  sp->bmRequestType = reqType; sp->bRequest = req; sp->wValue = value; sp->wIndex = s_ifc; sp->wLength = len;
+  const bool in = reqType & 0x80;
+  if (!in) memcpy(s_ctlX->data_buffer + sizeof(usb_setup_packet_t), data, len);
+  s_ctlX->num_bytes = sizeof(usb_setup_packet_t) + len;
+  s_ctlX->device_handle = s_dev; s_ctlX->bEndpointAddress = 0;
+  s_ctlX->callback = doneCb; s_ctlX->context = s_ctlDone; s_ctlX->timeout_ms = 1000;
+  if (usb_host_transfer_submit_control(s_client, s_ctlX) != ESP_OK) return false;
+  if (xSemaphoreTake(s_ctlDone, pdMS_TO_TICKS(1000)) != pdTRUE) return false;   // (not freed: one buffer, reused)
+  if (s_ctlX->status != USB_TRANSFER_STATUS_COMPLETED) return false;
+  if (in) {
+    const int got = s_ctlX->actual_num_bytes - (int)sizeof(usb_setup_packet_t);
+    memset(data, 0, len);
+    if (got > 0) memcpy(data, s_ctlX->data_buffer + sizeof(usb_setup_packet_t), got < len ? got : len);
+  }
+  return true;
+}
+// HID class requests. Report type 3 = feature, 2 = output.
+static bool setFeature(uint8_t *d, uint16_t len) { return control(0x21, 0x09, 0x0300 | d[0], d, len); }
+static bool getFeature(uint8_t id, uint8_t *d, uint16_t len) { d[0] = id; return control(0xA1, 0x01, 0x0300 | id, d, len); }
+
+static bool sendReport(const uint8_t *buf, int len) {
+  if (!s_epOut) return control(0x21, 0x09, 0x0200 | buf[0], (uint8_t *)buf, len);   // no OUT endpoint: SET_REPORT
+  memcpy(s_outX->data_buffer, buf, len);
+  s_outX->num_bytes = len;
+  s_outX->device_handle = s_dev; s_outX->bEndpointAddress = s_epOut;
+  s_outX->callback = doneCb; s_outX->context = s_outDone; s_outX->timeout_ms = 1000;
+  if (usb_host_transfer_submit(s_outX) != ESP_OK) { recoverEp(s_epOut); return false; }
+  static uint32_t logged = 0;
+  if (xSemaphoreTake(s_outDone, pdMS_TO_TICKS(1000)) != pdTRUE) {
+    if (logged++ < 5) logf("key image: no answer from the deck in 1 s");
+    recoverEp(s_epOut);                       // cancels the stuck transfer (its callback runs)
+    xSemaphoreTake(s_outDone, pdMS_TO_TICKS(100));
+    return false;
+  }
+  if (s_outX->status != USB_TRANSFER_STATUS_COMPLETED) {
+    if (logged++ < 5) logf("key image: %s", statusName(s_outX->status));
+    recoverEp(s_epOut);
+    return false;
+  }
+  return true;
+}
+
+static String reportString(const uint8_t *p, int len) {
+  String s;
+  for (int i = 0; i < len && p[i]; i++) if (p[i] >= 32 && p[i] < 127) s += (char)p[i];
+  return s;
+}
+
+static void closeDevice() {
+  s_ready = false;
+  if (!s_dev) return;
+  for (uint8_t ep : { s_epIn, s_epOut }) {
+    if (!ep) continue;
+    usb_host_endpoint_halt(s_dev, ep);
+    usb_host_endpoint_flush(s_dev, ep);
+    usb_host_endpoint_clear(s_dev, ep);
+  }
+  for (int i = 0; i < 50 && s_inBusy; i++) vTaskDelay(pdMS_TO_TICKS(10));
+  usb_host_interface_release(s_client, s_dev, s_ifc);
+  usb_host_device_close(s_client, s_dev);
+  s_dev = nullptr; s_epIn = s_epOut = 0;
+  s_keysDown = 0; s_prevKeys = 0;
+}
+
+// A device arrived: open it if it's a deck, find its HID endpoints, claim it.
+static bool openDevice(uint8_t addr) {
+  if (s_dev) return false;                                  // one deck at a time
+  if (usb_host_device_open(s_client, addr, &s_dev) != ESP_OK) { s_dev = nullptr; return false; }
+  const usb_device_desc_t *dd;
+  usb_host_get_device_descriptor(s_dev, &dd);
+  char pid[8]; snprintf(pid, sizeof(pid), "%04x", dd->idProduct);
+  const Model *m = nullptr;
+  if (dd->idVendor == VID) for (const Model &x : MODELS) if (x.pid == dd->idProduct) m = &x;
+  if (!m) {
+    char v[40]; snprintf(v, sizeof(v), "USB device %04x:%04x", dd->idVendor, dd->idProduct);
+    logf("%s is not a Stream Deck MK.2; ignoring it", v);
+    setInfo(State::Other, String(v) + " isn't a Stream Deck MK.2");
+    usb_host_device_close(s_client, s_dev); s_dev = nullptr;
+    return false;
+  }
+  const usb_config_desc_t *cd;
+  usb_host_get_active_config_descriptor(s_dev, &cd);
+  const usb_intf_desc_t *intf = nullptr;
+  for (uint8_t i = 0; i < cd->bNumInterfaces && !intf; i++) {
+    int off = 0;
+    const usb_intf_desc_t *d = usb_parse_interface_descriptor(cd, i, 0, &off);
+    if (d && d->bInterfaceClass == 0x03) intf = d;          // HID
+  }
+  if (!intf) { setInfo(State::Error, "Deck found, but no HID interface"); usb_host_device_close(s_client, s_dev); s_dev = nullptr; return false; }
+  s_ifc = intf->bInterfaceNumber;
+  const usb_ep_desc_t *inEp = nullptr;
+  for (int i = 0; i < intf->bNumEndpoints; i++) {
+    int off = 0;
+    const usb_ep_desc_t *ep = usb_parse_endpoint_descriptor_by_index(intf, i, cd->wTotalLength, &off);
+    if (!ep || (ep->bmAttributes & 0x03) != 0x03) continue;  // interrupt endpoints only
+    // The MK.2 describes its interrupt endpoints as 512-byte packets even at
+    // full speed, where the limit is 64 (the S3's USB is full speed only).
+    // The host library then refuses them. Linux fixes this the same way:
+    // treat it as 64. The descriptor is the library's copy in RAM.
+    // OUT (images) works with 64-byte packets. IN (keys) is kept as described:
+    // the deck really sends 512-byte packets, and a 64-byte limit made the
+    // first key report an error that stopped the port.
+    const bool isIn = ep->bEndpointAddress & 0x80;
+    if (!isIn && (ep->wMaxPacketSize & 0x7FF) > 64) {
+      logf("endpoint 0x%02x says %d-byte packets; using 64 (full speed)", ep->bEndpointAddress, ep->wMaxPacketSize & 0x7FF);
+      ((usb_ep_desc_t *)ep)->wMaxPacketSize = 64;
+    }
+    if (isIn) { s_epIn = ep->bEndpointAddress; inEp = ep; } else s_epOut = ep->bEndpointAddress;
+  }
+  s_pollKeys = false;
+  esp_err_t ce = s_epIn ? usb_host_interface_claim(s_client, s_dev, s_ifc, 0) : ESP_ERR_NOT_FOUND;
+  if (ce != ESP_OK && inEp && (inEp->wMaxPacketSize & 0x7FF) > 64) {
+    // The USB buffers can't take the 512-byte key reports: open the interface
+    // anyway (for the images) and ask for the keys over the control channel.
+    logf("keys endpoint refused (%s); reading keys by polling instead", esp_err_to_name(ce));
+    ((usb_ep_desc_t *)inEp)->wMaxPacketSize = 64;
+    s_pollKeys = true;
+    ce = usb_host_interface_claim(s_client, s_dev, s_ifc, 0);
+  }
+  if (ce != ESP_OK) {
+    logf("couldn't claim interface %d: %s", s_ifc, esp_err_to_name(ce));
+    setInfo(State::Error, "Couldn't claim the deck's interface");
+    usb_host_device_close(s_client, s_dev); s_dev = nullptr; s_epIn = s_epOut = 0;
+    return false;
+  }
+  { std::lock_guard<std::mutex> lk(infoMtx); s_model = m->name; s_pid = pid; s_serial = ""; s_fw = ""; }
+  logf("%s (pid %s) on address %d, interface %d, IN 0x%02x (%d B), OUT 0x%02x", m->name, pid, addr, s_ifc, s_epIn,
+       inEp ? inEp->wMaxPacketSize & 0x7FF : 0, s_epOut);
+
+  uint8_t buf[32];
+  memset(buf, 0, sizeof(buf)); buf[0] = 0x03; buf[1] = 0x02;          // reset (clears the keys)
+  setFeature(buf, 32);
+  String serial, fw;
+  memset(buf, 0, sizeof(buf)); if (getFeature(0x06, buf, 32)) serial = reportString(buf + 2, 30);
+  memset(buf, 0, sizeof(buf)); if (getFeature(0x05, buf, 32)) fw = reportString(buf + 6, 26);
+  { std::lock_guard<std::mutex> lk(infoMtx); s_serial = serial; s_fw = fw; }
+  logf("serial %s, firmware %s", serial.c_str(), fw.c_str());
+  // Keys already held when the deck appears (e.g. held while powering up)
+  // send no report until they change, so ask for the current state once.
+  { uint8_t r[64] = {}; if (control(0xA1, 0x01, 0x0100 | 0x01, r, sizeof(r))) processKeys(r, sizeof(r)); }
+
+  s_ready = true; s_brightDirty = true;
+  s_inX->num_bytes = IN_SIZE;
+  s_inX->device_handle = s_dev; s_inX->bEndpointAddress = s_epIn;
+  s_inX->callback = inCb; s_inX->context = nullptr; s_inX->timeout_ms = 0;
+  if (!s_pollKeys) {
+    s_inBusy = usb_host_transfer_submit(s_inX) == ESP_OK;
+    if (!s_inBusy) { logf("couldn't start reading the keys; polling instead"); s_pollKeys = true; }
+  }
+  setInfo(State::Ready, "");
+  return true;
+}
+
+// ---- key faces ----------------------------------------------------------------
+
+static uint8_t s_jpg[8192];
+static uint8_t s_rep[IMG_REPORT];
+
+static bool sendKey(int key, const Face &f) {
+  const uint32_t t0 = millis();
+  const size_t len = keys::draw(f.text, f.bg, f.fg, true, s_jpg, sizeof(s_jpg));
+  if (!len) return false;
+  s_lastJpg = len;
+  for (size_t sent = 0, page = 0; sent < len; page++) {
+    const size_t chunk = min(len - sent, (size_t)IMG_PAYLOAD);
+    const bool last = sent + chunk == len;
+    s_rep[0] = 0x02; s_rep[1] = 0x07; s_rep[2] = key; s_rep[3] = last;
+    s_rep[4] = chunk & 0xFF; s_rep[5] = chunk >> 8; s_rep[6] = page & 0xFF; s_rep[7] = page >> 8;
+    memcpy(s_rep + IMG_HEADER, s_jpg + sent, chunk);
+    memset(s_rep + IMG_HEADER + chunk, 0, IMG_PAYLOAD - chunk);
+    if (!sendReport(s_rep, IMG_REPORT)) return false;
+    sent += chunk;
+  }
+  s_keyMs = millis() - t0;
+  return true;
+}
+
+// ---- the deck task ------------------------------------------------------------
+static void onKey(int k) {
+  s_presses++; s_lastKey = k;
+  const bool con = dmx::mode() == dmx::Mode::Console;
+  if (k < 8) scenes::recall(k + 1);                    // ignored while the console is in control
+  else if (k == 8 || k == 9) { if (!con) scenes::masterStep(k == 9 ? 1 : -1); }
+  else if (k == 10 || k == 11) brightnessStep(k == 11 ? 1 : -1);
+  else if (k == 12) { if (!con) scenes::cycleFadeMode(); }
+  else if (k == 14) auth::approve("on the deck");      // Status key: allow a waiting sign-in
+  // 13 Lock: next
+}
+
+static void deckTask(void *) {
+  uint32_t lastHb = dmx::handbacks();
+  int blinkPhase = -1;                 // -1 = not blinking; even = dark, odd = normal
+  constexpr uint32_t BLINK_MS = 200;
+  uint32_t phaseAt = 0;
+  bool full = false;                   // first complete draw after connecting, for timing
+  uint32_t fullT0 = 0;
+  uint32_t infoAt = 0; int lastDevs = -1;
+  for (;;) {
+    if (s_fifoBad.exchange(false) && !prefs.getBool("fifobad", false)) {
+      // Can't resize the buffers while running: remember, restart once with the
+      // standard sizes (keys then come by polling). DMX stays safe (EN hold).
+      prefs.putBool("fifobad", true);
+      logf("USB buffer sizes refused; restarting with the standard ones");
+      vTaskDelay(pdMS_TO_TICKS(1500));
+      ESP.restart();
+    }
+    if (millis() - infoAt >= 2000 && s_client) {
+      infoAt = millis();
+      usb_host_lib_info_t li;
+      if (usb_host_lib_info(&li) == ESP_OK && li.num_devices != lastDevs) {
+        lastDevs = li.num_devices;
+        logf("USB devices on the port: %d", li.num_devices);
+      }
+    }
+    Event e;
+    if (xQueueReceive(s_events, &e, pdMS_TO_TICKS(20)) == pdTRUE) {
+      if (e.ev == Ev::NewDev) {
+        logf("new device on address %d", e.arg);
+        if (openDevice(e.arg)) { for (bool &ok : s_sentOk) ok = false; full = true; fullT0 = millis(); }
+      } else if (e.ev == Ev::Gone) {
+        if (s_dev) { logf("deck unplugged"); closeDevice(); }
+        setInfo(State::Waiting, "");
+      } else if (e.ev == Ev::Key && s_ready) onKey(e.arg);
+      else if (e.ev == Ev::InErr && s_ready) {
+        logf("reading keys failed (%s); polling for keys instead", statusName(e.arg));
+        recoverEp(s_epIn);
+        s_pollKeys = true;
+      }
+      continue;                         // drain events (presses) first
+    }
+    if (!s_ready) continue;
+
+    // Forgot the admin password, and the board's BOOT button is inside the
+    // enclosure: if an admin allowed it, Lock + Status held from power-up
+    // (a hold starting in the first 20 s) for 10 s clears the passwords.
+    static uint32_t comboAt = 0;
+    constexpr uint16_t COMBO = (1u << 13) | (1u << 14);
+    if (s_resetAllowed && (s_keysDown & COMBO) == COMBO) {
+      if (!comboAt) comboAt = millis() < 20000 ? millis() : 1;   // too late after power-up: never
+      else if (comboAt != 1 && millis() - comboAt >= 10000) {
+        auth::clearPasswords("on the deck (Lock + Status held at power-up)");
+        s_clearedAt = millis(); comboAt = 1;           // once per hold
+      }
+    } else comboAt = 0;
+
+    // Polling: ask for the key report over the control channel (HID GET_REPORT, input).
+    static uint32_t pollAt = 0;
+    if (s_pollKeys && millis() - pollAt >= 25) {
+      pollAt = millis();
+      uint8_t r[64] = {};
+      static uint32_t pollErrs = 0;
+      if (control(0xA1, 0x01, 0x0100 | 0x01, r, sizeof(r))) processKeys(r, sizeof(r));
+      else if (pollErrs++ < 3) logf("key poll failed: %s", statusName(s_ctlX->status));
+      if (uxQueueMessagesWaiting(s_events)) continue;
+    }
+
+    if (blinkPhase < 0 && s_brightDirty.exchange(false)) {
+      uint8_t b[32] = { 0x03, 0x08, (uint8_t)s_bright };
+      if (!setFeature(b, 32)) { s_errors++; s_brightDirty = true; }
+    }
+
+    // Hand-back from the console: blink the whole deck by dipping its backlight
+    // to black and back (one tiny command each way, so all keys at once). Going
+    // dark adds no light to a dark room, and shows at any brightness setting.
+    const uint32_t hb = dmx::handbacks();
+    if (hb != lastHb) { lastHb = hb; if (scenes::blinks() > 0) { blinkPhase = 0; phaseAt = 0; } }
+    if (blinkPhase >= 0 && (!phaseAt || millis() - phaseAt >= BLINK_MS)) {
+      if (phaseAt && ++blinkPhase >= scenes::blinks() * 2) { blinkPhase = -1; s_brightDirty = true; }
+      else {
+        uint8_t b[32] = { 0x03, 0x08, (uint8_t)(blinkPhase % 2 == 0 ? 0 : (int)s_bright) };
+        setFeature(b, 32);
+        phaseAt = millis();
+      }
+    }
+
+    bool allSent = true;
+    for (int k = 0; k < KEYS && s_ready; k++) {
+      const Face f = faceFor(k);
+      if (s_sentOk[k] && f == s_sent[k]) continue;
+      if (sendKey(k, f)) { s_sent[k] = f; s_sentOk[k] = true; }
+      else { s_errors++; allSent = false; break; }
+      // Presses wait for no more than one key image.
+      if (uxQueueMessagesWaiting(s_events)) { allSent = false; break; }
+    }
+    if (!allSent) continue;
+    if (full) { full = false; s_fullMs = millis() - fullT0; logf("all 15 keys drawn in %lu ms", (unsigned long)s_fullMs); }
+  }
+}
+
+void begin() {
+  loadBrightness();
+  s_prevVprintf = esp_log_set_vprintf(idfLog);
+  s_events  = xQueueCreate(16, sizeof(Event));
+  s_outDone = xSemaphoreCreateBinary();
+  s_ctlDone = xSemaphoreCreateBinary();
+  if (usb_host_transfer_alloc(IN_SIZE, 0, &s_inX) != ESP_OK ||
+      usb_host_transfer_alloc(IMG_REPORT, 0, &s_outX) != ESP_OK ||
+      usb_host_transfer_alloc(sizeof(usb_setup_packet_t) + IMG_REPORT, 0, &s_ctlX) != ESP_OK) {
+    setInfo(State::Error, "Out of memory for USB"); return;
+  }
+  xTaskCreatePinnedToCore(clientTask, "usb-client", 4096, nullptr, 3, &s_clientTask, 0);
+  xTaskCreatePinnedToCore(libTask, "usb-lib", 4096, nullptr, 3, nullptr, 0);
+  xTaskCreatePinnedToCore(deckTask, "deck", 8192, nullptr, 2, nullptr, 0);
+}
+
+bool supported() { return true; }
+bool connected() { return s_ready; }
+
+static void jsonStr(String &j, const char *k, const String &v) {
+  j += ",\""; j += k; j += "\":\"";
+  for (char c : v) { if (c == '"' || c == '\\') j += '\\'; j += c; }
+  j += '"';
+}
+
+String json() {
+  String j = "{\"sup\":true,\"on\":" + String(s_ready ? "true" : "false");
+  j += ",\"st\":\"" + String(stateName(s_state)) + "\",\"br\":" + String((int)s_bright);
+  j += ",\"keys\":" + String((unsigned)s_keysDown) + ",\"presses\":" + String((unsigned long)s_presses);
+  j += ",\"last\":" + String((int)s_lastKey) + ",\"keyMs\":" + String((unsigned long)s_keyMs);
+  j += ",\"fullMs\":" + String((unsigned long)s_fullMs) + ",\"jpg\":" + String((unsigned long)s_lastJpg);
+  j += ",\"err\":" + String((unsigned long)s_errors) + ",\"poll\":" + String(s_pollKeys ? "true" : "false");
+  std::lock_guard<std::mutex> lk(infoMtx);
+  jsonStr(j, "model", s_model); jsonStr(j, "pid", s_pid);
+  jsonStr(j, "serial", s_serial); jsonStr(j, "fw", s_fw); jsonStr(j, "msg", s_msg);
+  j += ",\"log\":[";
+  char lines[LOG_LINES][LOG_LEN]; int next;
+  portENTER_CRITICAL(&logMux);
+  memcpy(lines, s_log, sizeof(lines)); next = s_logNext;
+  portEXIT_CRITICAL(&logMux);
+  bool first = true;
+  for (int i = 0; i < LOG_LINES; i++) {
+    const char *l = lines[(next + i) % LOG_LINES];
+    if (!l[0]) continue;
+    String v; for (const char *c = l; *c; c++) { if (*c == '"' || *c == '\\') v += '\\'; if ((uint8_t)*c >= 32) v += *c; }
+    j += first ? "\"" : ",\""; j += v; j += '"'; first = false;
+  }
+  return j + "]}";
+}
+
+}  // namespace deck
+
+#endif

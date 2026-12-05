@@ -70,8 +70,9 @@ const char HOME_PAGE[] PROGMEM = PAGE_HEAD(APP_NAME) R"rawliteral(
     </div>
   </div>
 
-  <div id="opNav" style="display:none">
-  <h2>Lights</h2>
+  <div class="card-cols">
+  <div class="card nav-card" id="opNav" style="display:none">
+  <h2 style="color:#2c3e50;border-color:#ecf0f1">Lights</h2>
   <nav class="nav-menu">
     <li><a href="/scenes">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="white" style="margin-right:10px">
@@ -80,8 +81,8 @@ const char HOME_PAGE[] PROGMEM = PAGE_HEAD(APP_NAME) R"rawliteral(
   </nav>
   </div>
 
-  <div id="adminNav" style="display:none">
-  <h2>Configuration</h2>
+  <div class="card nav-card wide" id="adminNav" style="display:none">
+  <h2 style="color:#2c3e50;border-color:#ecf0f1">Configuration</h2>
   <nav class="nav-menu">
     <li><a href="/network">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="white" style="margin-right:10px">
@@ -104,6 +105,7 @@ const char HOME_PAGE[] PROGMEM = PAGE_HEAD(APP_NAME) R"rawliteral(
         <path d="M3 17v2h6v-2H3M3 5v2h10V5H3m10 16v-2h8v-2h-8v-2h-2v6h2M7 9v2H3v2h4v2h2V9H7m14 4v-2H11v2h10m-6-4h2V7h4V5h-4V3h-2v6Z"/>
       </svg>Settings</a></li>
   </nav>
+  </div>
   </div>
 
   <div class="card" id="whoCard">
@@ -184,6 +186,7 @@ const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - " APP_NAME) R"rawlitera
     </div>
   </div>
 
+  <div class="card-cols">
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Join a network</h2>
     <button class="touch-button secondary" id="scanBtn" onclick="scan()">Scan for networks</button>
@@ -204,6 +207,7 @@ const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - " APP_NAME) R"rawlitera
     <button class="touch-button" onclick="join()">Save &amp; connect</button>
   </div>
 
+  <div class="col">
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Device name</h2>
     <div class="form-group">
@@ -215,8 +219,11 @@ const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - " APP_NAME) R"rawlitera
   </div>
 
   <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Saved network</h2>
     <button class="touch-button danger" onclick="forget()">Forget saved network</button>
     <p class="hint">The device will start its setup hotspot.</p>
+  </div>
+  </div>
   </div>
 </div>
 <script>
@@ -326,6 +333,7 @@ const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware / Backup - " APP_NAME) 
     </div>
   </div>
 
+  <div class="card-cols">
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Install an update</h2>
     <div class="form-group">
@@ -348,6 +356,7 @@ const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware / Backup - " APP_NAME) 
     <div class="status-item"><span>Stored version</span><span id="otherVer">…</span></div>
     <button class="touch-button secondary" id="rbBtn" onclick="rollback()">Switch back</button>
     <p class="hint" id="rbHint">Restarts into the previous firmware. Your settings are kept.</p>
+  </div>
   </div>
   <div class="card" id="backup">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Backup &amp; restore</h2>
@@ -487,7 +496,7 @@ const char SETUP_PAGE[] PROGMEM = PAGE_HEAD("Setup - " APP_NAME) R"rawliteral(
     <input type="file" id="rsFile" accept=".json,application/json" style="display:none" onchange="restore(this.files[0]);this.value=''">
     <p class="ed-note" id="rsNote"></p>
   </div>
-  <div class="info"><p>Forgot it later? Hold the device's approve button for 10 seconds to clear the passwords (Wi-Fi and other settings are kept), or 30 seconds to erase everything.</p></div>
+  <div class="info"><p>Keep it safe. A forgotten admin password means re-flashing the device over USB and restoring a backup, unless an admin allows a reset from the deck (Settings &gt; Device).</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -535,7 +544,7 @@ const char LOGIN_PAGE[] PROGMEM = PAGE_HEAD("Sign in - " APP_NAME) R"rawliteral(
   </div>
   <div class="card" id="apprCard">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">No password?</h2>
-    <p class="hint" id="apprHint">Ask at the device: press this, then press the device's approve button within 60 seconds. Signs this device in as operator.</p>
+    <p class="hint" id="apprHint">Ask at the booth: press this, then press the flashing <b>Auth sign-in</b> key on the deck within 20 seconds. Signs this device in as operator.</p>
     <button class="touch-button secondary" id="apprBtn" onclick="ask()">Ask for approval</button>
   </div>
   <div class="card" id="viewCard" style="display:none">
@@ -570,8 +579,8 @@ async function ask(){
   waiting=true; $('apprBtn').disabled=true;
   const t0=Date.now();
   const tick=async()=>{
-    const left=60-Math.round((Date.now()-t0)/1000);
-    $('apprBtn').textContent='Waiting for the approve button… '+Math.max(left,0)+' s';
+    const left=20-Math.round((Date.now()-t0)/1000);
+    $('apprBtn').textContent='Waiting for Auth sign-in on the deck… '+Math.max(left,0)+' s';
     let st='pending';
     try{st=await (await fetch('/api/login/approve?id='+id,{cache:'no-store'})).text();}catch(e){}
     if(st=='approved'){ location.href=(next=='/'||ADMIN_PAGES.includes(next))?'/scenes':next; return; }
@@ -595,6 +604,8 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
   </div>
   <div id="msg" class="status"></div>
 
+  <div class="card-cols">
+  <div class="col">
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Status without sign-in</h2>
     <label class="row" style="justify-content:space-between;cursor:pointer">
@@ -603,6 +614,14 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
     </label>
   </div>
 
+
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Signed-in devices</h2>
+    <div class="status-item"><span>Devices signed in</span><span id="sess">…</span></div>
+    <button class="touch-button danger" onclick="signOutAll()">Sign out all devices</button>
+    <p class="hint">Includes this one. Sign-ins otherwise last 30 days from last use.</p>
+  </div>
+  </div>
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Operator access</h2>
     <p class="hint">Operators can sign in with approval at the device, or with this password if one is set.</p>
@@ -614,14 +633,9 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
     <button class="touch-button" onclick="setOp()">Save operator password</button>
     <button class="touch-button secondary" id="opClear" onclick="clearOp()" style="margin-top:10px">Remove operator password</button>
   </div>
-
-
-  <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Signed-in devices</h2>
-    <div class="status-item"><span>Devices signed in</span><span id="sess">…</span></div>
-    <button class="touch-button danger" onclick="signOutAll()">Sign out all devices</button>
-    <p class="hint">Includes this one. Sign-ins otherwise last 30 days from last use.</p>
   </div>
+
+
 
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Change admin password</h2>
@@ -633,7 +647,7 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
       <input type="password" id="nw2" maxlength="64" autocomplete="new-password"></div>
     <button class="touch-button" onclick="setAdmin()">Change admin password</button>
   </div>
-  <div class="info"><p>Forgot the admin password? Hold the device's approve button for 10 seconds to clear all passwords and sign everyone out; Wi-Fi and other settings are kept. Keep holding to 30 seconds to erase everything (or use <a href="/settings#device" style="color:inherit;text-decoration:underline">Factory reset on the Settings page</a>).</p></div>
+  <div class="info"><p>Forgot the admin password? If <a href="/settings#device" style="color:inherit;text-decoration:underline">Settings &gt; Device</a> allows it, hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, for about 15 seconds. Otherwise: re-flash over USB and restore a backup.</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -688,6 +702,7 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
   <div id="msg" class="status"></div>
 
   <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Output</h2>
     <div class="tiles">
       <div class="status-item"><span>Mode</span><span id="mode">…</span></div>
       <div class="status-item"><span>Send DMX (automatic)</span>
@@ -702,12 +717,13 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
   </div>
 
   <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Faders</h2>
     <div class="form-group">
-      <label for="start">First channel (the light's DMX address)</label>
-      <div class="row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
+      <label for="start" style="text-align:center">Faders start at channel</label>
+      <div class="row" id="start-row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
         <button class="touch-button" style="min-height:52px;padding:10px 16px" onclick="setStart()">Set</button></div>
       <p class="hint" id="consHint" style="display:none;color:#f0c27b">The console is in control: the faders show what it's sending and can't be moved.</p>
-      <p class="hint">The 16 faders below control this channel and the 15 after it. Drag a fader by its round handle; touches elsewhere scroll the page. While dragging, move your finger away from the fader for finer control.</p>
+      <p class="hint">Opens at the scenes' first channel. Changing it here moves only these faders, until you leave the page. Drag a fader by its round handle; touches elsewhere scroll the page. While dragging, move your finger away from the fader for finer control.</p>
     </div>
     <div class="seg" id="layout" style="margin-bottom:14px">
       <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>
@@ -715,7 +731,9 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
     <div id="sliders" class="strips rows"></div>
   </div>
 
+  <div class="card-cols">
   <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Quick tests</h2>
     <div class="btn-row">
       <button class="touch-button secondary" onclick="all_(0)">All off</button>
       <button class="touch-button secondary" onclick="all_(255)">All full</button>
@@ -724,6 +742,43 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <button class="touch-button secondary" id="walkBtn" onclick="walk()">Channel walk</button>
     </div>
     <p class="hint">Walk: each of the 16 channels goes to full for 2 s in turn, on top of the slider levels. Raise a light's master/dimmer channel first so you can see the colours.</p>
+  </div>
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Frame shape (test)</h2>
+    <div class="row" style="gap:12px;flex-wrap:wrap">
+      <div class="form-group" style="flex:1;min-width:200px;margin:0">
+        <label for="tslots">Channels per frame</label>
+        <select id="tslots" onchange="setFrame()">
+          <option value="0">Automatic (48, like the 7016)</option><option value="24">24</option>
+          <option value="128">128</option><option value="512">512 (full)</option></select>
+      </div>
+      <div class="form-group" style="flex:1;min-width:200px;margin:0">
+        <label for="tper">Frame every</label>
+        <select id="tper" onchange="setFrame()">
+          <option value="0">30 ms (automatic)</option><option value="35">35 ms (like the 7016)</option>
+          <option value="25">25 ms</option><option value="40">40 ms</option></select>
+      </div>
+    </div>
+    <p class="hint">For fixtures that act differently with another frame shape (e.g. strobe timing). Back to automatic after a restart.</p>
+  </div>
+  </div>
+
+  <div class="card" id="deckCard" style="display:none">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Stream Deck</h2>
+    <div class="tiles">
+      <div class="status-item"><span>Deck</span><span id="dkState">…</span></div>
+      <div class="status-item"><span>Model</span><span id="dkModel">—</span></div>
+      <div class="status-item"><span>Serial · firmware</span><span id="dkSerial">—</span></div>
+      <div class="status-item"><span>Brightness</span><span id="dkBr">—</span></div>
+      <div class="status-item"><span>Keys held</span><span id="dkKeys">—</span></div>
+      <div class="status-item"><span>Presses · last key</span><span id="dkPress">—</span></div>
+      <div class="status-item"><span>One key image</span><span id="dkKey">—</span></div>
+      <div class="status-item"><span>All 15 keys</span><span id="dkFull">—</span></div>
+      <div class="status-item"><span>USB errors</span><span id="dkErr">—</span></div>
+    </div>
+    <p class="hint" id="dkMsg"></p>
+    <pre id="dkLog" style="font-size:12px;line-height:1.4;white-space:pre-wrap;word-break:break-word;background:#1b222c;border-radius:8px;padding:8px 10px;margin:10px 0;color:#b8c2cc"></pre>
+    <p class="hint">Keys are numbered 1-15, left to right from the top row. The deck plugs into this board's USB-C port, powered from the shield's 5 V terminal.</p>
   </div>
 
 
@@ -736,7 +791,8 @@ async function post(url,data){return fetch(url,{method:'POST',body:new URLSearch
 let st=null, pending={}, ws=null, names=null;
 const strips=Strips($('sliders'),$('layout'),(i,v)=>{ pending[st.start+i]=v; });
 // Channel names from Settings show for channels inside the scene range.
-fetch('/api/settings/dmx').then(r=>r.json()).then(s=>{ names=s; if(st) build(st.start); }).catch(()=>{});
+// Each visit starts the test faders at the scenes' first channel.
+fetch('/api/settings/dmx').then(r=>r.json()).then(s=>{ names=s; if(st&&st.start==s.first) build(st.start); act('/api/dmx/start',{ch:s.first}); }).catch(()=>{});
 function build(start){
   const lbl=[...Array(16)].map((_,i)=>{ const ch=start+i, k=names?ch-names.first:-1;
     return {ch, name:(names&&k>=0&&k<16)?names.names[k]:''}; });
@@ -747,6 +803,7 @@ setInterval(()=>{
   if(!ws||ws.readyState!==1) return;
   for(const ch in pending){ ws.send(ch+'='+pending[ch]); delete pending[ch]; }
 },40);
+function setFrame(){ act('/api/dmx/frame',{slots:$('tslots').value,period:$('tper').value}); }
 function show(s){
   if(!st||st.start!=s.start){ build(s.start); if(document.activeElement!==$('start')) $('start').value=s.start; }
   st=s;
@@ -755,6 +812,8 @@ function show(s){
     s.mode=='off'?'<span class="badge warn">Forced off</span>':'<span class="badge ok">Presets</span>';
   $('fps').textContent=s.on?s.fps.toFixed(1):'—';
   $('slots').textContent=s.slots;
+  if(document.activeElement!==$('tslots')) $('tslots').value=String(s.tslots||0);
+  if(document.activeElement!==$('tper')) $('tper').value=String(s.tper||0);
   // In Console mode the faders show the console's levels, read-only.
   const con=s.mode=='console';
   $('consHint').style.display=con?'':'none';
@@ -770,6 +829,25 @@ function show(s){
     '<span class="badge warn">lost '+Math.round(n.age/1000)+' s ago</span>';
   $('inFps').textContent=live?n.fps.toFixed(1)+' / '+n.slots:'—';
   $('inErr').textContent=n.bad+' / '+n.err;
+  showDeck(s.deck);
+}
+function showDeck(d){
+  $('deckCard').style.display=d&&d.sup?'':'none';
+  if(!d||!d.sup) return;
+  const ST={starting:'<span class="badge warn">starting</span>',waiting:'<span class="badge warn">not connected</span>',
+    ready:'<span class="badge ok">connected</span>',other:'<span class="badge warn">other device</span>',error:'<span class="badge warn">error</span>'};
+  $('dkState').innerHTML=ST[d.st]||d.st;
+  $('dkModel').textContent=d.on?d.model+' ('+d.pid+')':'—';
+  $('dkSerial').textContent=d.on?(d.serial||'?')+' · '+(d.fw||'?'):'—';
+  $('dkBr').textContent=d.br+'%';
+  const held=[]; for(let k=0;k<15;k++) if(d.keys&(1<<k)) held.push(k+1);
+  $('dkKeys').textContent=held.length?held.join(', '):'none';
+  $('dkPress').textContent=d.presses+(d.last>=0?' · key '+(d.last+1):'')+(d.on&&d.poll?' (polling)':'');
+  $('dkKey').textContent=d.keyMs?d.keyMs+' ms ('+(d.jpg/1024).toFixed(1)+' KB)':'—';
+  $('dkFull').textContent=d.fullMs?d.fullMs+' ms':'—';
+  $('dkErr').textContent=d.err;
+  $('dkMsg').textContent=d.msg||'';
+  $('dkLog').textContent=(d.log||[]).join('\n')||'(no USB messages yet)';
 }
 // Live connection: the device pushes every change. Reconnects on its own.
 function connect(){
@@ -791,7 +869,6 @@ connect();
 </script></body></html>)rawliteral";
 
 
-// Shared fader strips: DMX Test page and scene editor.
 const char RESTORE_JS[] PROGMEM = R"rawliteral(
 // Shared by the Firmware / Backup page and the first-run Setup page.
 // Restores a backup file by replaying it through the normal settings APIs.
@@ -840,6 +917,7 @@ async function restoreBackup(f,ui){
 )rawliteral";
 
 
+// Shared fader strips: DMX Test page and scene editor.
 const char FADERS_JS[] PROGMEM = R"rawliteral(
 // ESP32-DMX-Deck fader strips. SPDX-License-Identifier: GPL-3.0-or-later
 // Strips(box, layoutBar, onChange) -> {build(labels), set(i,v), values(), held(), lock(i,on), mark(i,cls,on)}
@@ -922,6 +1000,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <input type="number" id="mstep" min="1" max="50" step="1" inputmode="numeric">
       <p class="hint">How much Master − / + changes the whole stage per press.</p>
     </div>
+    <p class="ed-note autonote"></p>
   </div>
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Fades</h2>
@@ -939,6 +1018,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <input type="number" id="slow" min="0" max="60" step="0.1" data-bstep="0.5" inputmode="decimal">
       <p class="hint">The Fade key cycles Fast / Normal / Slow for every scene recall.</p>
     </div>
+    <p class="ed-note autonote"></p>
   </div>
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Console hand-off</h2>
@@ -952,22 +1032,18 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <p class="hint">The device takes over sending 1 s after the console stops (switched off or unplugged).</p>
     </div>
     <div class="form-group">
-      <label for="blinks">Key blinks when the deck takes over again</label>
+      <label for="blinks">Deck blinks when it takes over again</label>
       <input type="number" id="blinks" min="0" max="3" step="1" inputmode="numeric">
+      <p class="hint">The whole deck goes dark and back. 0 turns it off.</p>
     </div>
-    <div class="form-group">
-      <label for="bgrey">Blink brightness (%)</label>
-      <input type="number" id="bgrey" min="5" max="100" step="5" inputmode="numeric">
-      <p class="hint">A grey flash, scaled by the deck's own brightness. 0 blinks turns it off.</p>
-    </div>
+    <p class="ed-note autonote"></p>
   </div>
   </div>
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Channel names</h2>
     <p class="hint">Shown on the faders instead of channel numbers, e.g. "Choir L". Up to 12 characters; long names wrap to two lines. Leave blank to show the number.</p>
     <div class="names" id="names"></div>
-    <button class="touch-button" onclick="save()">Save DMX settings</button>
-    <p class="hint">Saves the Scenes, Fades, Console hand-off and Channel names settings.</p>
+    <button class="touch-button" onclick="save()">Save channel names</button>
   </div>
   <div class="card-cols">
   <div class="card">
@@ -988,7 +1064,9 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Device</h2>
     <p class="hint">Factory reset erases every setting: Wi-Fi, device name, passwords, sign-ins, scenes and channel names. The firmware stays. The device restarts with its open setup hotspot.</p>
     <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
-    <p class="hint">Without the web page: hold the device's approve button (BOOT) for 30 seconds. The light stays on, then blinks fast after 10 s; let go between 10 and 30 s to clear only the passwords.</p>
+    <div class="status-item" style="margin-top:14px"><span>Allow password reset from the deck</span>
+      <label class="toggle-switch"><input type="checkbox" id="deckReset" onchange="setDeckReset()"><span class="toggle-slider"></span></label></div>
+    <p class="hint">For a forgotten admin password: hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, and keep holding about 15 seconds. Clears the passwords and signs everyone out; Wi-Fi, scenes and settings stay. Off (the default): re-flash over USB and restore a backup instead.</p>
   </div>
   </div>
   </div>
@@ -996,22 +1074,49 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
 <script>
 const $=id=>document.getElementById(id);
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
+let saved=null;          // settings as last saved on the device
 function show(s){
+  saved=s;
   $('first').value=s.first; $('fade').value=s.fade;
   $('fast').value=s.fast; $('slow').value=s.slow; $('mstep').value=s.mstep;
-  $('hback').value=s.hback; $('blinks').value=s.blinks; $('bgrey').value=s.bgrey;
+  $('hback').value=s.hback; $('blinks').value=s.blinks;
   $('names').innerHTML=s.names.map((n,i)=>`<div class="form-group"><label for="n${i}">Ch ${i+1} <small>(DMX ${s.first+i})</small></label>`+
     `<input type="text" id="n${i}" maxlength="12" autocomplete="off"></div>`).join('');
   s.names.forEach((n,i)=>$('n'+i).value=n);
 }
 async function load(){ try{ show(await (await fetch('/api/settings/dmx')).json()); }catch(e){} }
+// Scenes, Fades and Console hand-off save themselves a moment after a change.
+// Channel names keep their own Save button (several fields, typed together).
+const AUTO=['first','mstep','fade','fast','slow','hback','blinks'];
+let autoT=null;
+function autoNote(t,ok){
+  document.querySelectorAll('.autonote').forEach(n=>{ n.textContent=t; n.style.color=ok?'':'#ff8a80'; });
+  if(ok) setTimeout(()=>document.querySelectorAll('.autonote').forEach(n=>{ if(n.textContent==t) n.textContent=''; }),2500);
+}
+function autoSave(){
+  clearTimeout(autoT);
+  autoT=setTimeout(async()=>{
+    if(!saved||AUTO.some(id=>$(id).value==='')) return;
+    const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
+             hback:$('hback').value,blinks:$('blinks').value};
+    saved.names.forEach((n,i)=>d['n'+i]=n);          // names: as saved, not unsaved edits
+    try{
+      const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
+      if(!r.ok){ autoNote(await r.text(),false); return; }
+      saved=await r.json();
+      saved.names.forEach((n,i)=>{ const l=document.querySelector('label[for=n'+i+'] small'); if(l) l.textContent='(DMX '+(saved.first+i)+')'; });
+      autoNote('Saved.',true);
+    }catch(e){ autoNote('Not saved: no answer from the device.',false); }
+  },700);
+}
+AUTO.forEach(id=>{ $(id).addEventListener('change',autoSave); $(id).addEventListener('input',autoSave); });
 async function save(){
   const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
-           hback:$('hback').value,blinks:$('blinks').value,bgrey:$('bgrey').value};
+           hback:$('hback').value,blinks:$('blinks').value};
   for(let i=0;i<16;i++) d['n'+i]=$('n'+i).value;
   const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
   if(!r.ok){ msg(await r.text(),false); return; }
-  show(await r.json()); msg('DMX settings saved.',true);
+  show(await r.json()); msg('Channel names saved.',true);
 }
 async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};}
 async function factoryReset(){
@@ -1029,6 +1134,13 @@ function typeAccent(){
   let v=$('accentHex').value.trim(); if(v&&v[0]!='#') v='#'+v;
   if(/^#[0-9a-f]{6}$/i.test(v)){ $('accent').value=v.toLowerCase(); previewAccent(); }
 }
+async function loadRecovery(){ try{ $('deckReset').checked=(await (await fetch('/api/settings/recovery')).json()).deckReset; }catch(e){} }
+async function setDeckReset(){
+  const on=$('deckReset').checked;
+  if(on&&!confirm('Anyone at the deck who switches the device off and on while holding Lock + Status could then clear the passwords. Allow it?')){ $('deckReset').checked=false; return; }
+  try{ $('deckReset').checked=(await (await fetch('/api/settings/recovery',{method:'POST',body:new URLSearchParams({deckReset:on?'1':'0'})})).json()).deckReset; }catch(e){}
+}
+loadRecovery();
 async function loadAccent(){ try{ const u=await (await fetch('/api/settings/ui')).json(); accentDefault=u.default; $('accent').value=u.accent; $('accentHex').value=u.accent; }catch(e){} }
 async function saveAccent(){
   const r=await fetch('/api/settings/ui',{method:'POST',body:new URLSearchParams({accent:$('accent').value})});
@@ -1046,13 +1158,18 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
       <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></a>
     <h1>Scenes</h1>
   </div>
+  <div class="banner-slot">
   <div id="msg" class="status"></div>
   <div class="status warn-box" id="outWarn" style="display:none">DMX output is forced off on the DMX Test page, so nothing reaches the lights.
     <button class="touch-button" id="outOnBtn" style="display:none;margin-top:10px" onclick="outputOn()">Turn output on</button>
     <span id="outOnHint"> Ask an admin to switch it on.</span></div>
   <div class="status console-box" id="conBox" style="display:none">The console is in control. The deck is paused until it stops sending.</div>
   <div class="status held-box" id="heldBox" style="display:none">The console was disconnected. Holding its last look; tap a scene to change.</div>
+  <div class="status console-box" id="ghost" style="visibility:hidden" aria-hidden="true">The console is in control. The deck is paused until it stops sending.</div>
+  </div>
 
+  <div class="card-cols scene-cols">
+  <div class="card deck-card">
   <div id="list" class="deck"></div>
   <div class="deck-bar">
     <span class="hint" style="color:#cfd5dd">Tap a scene to recall it, like on the deck.</span>
@@ -1061,12 +1178,6 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
       <label class="toggle-switch"><input type="checkbox" id="editMode" onchange="editModeChanged()"><span class="toggle-slider"></span></label>
     </div>
   </div>
-  <div class="deck-bar">
-    <span class="hint" style="color:#cfd5dd" id="drawnHint">Show scene keys exactly as the deck will draw them.</span>
-    <div class="row" style="gap:8px;color:#fff;flex:none">
-      <span>Deck-drawn keys</span>
-      <label class="toggle-switch"><input type="checkbox" id="drawn" onchange="setDrawn()"><span class="toggle-slider"></span></label>
-    </div>
   </div>
 
   <div class="card" id="editor" style="display:none">
@@ -1105,48 +1216,61 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
       <button class="touch-button secondary" onclick="closeEditor(true)">Cancel</button>
     </div>
   </div>
+  </div>
 </div>
 <script src="/faders.js?v=)rawliteral" FW_VERSION R"rawliteral("></script>
 <script>
 const $=id=>document.getElementById(id);
 const esc=t=>{const d=document.createElement('div');d.textContent=t;return d.innerHTML;};
-function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
+function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';$('ghost').style.display='none';window.scrollTo(0,0);}
 async function post(url,data){return fetch(url,{method:'POST',body:new URLSearchParams(data)});}
 let data=null, ed=null, ws=null, pending={}, snapshot=null;
 const strips=Strips($('faders'),$('layout'),(i,v)=>{ markDirty(); if($('prev').checked) pending[data.settings.first+i]=v; });
 
 function keyHtml(name,active){ return `<div class="key${active?' active':''}">${esc(name)}</div>`; }
 function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed(1)+' s)':'fade '+f.toFixed(1)+' s'; }
-// The page mirrors the 15-key deck (5x3, same order). Deck brightness and
-// Lock arrive with the deck (Stage 5); shown dimmed until then.
+// The page mirrors the 15-key deck (5x3, same order). Deck brightness works with a deck connected;
+// Lock arrives in Stage 5; shown dimmed until then.
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
-const OTHER={'m-':'Master −','m+':'Master +','b-':'Deck ☀ −','b+':'Deck ☀ +','fade':'Fade','lock':'Lock','ip':'Status'};
+const OTHER={'m-':'Master −','m+':'Master +','b-':'Deck −','b+':'Deck +','fade':'Fade','lock':'Lock','ip':'Status'};
+// Every key shows exactly what the deck shows: the device sends each key's
+// text and colours (data.faces), the same ones it draws on the real keys.
+function face(i,k){
+  const f=data.faces&&data.faces[i];
+  if(!f) return {html:esc(OTHER[k]||''),style:''};
+  const lines=f[0].replace(/ -(\n|$)/,' −$1').replace(/ \+(\n|$)/,' +$1').split('\n');
+  return {html:esc(lines[0])+(lines.length>1?'<small>'+lines.slice(1).map(esc).join(' ')+'</small>':''),
+          style:`background:${f[1]};color:${f[2]};border-color:${f[1]=='#000000'?'#2a2f36':f[1]}`};
+}
 function render(){
   const con=data.mode=='console';
   $('outWarn').style.display=data.forced&&!con?'block':'none';
   $('conBox').style.display=con?'block':'none';
   $('heldBox').style.display=data.held&&!con?'block':'none';
+  // An invisible banner holds the space when none is showing, so the deck never moves.
+  $('ghost').style.display=['outWarn','conBox','heldBox','msg'].some(id=>getComputedStyle($(id)).display!='none')?'none':'block';
   $('outOnBtn').style.display=data.role=='admin'?'':'none';   // temporary until automatic switching (2d)
   $('outOnHint').style.display=data.role=='admin'?'none':'';
   const editable=data.scenes.some(s=>s.edit);
   $('editSw').style.display=editable?'':'none';
   const editing=editable&&$('editMode').checked;
   $('list').className='deck'+(editing?' editing':'')+(con&&!editing?' console':'');
-  $('list').innerHTML=LAYOUT.map(k=>{
+  $('list').innerHTML=LAYOUT.map((k,i)=>{
+    const fc=face(i,k);
     if(k[0]=='s'){
       const s=data.scenes[+k.slice(1)-1];
-      const cls=['dkey',s.n==data.active?'active':'',editing?(s.edit?'can':'no'):'',ed&&ed.n==s.n?'cur':''].join(' ');
+      const cls=['dkey',editing?(s.edit?'can':'no'):'',ed&&ed.n==s.n?'cur':''].join(' ');
       const title=editing?(s.edit?'Edit':s.n==1?'Fixed':'Admin only'):'Recall';
-      const face=$('drawn').checked?`<img class="kimg" alt="${esc(s.name)}" src="/key.jpg?n=${s.n}&a=${s.n==data.active?1:0}&v=${data.sv}">`:esc(s.name);
-      return `<button class="${cls}${$('drawn').checked?' drawn':''}" onclick="keyTap(${s.n})" title="${title}">${face}</button>`;
+      return `<button class="${cls}" style="${editing?'':fc.style}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
     }
-    if(k=='ip') return `<a class="dkey other stkey${con||data.held?' on':''}" href="/" title="Status">${con?'CONSOLE':data.held?'HELD<span class="sub">console look</span>':OTHER[k]}</a>`;
-    if(k=='m-'||k=='m+') return `<button class="dkey fn" onclick="fnKey('m=${k=='m+'?1:-1}')">${OTHER[k]}<small>${data.master}%</small></button>`;
-    if(k=='fade'){                       // shows the fade time; Normal = each scene's own time
-      const t=data.fmode=='Fast'?data.settings.fast+' s':data.fmode=='Slow'?data.settings.slow+' s':'Scene';
-      return `<button class="dkey fn" onclick="fnKey('f=1')" title="${data.fmode}">Fade<small>${t}</small></button>`;
+    if(k=='ip') return `<a class="dkey other stkey" style="${fc.style}" href="/" title="Status">${fc.html}</a>`;
+    if(k=='m-'||k=='m+') return `<button class="dkey fn" style="${fc.style}" onclick="fnKey('m=${k=='m+'?1:-1}')">${fc.html}</button>`;
+    if(k=='b-'||k=='b+'){                 // deck brightness: works whenever a deck is connected
+      if(!data.dk||!data.dk.on) return `<button class="dkey other" disabled title="No deck connected">${OTHER[k]}</button>`;
+      return `<button class="dkey fn" style="${fc.style}" onclick="deckKey('b=${k=='b+'?1:-1}')">${fc.html}</button>`;
     }
-    return `<button class="dkey other" disabled title="Coming with the deck">${OTHER[k]}</button>`;
+    if(k=='fade') return `<button class="dkey fn" style="${fc.style}" onclick="fnKey('f=1')" title="${data.fmode}">${fc.html}</button>`;
+    return `<button class="dkey other" style="${fc.style}" disabled title="Coming in Stage 5">${fc.html}</button>`;
   }).join('');
 }
 // Switching Edit scenes off closes the editor (asking first if there are unsaved changes).
@@ -1158,29 +1282,18 @@ function editModeChanged(){
   render();
 }
 async function outputOn(){ const r=await post('/api/dmx/output',{on:'1'}); if(r.ok){ data.forced=false; render(); } }
-// Hand-back from the console: blink the scene keys (count and grey level from Settings).
+// Hand-back from the console: the whole deck goes dark and back, like the real one.
 function blinkKeys(){
-  const n=data.settings.blinks, g=Math.round(data.settings.bgrey*2.55);
+  const n=data.settings.blinks, el=$('list');
   if(!n) return;
-  const keys=[...$('list').querySelectorAll('.dkey')].slice(0,8);
   let i=0;
   const step=()=>{
-    const on=i%2==0;
-    keys.forEach(k=>{ k.style.background=on?`rgb(${g},${g},${g})`:''; k.style.color=on?'#000':''; });
-    if(++i<n*2) setTimeout(step,150);
+    el.style.opacity=i%2==0?'0.08':'';
+    if(++i<n*2) setTimeout(step,200);
   };
   step();
 }
-// Deck-drawn keys: the device renders each scene key as the 72x72 JPEG the MK.2 gets.
-try{ $('drawn').checked=localStorage.getItem('drawnKeys')=='1'; }catch(e){}
-async function setDrawn(){
-  try{ localStorage.setItem('drawnKeys',$('drawn').checked?'1':'0'); }catch(e){}
-  render();
-  if($('drawn').checked){
-    try{ const r=await fetch('/key.jpg?n=2&a=0&t='+Date.now()); const us=+r.headers.get('X-Render-Us');
-      $('drawnHint').textContent='Drawn on the device as 72×72 JPEGs ('+(us/1000).toFixed(1)+' ms per key).'; }catch(e){}
-  } else $('drawnHint').textContent='Show scene keys exactly as the deck will draw them.';
-}
+function deckKey(cmd){ if($('editMode').checked) return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function fnKey(cmd){ if($('editMode').checked||data.mode=='console') return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function keyTap(n){
   if($('editMode').checked){ if(data.scenes[n-1].edit) openEditor(n); return; }   // editing works in Console mode too
@@ -1260,6 +1373,9 @@ function connect(){
     data.stage=s.stage;
     if(s.sv!==data.sv){ load(); return; }                  // a scene or setting was saved somewhere
     const blink=s.hb>data.hb;
+    const dk=s.deck&&{on:s.deck.on,br:s.deck.br};
+    if(JSON.stringify(dk)!==JSON.stringify(data.dk)){ data.dk=dk; render(); }
+    if(JSON.stringify(s.faces)!==JSON.stringify(data.faces)){ data.faces=s.faces; render(); }
     if(s.active!==data.active||s.forced!==data.forced||s.mode!==data.mode||s.held!==data.held||
        s.master!==data.master||s.fmode!==data.fmode||s.hb!==data.hb){
       Object.assign(data,{active:s.active,forced:s.forced,mode:s.mode,held:s.held,master:s.master,fmode:s.fmode,hb:s.hb});

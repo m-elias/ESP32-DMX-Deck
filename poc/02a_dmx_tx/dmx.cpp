@@ -27,7 +27,9 @@ static constexpr uint32_t    CONSOLE_GAP_MS = 200;   // 2 console frames this cl
 static constexpr uint32_t    RETURN_MS   = 1000;  // no DMX this long (~28 console frames) in Console = back to Presets
 static constexpr uint32_t    STARTUP_LISTEN_MS = 1000;
 static constexpr int         MIN_CONSOLE_SLOTS = 8;
-static constexpr int         MIN_SLOTS   = 24;
+static constexpr int         MIN_SLOTS   = 24;    // shortest frame the DMX Test page can ask for
+static constexpr int         AUTO_SLOTS  = 48;    // normal frame: same length as the console's, since
+                                                  // some fixtures time effects (strobe) from the data
 
 static HardwareSerial uart(2);
 static portMUX_TYPE   mux = portMUX_INITIALIZER_UNLOCKED;
@@ -39,6 +41,10 @@ static uint32_t       s_txFrom = 0;             // don't transmit before (start-
 static volatile uint32_t s_handbacks = 0;
 static void (*s_modeHook)(Mode, Mode) = nullptr;
 static volatile int   s_highest = MIN_SLOTS;    // highest channel used so far
+// DMX Test page, for fixtures that behave differently with other frame shapes
+// (not saved; back to automatic after a restart).
+static volatile int      s_testSlots = 0;       // 0 = automatic (highest channel used, min 24)
+static volatile uint32_t s_testPeriod = 0;      // 0 = PERIOD_MS
 static volatile int   s_walkFirst = 0, s_walkLast = 0, s_walkCh = 0;
 static volatile uint32_t s_walkStep = 2000, s_walkStart = 0;
 static volatile float s_fps = 0;
@@ -172,8 +178,10 @@ static void txTask(void *) {
       setMode(Mode::Console);
     }
 
+    const int base  = s_testSlots ? s_testSlots : AUTO_SLOTS;
+    const int slots = base > s_highest ? base : s_highest;
     if (output()) {
-      sendFrame(s_highest);
+      sendFrame(slots);
       frames++;
     }
     now = millis();
@@ -185,8 +193,9 @@ static void txTask(void *) {
       frames = 0; windowStart = now;
     }
     // A full 512-channel frame takes ~23 ms; never start the next one early.
-    const uint32_t needMs = (uint32_t)(s_highest + 1) * 44 / 1000 + 1;   // plus the listening gap
-    vTaskDelayUntil(&last, pdMS_TO_TICKS(needMs + 2 > PERIOD_MS ? needMs + 2 : PERIOD_MS));
+    const uint32_t needMs = (uint32_t)(slots + 1) * 44 / 1000 + 1;   // plus the listening gap
+    const uint32_t period = s_testPeriod ? s_testPeriod : PERIOD_MS;
+    vTaskDelayUntil(&last, pdMS_TO_TICKS(needMs + 2 > period ? needMs + 2 : period));
   }
 }
 
@@ -274,7 +283,15 @@ uint32_t inputAgeMs() {
 uint32_t inputBadFrames()    { return s_inBad; }
 uint32_t inputErrors()       { return s_inErr; }
 
-int   frameSlots()      { return s_highest; }
+int   frameSlots()      { const int b = s_testSlots ? s_testSlots : AUTO_SLOTS; return b > s_highest ? b : s_highest; }
+void  setTestFrame(int slots, int periodMs) {
+  s_testSlots  = slots <= 0 ? 0 : constrain(slots, MIN_SLOTS, (int)UNIVERSE);
+  s_testPeriod = periodMs <= 0 ? 0 : constrain(periodMs, 20, 100);
+  logf("test frame: %s slots, every %s ms", slots > 0 ? String(s_testSlots).c_str() : "auto",
+       periodMs > 0 ? String(s_testPeriod).c_str() : "30");
+}
+int   testSlots()       { return s_testSlots; }
+int   testPeriodMs()    { return s_testPeriod; }
 float framesPerSecond() { return output() ? s_fps : 0; }
 
 }  // namespace dmx

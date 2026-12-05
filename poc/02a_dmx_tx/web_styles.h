@@ -416,7 +416,7 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
 .dkey.active { background:#2ecc71; color:#000; }
 .dkey.other { color:#777; font-weight:normal; }
 .dkey.fn { flex-direction:column; color:#ddd; font-weight:normal; }
-.dkey small { display:block; font-weight:bold; color:#fff; font-size:1.15em; margin-top:.2em; }
+.dkey small { display:block; font-weight:bold; color:inherit; font-size:1.15em; margin-top:.2em; }
 .deck.editing .dkey.fn { opacity:.35; }
 .dkey.other:disabled { cursor:default; }
 a.dkey.other { color:#bbb; }
@@ -427,7 +427,7 @@ a.dkey.other { color:#bbb; }
 .deck.editing .dkey.no::after { content:"🔒"; position:absolute; top:3%; right:5%; font-size:.6em; }
 .dkey.cur { box-shadow:inset 0 0 0 3px var(--accent) !important; }
 .dkey.drawn { padding:0; overflow:hidden; }
-.dkey .kimg { width:100%; height:100%; display:block; image-rendering:pixelated; border-radius:inherit; }
+.dkey .kimg { width:100%; height:100%; display:block; image-rendering:auto; border-radius:inherit; }  /* smooth scaling: closer to how the real keys look */
 .key-btn { border:0; padding:0; background:none; cursor:pointer; border-radius:8px; touch-action:manipulation; }
 .key-btn:active .key { transform:scale(.93); }
 .key-btn:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
@@ -512,11 +512,9 @@ input:checked + .toggle-slider { background-color:#1e8449; }
 /* Console hand-off */
 .status.console-box { display:block; background:#4a5567; color:var(--on-color); }
 .status.held-box { display:block; background:#2d3848; color:var(--on-color); border:1px solid #6b778a; }
-.deck.console .dkey { background:#000 !important; color:#555 !important; cursor:default; }
-.deck.console .dkey small { color:#555; }
+.deck.console .dkey { cursor:default; }   /* colours come from the device (same as the deck) */
 .dkey.stkey { flex-direction:column; }
 .dkey.stkey.on { color:#d5dbe2; font-weight:bold; }
-.deck.console .dkey.stkey { color:#cfd5dd !important; }
 .dkey .sub { display:block; font-size:.7em; font-weight:normal; color:#9aa5b4; margin-top:.2em; }
 /* Drop-down lists: a chevron, since the native arrow is hidden */
 select { padding-right:48px; cursor:pointer;
@@ -526,6 +524,21 @@ select { padding-right:48px; cursor:pointer;
    same height, and a row's cards widen to fill it, so there are no gaps. */
 .card-cols { display:flex; flex-wrap:wrap; gap:15px; margin-bottom:15px; }
 .card-cols > .card { flex:1 1 300px; margin:0; min-width:0; }
+/* A column of cards inside a row (e.g. two short cards beside a tall one) */
+.card-cols > .col { flex:1 1 300px; display:flex; flex-direction:column; gap:15px; min-width:0; }
+.card-cols > .col > .card { margin:0; flex:1 1 auto; }
+/* Home: the navigation buttons sit in cards; Configuration gets two columns when wide */
+.nav-card .nav-menu { margin:0; }
+.card-cols > .nav-card.wide { flex:2 1 420px; }
+.nav-card.wide .nav-menu { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:10px; }
+.nav-card.wide .nav-menu li { margin:0; }
+/* Scenes: the deck keeps a sensible size; the editor sits beside it when there is room */
+.scene-cols { justify-content:center; align-items:flex-start; }
+.card-cols > .deck-card { flex:0 1 620px; }
+.card-cols > #editor { flex:1 1 380px; }
+/* A lone button in a card sits centred under the card's title */
+.card > .touch-button { display:flex; width:fit-content; margin-left:auto; margin-right:auto; }
+#start-row { justify-content:center; }
 /* Info rows as small tiles. Flex-wrap: each row's tiles stretch to fill
    the width, so there are never empty gaps (2 across on a phone). */
 .tiles { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 12px; }

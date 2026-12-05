@@ -10,6 +10,7 @@
 #include "settings.h"
 #include "dmx.h"
 #include "scenes.h"
+#include "deck.h"
 #include "keys.h"
 #include <Preferences.h>
 #include <mutex>
@@ -154,7 +155,6 @@ static String meJson(AsyncWebServerRequest *r) {
 
 // ---- DMX test page (Stage 2a) ----------------------------------------------
 
-static Preferences dmxPrefs;
 static int s_dmxStart = 1;               // first channel shown on the 16 sliders
 
 static int intArg(AsyncWebServerRequest *r, const char *name, int def) {
@@ -169,7 +169,8 @@ static String dmxJson() {
   j += ",\"hb\":" + String(dmx::handbacks());
   j += ",\"start\":" + String(s_dmxStart);
   j += ",\"walk\":" + String(dmx::walkChannel());
-  j += ",\"slots\":" + String(dmx::frameSlots());
+  j += ",\"slots\":" + String(dmx::frameSlots()) + ",\"tslots\":" + String(dmx::testSlots()) +
+       ",\"tper\":" + String(dmx::testPeriodMs());
   j += ",\"fps\":" + String(dmx::framesPerSecond(), 1);
   j += ",\"levels\":[";
   for (int i = 0; i < 16; i++) { if (i) j += ','; j += String(dmx::get(s_dmxStart + i)); }
@@ -191,7 +192,8 @@ static String dmxJson() {
     if (i) j += ',';
     j += String(con ? dmx::inputLevel(scenes::firstChannel() + i) : dmx::get(scenes::firstChannel() + i));
   }
-  return j + "]}";
+  j += "],\"deck\":" + deck::json() + ",\"faces\":" + deck::facesJson();
+  return j + "}";
 }
 
 // Live updates for the DMX page: the device pushes its state when it
@@ -214,6 +216,7 @@ static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type
     if (!strcmp(buf, "r")) scenes::recall(atoi(eq + 1));          // "r=<scene>": recall
     else if (!strcmp(buf, "m")) scenes::masterStep(atoi(eq + 1)); // "m=1" / "m=-1": master step
     else if (!strcmp(buf, "f")) scenes::cycleFadeMode();          // "f=1": Fast / Normal / Slow
+    else if (!strcmp(buf, "b")) deck::brightnessStep(atoi(eq + 1)); // "b=1" / "b=-1": deck brightness
     else dmx::set(atoi(buf), (uint8_t)constrain(atoi(eq + 1), 0, 255));   // "<channel>=<level>"
   }
 }
@@ -234,8 +237,9 @@ static void addDmxRoutes() {
   // Double check at connect time (the access check also covers /ws).
   ws.handleHandshake([](AsyncWebServerRequest *r) { return auth::roleOf(r) >= auth::Role::Operator; });
   server.addHandler(&ws);
-  dmxPrefs.begin("dmx", false);
-  s_dmxStart = dmxPrefs.getInt("start", 1);
+  // The test faders start at the scenes' first channel; the DMX Test page
+  // resets them to it each time it opens (a change there is just for that visit).
+  s_dmxStart = scenes::firstChannel();
   server.on("/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", DMX_PAGE, false); });
   server.on("/api/dmx/output", HTTP_POST, [](AsyncWebServerRequest *r) {
     dmx::setOutput(formArg(r, "on") == "1"); sendJson(r, dmxJson());
@@ -247,9 +251,11 @@ static void addDmxRoutes() {
   server.on("/api/dmx/all", HTTP_POST, [](AsyncWebServerRequest *r) {
     dmx::setAll((uint8_t)constrain(intArg(r, "v", 0), 0, 255)); sendJson(r, dmxJson());
   });
+  server.on("/api/dmx/frame", HTTP_POST, [](AsyncWebServerRequest *r) {
+    dmx::setTestFrame(intArg(r, "slots", 0), intArg(r, "period", 0)); sendJson(r, dmxJson());
+  });
   server.on("/api/dmx/start", HTTP_POST, [](AsyncWebServerRequest *r) {
     s_dmxStart = constrain(intArg(r, "ch", 1), 1, dmx::UNIVERSE - 15);
-    dmxPrefs.putInt("start", s_dmxStart);
     sendJson(r, dmxJson());
   });
   server.on("/api/dmx/walk", HTTP_POST, [](AsyncWebServerRequest *r) {
@@ -283,6 +289,13 @@ static void addAppearanceRoutes() {
         s_accent.length() ? ":root{--accent:" + s_accent + "}" : String(""));
     res->addHeader("Cache-Control", "no-cache");
     r->send(res);
+  });
+  server.on("/api/settings/recovery", HTTP_GET, [](AsyncWebServerRequest *r) {
+    sendJson(r, String("{\"deckReset\":") + (deck::resetAllowed() ? "true" : "false") + "}");
+  });
+  server.on("/api/settings/recovery", HTTP_POST, [](AsyncWebServerRequest *r) {
+    deck::setResetAllowed(formArg(r, "deckReset") == "1");
+    sendJson(r, String("{\"deckReset\":") + (deck::resetAllowed() ? "true" : "false") + "}");
   });
   server.on("/api/settings/ui", HTTP_GET, [](AsyncWebServerRequest *r) {
     sendJson(r, "{\"accent\":\"" + (s_accent.length() ? s_accent : String("#4a8fcc")) + "\",\"default\":\"#4a8fcc\"}");
@@ -351,7 +364,11 @@ static void addSceneRoutes() {
   server.on("/faders.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", FADERS_JS, true); });
   server.on("/scenes", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", SCENES_PAGE, false); });
   server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", SETTINGS_PAGE, false); });
-  server.on("/api/scenes", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, scenes::json(auth::roleOf(r))); });
+  server.on("/api/scenes", HTTP_GET, [](AsyncWebServerRequest *r) {
+    String j = scenes::json(auth::roleOf(r));             // + the deck's key faces, so the page matches it
+    j.remove(j.length() - 1);
+    sendJson(r, j + ",\"faces\":" + deck::facesJson() + "}");
+  });
   server.on("/api/scenes/recall", HTTP_POST, [](AsyncWebServerRequest *r) {
     scenes::recall(intArg(r, "n", 0));
     sendJson(r, scenes::json(auth::roleOf(r)));
