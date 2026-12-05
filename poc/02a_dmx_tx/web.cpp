@@ -297,11 +297,12 @@ static void addAppearanceRoutes() {
     r->send(res);
   });
   server.on("/api/settings/deck", HTTP_GET, [](AsyncWebServerRequest *r) {
-    sendJson(r, "{\"maxBright\":" + String(deck::maxBrightness()) + "}");
+    sendJson(r, "{\"maxBright\":" + String(deck::maxBrightness()) + ",\"corner\":" + String(deck::keyCorner()) + "}");
   });
   server.on("/api/settings/deck", HTTP_POST, [](AsyncWebServerRequest *r) {
-    deck::setMaxBrightness(intArg(r, "maxBright", 50));
-    sendJson(r, "{\"maxBright\":" + String(deck::maxBrightness()) + "}");
+    if (r->hasParam("maxBright", true)) deck::setMaxBrightness(intArg(r, "maxBright", 50));
+    if (r->hasParam("corner", true)) deck::setKeyCorner(intArg(r, "corner", 10));
+    sendJson(r, "{\"maxBright\":" + String(deck::maxBrightness()) + ",\"corner\":" + String(deck::keyCorner()) + "}");
   });
   server.on("/api/settings/recovery", HTTP_GET, [](AsyncWebServerRequest *r) {
     sendJson(r, String("{\"deckReset\":") + (deck::resetAllowed() ? "true" : "false") + "}");
@@ -332,7 +333,7 @@ static String backupJson(bool secrets) {
   j += ",\"fw\":\"" FW_VERSION "\",\"host\":\"" + net::jsonEscape(net::hostname()) + "\"";
   j += ",\"settings\":" + scenes::settingsJson();
   j += ",\"accent\":\"" + s_accent + "\",\"statusPublic\":" + String(auth::statusPublic() ? "true" : "false");
-  j += ",\"deckMaxBright\":" + String(deck::maxBrightness());
+  j += ",\"deckMaxBright\":" + String(deck::maxBrightness()) + ",\"deckCorner\":" + String(deck::keyCorner());
   j += ",\"scenes\":[";
   for (int n = 1; n <= scenes::COUNT; n++) {
     const scenes::Scene &s = scenes::get(n);

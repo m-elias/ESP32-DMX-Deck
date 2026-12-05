@@ -24,6 +24,8 @@ int  brightness();                // %, saved
 void brightnessStep(int dir);     // +1 / -1 (10 % steps, 10 % to the maximum)
 int  maxBrightness();             // Settings, default 50 %: the brightest Deck + goes
 void setMaxBrightness(int pct);   // lowers the current brightness if it's above
+int  keyCorner();                 // Settings: rounded corners on coloured keys (px, default 10)
+void setKeyCorner(int px);        // redraws every key
 
 // What each of the 15 keys shows: text ('\n' = line break) and colours.
 struct Face {

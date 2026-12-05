@@ -20,6 +20,7 @@
 #include "scenes.h"
 #include "dmx.h"
 #include "auth.h"
+#include "keys.h"
 
 namespace deck {
 
@@ -29,7 +30,8 @@ static std::atomic<int>  s_maxBright{50};          // Settings: brightest the De
 static std::atomic<bool> s_brightDirty{true};
 static std::atomic<bool> s_resetAllowed{false};
 static std::atomic<bool> s_locked{false};
-static std::atomic<bool> s_lockHolding{false};     // Lock key held, not yet 2 s (deck shows "Hold")
+static std::atomic<bool> s_lockHolding{false};
+static std::atomic<bool> s_redrawAll{false};       // key look changed: send all 15 again     // Lock key held, not yet 2 s (deck shows "Hold")
 
 static void loadBrightness() {
   prefs.begin("deck", false);
@@ -37,7 +39,11 @@ static void loadBrightness() {
   s_bright = constrain(prefs.getInt("bright", 50), 10, (int)s_maxBright);
   s_resetAllowed = prefs.getBool("rstok", false);
   s_locked = prefs.getBool("lock", false);
+  keys::setCorner(prefs.getInt("corner", 10));
 }
+
+int  keyCorner() { return keys::corner(); }
+void setKeyCorner(int px) { keys::setCorner(px); prefs.putInt("corner", keys::corner()); s_redrawAll = true; }
 
 bool locked() { return s_locked; }
 void setLocked(bool on, const char *where) {
@@ -74,7 +80,10 @@ static uint32_t fnBg(bool web) {
   const int b = s_bright;
   if (web || b <= 50) return FN_BG;
   uint32_t out = 0;
-  for (int sh = 0; sh <= 16; sh += 8) out |= (((FN_BG >> sh) & 0xFF) * 50 / b) << sh;
+  // The backlight looks less than proportionally brighter above 50 %, so
+  // darken gently (square root): x0.85 at 70 %, x0.71 at 100 %. (x50/b was too much.)
+  const float k = sqrtf(50.0f / b);
+  for (int sh = 0; sh <= 16; sh += 8) out |= (uint32_t)(((FN_BG >> sh) & 0xFF) * k + 0.5f) << sh;
   return out;
 }
 
@@ -602,6 +611,7 @@ static void deckTask(void *) {
       continue;                         // drain events (presses) first
     }
     if (!s_ready) continue;
+    if (s_redrawAll.exchange(false)) for (bool &ok : s_sentOk) ok = false;
 
     // Forgot the admin password, and the board's BOOT button is inside the
     // enclosure: if an admin allowed it, Lock + Status held from power-up

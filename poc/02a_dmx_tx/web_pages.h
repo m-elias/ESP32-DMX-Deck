@@ -906,7 +906,8 @@ async function restoreBackup(f,ui){
       if(!r.ok) throw 'Scene '+sc.n+': '+r.text;
     }
     r=await post('/api/settings/ui',{accent:b.accent||''}); if(!r.ok) throw r.text;
-    if(b.deckMaxBright){ r=await post('/api/settings/deck',{maxBright:b.deckMaxBright}); if(!r.ok) throw r.text; }
+    if(b.deckMaxBright){ const dk={maxBright:b.deckMaxBright}; if(b.deckCorner!=null) dk.corner=b.deckCorner;
+      r=await post('/api/settings/deck',dk); if(!r.ok) throw r.text; }
     const sec={statpub:b.statusPublic?'1':'0'};
     if(b.secrets) Object.assign(sec,{admin:b.secrets.admin,oper:b.secrets.oper,host:b.host,ssid:b.secrets.ssid,pass:b.secrets.pass});
     r=await post('/api/restore/secrets',sec); if(!r.ok) throw r.text;
@@ -1068,6 +1069,11 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <input type="number" id="maxBright" min="10" max="100" step="10" inputmode="numeric">
       <p class="hint">The brightest the Deck + key goes. Above about 50 % the deck gets glaring in a dark room and hardly looks brighter.</p>
     </div>
+    <div class="form-group">
+      <label for="corner">Rounded corners on coloured keys (px)</label>
+      <input type="number" id="corner" min="0" max="20" step="2" inputmode="numeric">
+      <p class="hint">Draws coloured keys as a rounded tile so the colour follows the rounded keycap. 0 = square. Default 10.</p>
+    </div>
     <p class="ed-note" id="deckNote"></p>
     <div class="status-item" style="margin-top:14px"><span>Allow password reset from the deck</span>
       <label class="toggle-switch"><input type="checkbox" id="deckReset" onchange="setDeckReset()"><span class="toggle-slider"></span></label></div>
@@ -1144,19 +1150,19 @@ function typeAccent(){
   let v=$('accentHex').value.trim(); if(v&&v[0]!='#') v='#'+v;
   if(/^#[0-9a-f]{6}$/i.test(v)){ $('accent').value=v.toLowerCase(); previewAccent(); }
 }
-async function loadDeck(){ try{ $('maxBright').value=(await (await fetch('/api/settings/deck')).json()).maxBright; }catch(e){} }
+async function loadDeck(){ try{ const d=await (await fetch('/api/settings/deck')).json(); $('maxBright').value=d.maxBright; $('corner').value=d.corner; }catch(e){} }
 let deckT=null;
 function saveDeck(){
   clearTimeout(deckT);
   deckT=setTimeout(async()=>{
-    if($('maxBright').value==='') return;
-    try{ const r=await fetch('/api/settings/deck',{method:'POST',body:new URLSearchParams({maxBright:$('maxBright').value})});
-      $('maxBright').value=(await r.json()).maxBright; $('deckNote').textContent='Saved.'; setTimeout(()=>$('deckNote').textContent='',2500);
+    if($('maxBright').value===''||$('corner').value==='') return;
+    try{ const r=await fetch('/api/settings/deck',{method:'POST',body:new URLSearchParams({maxBright:$('maxBright').value,corner:$('corner').value})});
+      const d=await r.json(); $('maxBright').value=d.maxBright; $('corner').value=d.corner; $('deckNote').textContent='Saved.'; setTimeout(()=>$('deckNote').textContent='',2500);
     }catch(e){ $('deckNote').textContent='Not saved: no answer from the device.'; }
   },700);
 }
 loadDeck();
-$('maxBright').addEventListener('change',saveDeck); $('maxBright').addEventListener('input',saveDeck);
+['maxBright','corner'].forEach(id=>{ $(id).addEventListener('change',saveDeck); $(id).addEventListener('input',saveDeck); });
 async function loadRecovery(){ try{ $('deckReset').checked=(await (await fetch('/api/settings/recovery')).json()).deckReset; }catch(e){} }
 async function setDeckReset(){
   const on=$('deckReset').checked;
