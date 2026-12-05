@@ -296,6 +296,13 @@ static void addAppearanceRoutes() {
     res->addHeader("Cache-Control", "no-cache");
     r->send(res);
   });
+  server.on("/api/settings/deck", HTTP_GET, [](AsyncWebServerRequest *r) {
+    sendJson(r, "{\"maxBright\":" + String(deck::maxBrightness()) + "}");
+  });
+  server.on("/api/settings/deck", HTTP_POST, [](AsyncWebServerRequest *r) {
+    deck::setMaxBrightness(intArg(r, "maxBright", 50));
+    sendJson(r, "{\"maxBright\":" + String(deck::maxBrightness()) + "}");
+  });
   server.on("/api/settings/recovery", HTTP_GET, [](AsyncWebServerRequest *r) {
     sendJson(r, String("{\"deckReset\":") + (deck::resetAllowed() ? "true" : "false") + "}");
   });
@@ -325,6 +332,7 @@ static String backupJson(bool secrets) {
   j += ",\"fw\":\"" FW_VERSION "\",\"host\":\"" + net::jsonEscape(net::hostname()) + "\"";
   j += ",\"settings\":" + scenes::settingsJson();
   j += ",\"accent\":\"" + s_accent + "\",\"statusPublic\":" + String(auth::statusPublic() ? "true" : "false");
+  j += ",\"deckMaxBright\":" + String(deck::maxBrightness());
   j += ",\"scenes\":[";
   for (int n = 1; n <= scenes::COUNT; n++) {
     const scenes::Scene &s = scenes::get(n);

@@ -906,6 +906,7 @@ async function restoreBackup(f,ui){
       if(!r.ok) throw 'Scene '+sc.n+': '+r.text;
     }
     r=await post('/api/settings/ui',{accent:b.accent||''}); if(!r.ok) throw r.text;
+    if(b.deckMaxBright){ r=await post('/api/settings/deck',{maxBright:b.deckMaxBright}); if(!r.ok) throw r.text; }
     const sec={statpub:b.statusPublic?'1':'0'};
     if(b.secrets) Object.assign(sec,{admin:b.secrets.admin,oper:b.secrets.oper,host:b.host,ssid:b.secrets.ssid,pass:b.secrets.pass});
     r=await post('/api/restore/secrets',sec); if(!r.ok) throw r.text;
@@ -1060,13 +1061,22 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <button class="touch-button secondary" onclick="resetAccent()">Default</button>
     </div>
   </div>
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Stream Deck</h2>
+    <div class="form-group">
+      <label for="maxBright">Maximum brightness (%)</label>
+      <input type="number" id="maxBright" min="10" max="100" step="10" inputmode="numeric">
+      <p class="hint">The brightest the Deck + key goes. Above about 50 % the deck gets glaring in a dark room and hardly looks brighter.</p>
+    </div>
+    <p class="ed-note" id="deckNote"></p>
+    <div class="status-item" style="margin-top:14px"><span>Allow password reset from the deck</span>
+      <label class="toggle-switch"><input type="checkbox" id="deckReset" onchange="setDeckReset()"><span class="toggle-slider"></span></label></div>
+    <p class="hint">For a forgotten admin password: hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, and keep holding about 15 seconds. Clears the passwords and signs everyone out; Wi-Fi, scenes and settings stay. Off (the default): re-flash over USB and restore a backup instead.</p>
+  </div>
   <div class="card" id="device">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Device</h2>
     <p class="hint">Factory reset erases every setting: Wi-Fi, device name, passwords, sign-ins, scenes and channel names. The firmware stays. The device restarts with its open setup hotspot.</p>
     <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
-    <div class="status-item" style="margin-top:14px"><span>Allow password reset from the deck</span>
-      <label class="toggle-switch"><input type="checkbox" id="deckReset" onchange="setDeckReset()"><span class="toggle-slider"></span></label></div>
-    <p class="hint">For a forgotten admin password: hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, and keep holding about 15 seconds. Clears the passwords and signs everyone out; Wi-Fi, scenes and settings stay. Off (the default): re-flash over USB and restore a backup instead.</p>
   </div>
   </div>
   </div>
@@ -1134,6 +1144,19 @@ function typeAccent(){
   let v=$('accentHex').value.trim(); if(v&&v[0]!='#') v='#'+v;
   if(/^#[0-9a-f]{6}$/i.test(v)){ $('accent').value=v.toLowerCase(); previewAccent(); }
 }
+async function loadDeck(){ try{ $('maxBright').value=(await (await fetch('/api/settings/deck')).json()).maxBright; }catch(e){} }
+let deckT=null;
+function saveDeck(){
+  clearTimeout(deckT);
+  deckT=setTimeout(async()=>{
+    if($('maxBright').value==='') return;
+    try{ const r=await fetch('/api/settings/deck',{method:'POST',body:new URLSearchParams({maxBright:$('maxBright').value})});
+      $('maxBright').value=(await r.json()).maxBright; $('deckNote').textContent='Saved.'; setTimeout(()=>$('deckNote').textContent='',2500);
+    }catch(e){ $('deckNote').textContent='Not saved: no answer from the device.'; }
+  },700);
+}
+loadDeck();
+$('maxBright').addEventListener('change',saveDeck); $('maxBright').addEventListener('input',saveDeck);
 async function loadRecovery(){ try{ $('deckReset').checked=(await (await fetch('/api/settings/recovery')).json()).deckReset; }catch(e){} }
 async function setDeckReset(){
   const on=$('deckReset').checked;
@@ -1262,6 +1285,9 @@ function render(){
   $('list').className='deck'+(editing?' editing':'')+(con&&!editing?' console':'');
   $('list').innerHTML=LAYOUT.map((k,i)=>{
     const fc=face(i,k);
+    // Locked: the device's key faces stay normal for admins; operators see them greyed.
+    if(lockedOut&&(k[0]=='s'||k=='m-'||k=='m+'||k=='fade'))
+      fc.style=k[0]=='s'?'background:#101010;color:#5a5a5a;border-color:#2a2f36':'background:#1f2a38;color:#4a4f57;border-color:#1f2a38';
     if(k[0]=='s'){
       const s=data.scenes[+k.slice(1)-1];
       const cls=['dkey',editing?(s.edit?'can':'no'):'',ed&&ed.n==s.n?'cur':''].join(' ');

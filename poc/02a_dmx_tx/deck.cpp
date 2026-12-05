@@ -24,7 +24,8 @@
 namespace deck {
 
 static Preferences prefs;
-static std::atomic<int>  s_bright{60};
+static std::atomic<int>  s_bright{50};
+static std::atomic<int>  s_maxBright{50};          // Settings: brightest the Deck + key goes
 static std::atomic<bool> s_brightDirty{true};
 static std::atomic<bool> s_resetAllowed{false};
 static std::atomic<bool> s_locked{false};
@@ -32,7 +33,8 @@ static std::atomic<bool> s_lockHolding{false};     // Lock key held, not yet 2 s
 
 static void loadBrightness() {
   prefs.begin("deck", false);
-  s_bright = constrain(prefs.getInt("bright", 60), 10, 100);
+  s_maxBright = constrain(prefs.getInt("maxbr", 50), 10, 100);
+  s_bright = constrain(prefs.getInt("bright", 50), 10, (int)s_maxBright);
   s_resetAllowed = prefs.getBool("rstok", false);
   s_locked = prefs.getBool("lock", false);
 }
@@ -48,8 +50,13 @@ bool resetAllowed() { return s_resetAllowed; }
 void setResetAllowed(bool on) { s_resetAllowed = on; prefs.putBool("rstok", on); }
 
 int brightness() { return s_bright; }
+int maxBrightness() { return s_maxBright; }
+void setMaxBrightness(int pct) {
+  s_maxBright = constrain(pct, 10, 100); prefs.putInt("maxbr", s_maxBright);
+  if (s_bright > s_maxBright) { s_bright = (int)s_maxBright; s_brightDirty = true; prefs.putInt("bright", s_bright); }
+}
 void brightnessStep(int dir) {
-  int b = constrain(s_bright + (dir > 0 ? 10 : -10), 10, 100);
+  int b = constrain(s_bright + (dir > 0 ? 10 : -10), 10, (int)s_maxBright);
   if (b == s_bright) return;
   s_bright = b; s_brightDirty = true;
   prefs.putInt("bright", b);
@@ -61,6 +68,16 @@ uint32_t s_clearedAt = 0;          // when the deck cleared the passwords (shown
 
 constexpr uint32_t FN_BG = 0x1F2A38, DIM = 0x4A4F57;
 
+// Above 50 % backlight the dark blue-grey of the function keys turns light
+// grey on the deck: darken it so it looks as it does at 50 %. (Not for the web.)
+static uint32_t fnBg(bool web) {
+  const int b = s_bright;
+  if (web || b <= 50) return FN_BG;
+  uint32_t out = 0;
+  for (int sh = 0; sh <= 16; sh += 8) out |= (((FN_BG >> sh) & 0xFF) * 50 / b) << sh;
+  return out;
+}
+
 static void fmtDs(char *out, size_t n, uint16_t ds) {
   if (ds % 10) snprintf(out, n, "%u.%u s", ds / 10, ds % 10); else snprintf(out, n, "%u s", ds / 10);
 }
@@ -68,7 +85,7 @@ static void fmtDs(char *out, size_t n, uint16_t ds) {
 Face faceFor(int k, bool web) {
   Face f{}; f.bg = 0x000000; f.fg = 0xFFFFFF;
   const bool con = dmx::mode() == dmx::Mode::Console;
-  const bool lk = s_locked;
+  const bool lk = s_locked && !web;     // the web page greys these itself, for operators only
   if (k < 8) {
     const int n = k + 1;
     strlcpy(f.text, scenes::get(n).name, sizeof(f.text));
@@ -76,7 +93,7 @@ Face faceFor(int k, bool web) {
     else if (n == scenes::active()) { f.bg = 0x2ECC71; f.fg = 0x000000; }
     return f;
   }
-  f.bg = FN_BG;
+  f.bg = fnBg(web);
   switch (k) {
     case 8: case 9:
       snprintf(f.text, sizeof(f.text), "Master %c\n%d%%", k == 8 ? '-' : '+', scenes::master());
@@ -95,7 +112,7 @@ Face faceFor(int k, bool web) {
     }
     case 13:
       if (!web && s_lockHolding) strlcpy(f.text, "Hold", sizeof(f.text));     // keep holding: 2 s
-      else if (lk) { strlcpy(f.text, "Locked", sizeof(f.text)); f.bg = 0x9C2A1E; }
+      else if (s_locked) { strlcpy(f.text, "Locked", sizeof(f.text)); f.bg = 0x9C2A1E; }
       else strlcpy(f.text, "Lock", sizeof(f.text));
       break;
     default:
@@ -104,7 +121,7 @@ Face faceFor(int k, bool web) {
       if (!web && s_clearedAt && millis() - s_clearedAt < 4000) { strlcpy(f.text, "Logins\ncleared", sizeof(f.text)); f.bg = 0x8E2B22; }
       else if (!web && auth::approvalPending()) {  // someone is waiting to sign in: flash, press to allow
         strlcpy(f.text, "Auth\nsign-in", sizeof(f.text));
-        f.bg = (millis() / 1000) % 2 ? FN_BG : 0x1E7A46;   // green 1 s of every 2 s
+        f.bg = (millis() / 1000) % 2 ? fnBg(web) : 0x1E7A46;   // green 1 s of every 2 s
       }
       else if (con)            { strlcpy(f.text, "Console", sizeof(f.text)); f.bg = 0xB35A00; }
       else if (scenes::held()) { strlcpy(f.text, "HELD", sizeof(f.text)); f.bg = 0x8A6A00; }
@@ -267,9 +284,9 @@ static bool enumFilter(const usb_device_desc_t *dd, uint8_t *) {
 }
 
 static void libTask(void *) {
-  // Start a moment after boot: from here on the USB-C port belongs to the
-  // deck, and the USB serial log (handy right after flashing) goes quiet.
-  vTaskDelay(pdMS_TO_TICKS(2000));
+  // From here on the USB-C port belongs to the deck, and the USB serial log
+  // goes quiet. A short pause lets the start-up messages out first.
+  vTaskDelay(pdMS_TO_TICKS(300));
   usb_host_config_t cfg = {};
   cfg.intr_flags = ESP_INTR_FLAG_LEVEL1;
   cfg.enum_filter_cb = enumFilter;
@@ -484,9 +501,7 @@ static bool openDevice(uint8_t addr) {
   logf("%s (pid %s) on address %d, interface %d, IN 0x%02x (%d B), OUT 0x%02x", m->name, pid, addr, s_ifc, s_epIn,
        inEp ? inEp->wMaxPacketSize & 0x7FF : 0, s_epOut);
 
-  uint8_t buf[32];
-  memset(buf, 0, sizeof(buf)); buf[0] = 0x03; buf[1] = 0x02;          // reset (clears the keys)
-  setFeature(buf, 32);
+  uint8_t buf[32];                   // (no deck reset: all 15 keys are drawn right away anyway)
   String serial, fw;
   memset(buf, 0, sizeof(buf)); if (getFeature(0x06, buf, 32)) serial = reportString(buf + 2, 30);
   memset(buf, 0, sizeof(buf)); if (getFeature(0x05, buf, 32)) fw = reportString(buf + 6, 26);

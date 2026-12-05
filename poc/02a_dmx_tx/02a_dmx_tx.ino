@@ -132,9 +132,8 @@ static void updateLed() {
 void setup() {
   Serial.begin(115200);
   pinMode(LED_BUILTIN, OUTPUT);
-  uint32_t t0 = millis();
-  while (!Serial && millis() - t0 < 3000) delay(10);
-  delay(300);
+  // No waiting for a USB serial monitor: on the S3 the USB port is the deck's,
+  // and waiting here held up the lights and the deck by over 3 s.
   Serial.print("\r\n========================================\r\n");
   Serial.printf(" " APP_BANNER "  |  Stage 2d: DMX with console hand-off\r\n Firmware: %s\r\n", FW_VERSION);
   Serial.print("========================================\r\n");

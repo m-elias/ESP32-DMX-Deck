@@ -21,7 +21,9 @@ void begin();
 bool supported();                 // this board can host the deck
 bool connected();                 // a deck is plugged in and ready
 int  brightness();                // %, saved
-void brightnessStep(int dir);     // +1 / -1 (10 % steps, 10-100 %)
+void brightnessStep(int dir);     // +1 / -1 (10 % steps, 10 % to the maximum)
+int  maxBrightness();             // Settings, default 50 %: the brightest Deck + goes
+void setMaxBrightness(int pct);   // lowers the current brightness if it's above
 
 // What each of the 15 keys shows: text ('\n' = line break) and colours.
 struct Face {

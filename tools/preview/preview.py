@@ -46,6 +46,8 @@ API = {
     "/api/me": {"role": ROLE, "adminSet": True, "statusPublic": False, "operatorPassword": False, "sessions": 3},
     "/api/settings/dmx": SETTINGS,
     "/api/settings/ui": {"accent": "#4a8fcc", "default": "#4a8fcc"},
+    "/api/settings/deck": {"maxBright": 50},
+    "/api/settings/recovery": {"deckReset": False},
     "/api/scenes": {"role": ROLE, "output": not CONSOLE, "forced": False, "active": 0 if CONSOLE else 3, "sv": 1,
                     "master": 100, "fmode": "Normal", "mode": MODE, "held": False, "hb": 0,
                     "settings": SETTINGS, "stage": LEVELS, "scenes": SCENES, "faces": faces(), "locked": LOCKED},
