@@ -166,6 +166,7 @@ static String dmxJson() {
   String j = "{\"on\":" + String(dmx::output() ? "true" : "false");
   j += ",\"forced\":" + String(dmx::forcedOff() ? "true" : "false");
   j += ",\"mode\":\"" + String(dmx::modeName()) + "\",\"held\":" + String(scenes::held() ? "true" : "false");
+  j += ",\"locked\":" + String(deck::locked() ? "true" : "false");
   j += ",\"hb\":" + String(dmx::handbacks());
   j += ",\"start\":" + String(s_dmxStart);
   j += ",\"walk\":" + String(dmx::walkChannel());
@@ -205,6 +206,8 @@ static String   s_wsLast;
 
 static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type, void *arg, uint8_t *data, size_t len) {
   if (type == WS_EVT_CONNECT) {
+    // Remember who this is (the lock applies to operators, not admins).
+    c->_tempObject = (void *)(intptr_t)auth::roleOf((AsyncWebServerRequest *)arg);
     c->text(dmxJson());
   } else if (type == WS_EVT_DATA) {
     AwsFrameInfo *fi = (AwsFrameInfo *)arg;
@@ -213,6 +216,9 @@ static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type
     char *eq = strchr(buf, '=');
     if (!eq) return;
     *eq = 0;
+    const bool admin = (auth::Role)(intptr_t)c->_tempObject == auth::Role::Admin;
+    if (!strcmp(buf, "l")) { if (admin) deck::setLocked(atoi(eq + 1), "on the web page"); return; }   // "l=1/0"
+    if (deck::locked() && !admin && (!strcmp(buf, "r") || !strcmp(buf, "m") || !strcmp(buf, "f"))) return;
     if (!strcmp(buf, "r")) scenes::recall(atoi(eq + 1));          // "r=<scene>": recall
     else if (!strcmp(buf, "m")) scenes::masterStep(atoi(eq + 1)); // "m=1" / "m=-1": master step
     else if (!strcmp(buf, "f")) scenes::cycleFadeMode();          // "f=1": Fast / Normal / Slow
@@ -367,13 +373,15 @@ static void addSceneRoutes() {
   server.on("/api/scenes", HTTP_GET, [](AsyncWebServerRequest *r) {
     String j = scenes::json(auth::roleOf(r));             // + the deck's key faces, so the page matches it
     j.remove(j.length() - 1);
-    sendJson(r, j + ",\"faces\":" + deck::facesJson() + "}");
+    sendJson(r, j + ",\"faces\":" + deck::facesJson() + ",\"locked\":" + (deck::locked() ? "true" : "false") + "}");
   });
   server.on("/api/scenes/recall", HTTP_POST, [](AsyncWebServerRequest *r) {
+    if (deck::locked() && auth::roleOf(r) != auth::Role::Admin) { r->send(423, "text/plain", "The deck is locked."); return; }
     scenes::recall(intArg(r, "n", 0));
     sendJson(r, scenes::json(auth::roleOf(r)));
   });
   server.on("/api/scenes/save", HTTP_POST, [](AsyncWebServerRequest *r) {
+    if (deck::locked() && auth::roleOf(r) != auth::Role::Admin) { r->send(423, "text/plain", "The deck is locked."); return; }
     uint8_t lv[scenes::CHANNELS] = {0};
     String csv = formArg(r, "levels");
     for (int i = 0, from = 0; i < scenes::CHANNELS && from <= (int)csv.length(); i++) {

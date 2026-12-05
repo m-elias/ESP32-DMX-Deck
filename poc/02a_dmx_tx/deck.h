@@ -37,6 +37,13 @@ String facesJson();             // all 15, for the web pages
 bool resetAllowed();
 void setResetAllowed(bool on);
 
+// Lock: hold the deck's Lock key 2 s to lock or unlock (an admin can also
+// do it on the Scenes page). While locked, scene, Master and Fade keys do
+// nothing, on the deck and for operators on the web; Deck -/+ and Status
+// still work. Saved, so it survives a restart.
+bool locked();
+void setLocked(bool on, const char *where);
+
 // Short JSON for the live (websocket) state: {"sup":..,"on":..,"br":..,...}
 String json();
 

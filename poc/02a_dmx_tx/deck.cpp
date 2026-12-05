@@ -27,11 +27,21 @@ static Preferences prefs;
 static std::atomic<int>  s_bright{60};
 static std::atomic<bool> s_brightDirty{true};
 static std::atomic<bool> s_resetAllowed{false};
+static std::atomic<bool> s_locked{false};
+static std::atomic<bool> s_lockHolding{false};     // Lock key held, not yet 2 s (deck shows "Hold")
 
 static void loadBrightness() {
   prefs.begin("deck", false);
   s_bright = constrain(prefs.getInt("bright", 60), 10, 100);
   s_resetAllowed = prefs.getBool("rstok", false);
+  s_locked = prefs.getBool("lock", false);
+}
+
+bool locked() { return s_locked; }
+void setLocked(bool on, const char *where) {
+  if (s_locked == on) return;
+  s_locked = on; prefs.putBool("lock", on);
+  Serial.printf("[%7.1fs] deck: %s %s\r\n", millis() / 1000.0, on ? "locked" : "unlocked", where);
 }
 
 bool resetAllowed() { return s_resetAllowed; }
@@ -58,10 +68,11 @@ static void fmtDs(char *out, size_t n, uint16_t ds) {
 Face faceFor(int k, bool web) {
   Face f{}; f.bg = 0x000000; f.fg = 0xFFFFFF;
   const bool con = dmx::mode() == dmx::Mode::Console;
+  const bool lk = s_locked;
   if (k < 8) {
     const int n = k + 1;
     strlcpy(f.text, scenes::get(n).name, sizeof(f.text));
-    if (con) { f.bg = 0x101010; f.fg = 0x5A5A5A; }
+    if (con || lk) { f.bg = 0x101010; f.fg = 0x5A5A5A; }
     else if (n == scenes::active()) { f.bg = 0x2ECC71; f.fg = 0x000000; }
     return f;
   }
@@ -69,7 +80,7 @@ Face faceFor(int k, bool web) {
   switch (k) {
     case 8: case 9:
       snprintf(f.text, sizeof(f.text), "Master %c\n%d%%", k == 8 ? '-' : '+', scenes::master());
-      if (con) f.fg = DIM;
+      if (con || lk) f.fg = DIM;
       break;
     case 10: case 11:
       snprintf(f.text, sizeof(f.text), "Deck %c\n%d%%", k == 10 ? '-' : '+', (int)s_bright);
@@ -79,11 +90,13 @@ Face faceFor(int k, bool web) {
       const int m = scenes::fadeMode();
       if (m == 1) strlcpy(t, "Scene", sizeof(t)); else fmtDs(t, sizeof(t), m == 0 ? scenes::fastDs() : scenes::slowDs());
       snprintf(f.text, sizeof(f.text), "Fade\n%s", t);
-      if (con) f.fg = DIM;
+      if (con || lk) f.fg = DIM;
       break;
     }
     case 13:
-      strlcpy(f.text, "Lock", sizeof(f.text)); f.bg = 0x000000; f.fg = 0x3A3A3A;   // comes in Stage 5
+      if (!web && s_lockHolding) strlcpy(f.text, "Hold", sizeof(f.text));     // keep holding: 2 s
+      else if (lk) { strlcpy(f.text, "Locked", sizeof(f.text)); f.bg = 0x9C2A1E; }
+      else strlcpy(f.text, "Lock", sizeof(f.text));
       break;
     default:
       // Approving and the passwords message are for the person at the deck;
@@ -523,12 +536,13 @@ static bool sendKey(int key, const Face &f) {
 static void onKey(int k) {
   s_presses++; s_lastKey = k;
   const bool con = dmx::mode() == dmx::Mode::Console;
+  if (s_locked && !(k == 10 || k == 11 || k == 14)) return;   // locked: only Deck -/+ and Status
   if (k < 8) scenes::recall(k + 1);                    // ignored while the console is in control
   else if (k == 8 || k == 9) { if (!con) scenes::masterStep(k == 9 ? 1 : -1); }
   else if (k == 10 || k == 11) brightnessStep(k == 11 ? 1 : -1);
   else if (k == 12) { if (!con) scenes::cycleFadeMode(); }
   else if (k == 14) auth::approve("on the deck");      // Status key: allow a waiting sign-in
-  // 13 Lock: next
+  // 13 Lock: held 2 s, see the deck task
 }
 
 static void deckTask(void *) {
@@ -586,6 +600,16 @@ static void deckTask(void *) {
         s_clearedAt = millis(); comboAt = 1;           // once per hold
       }
     } else comboAt = 0;
+
+    // Lock key held 2 s: lock / unlock (not with Status: that's the reset hold).
+    static uint32_t lockAt = 0;
+    static bool lockDone = false;
+    const bool lockDown = s_keysDown & (1u << 13), statusDown = s_keysDown & (1u << 14);
+    if (lockDown && !statusDown) {
+      if (!lockAt) { lockAt = millis(); lockDone = false; }
+      else if (!lockDone && millis() - lockAt >= 2000) { setLocked(!s_locked, "on the deck"); lockDone = true; }
+    } else lockAt = 0;
+    s_lockHolding = lockAt && !lockDone;
 
     // Polling: ask for the key report over the control channel (HID GET_REPORT, input).
     static uint32_t pollAt = 0;

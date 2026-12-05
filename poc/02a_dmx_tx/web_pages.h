@@ -1165,6 +1165,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
     <span id="outOnHint"> Ask an admin to switch it on.</span></div>
   <div class="status console-box" id="conBox" style="display:none">The console is in control. The deck is paused until it stops sending.</div>
   <div class="status held-box" id="heldBox" style="display:none">The console was disconnected. Holding its last look; tap a scene to change.</div>
+  <div class="status warn-box" id="lockBox" style="display:none">Locked. <span id="lockHint">Hold Lock on the deck 2 s to unlock.</span></div>
   <div class="status console-box" id="ghost" style="visibility:hidden" aria-hidden="true">The console is in control. The deck is paused until it stops sending.</div>
   </div>
 
@@ -1230,7 +1231,7 @@ const strips=Strips($('faders'),$('layout'),(i,v)=>{ markDirty(); if($('prev').c
 function keyHtml(name,active){ return `<div class="key${active?' active':''}">${esc(name)}</div>`; }
 function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed(1)+' s)':'fade '+f.toFixed(1)+' s'; }
 // The page mirrors the 15-key deck (5x3, same order). Deck brightness works with a deck connected;
-// Lock arrives in Stage 5; shown dimmed until then.
+// Lock: admins tap it here; on the deck it's held 2 s.
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
 const OTHER={'m-':'Master −','m+':'Master +','b-':'Deck −','b+':'Deck +','fade':'Fade','lock':'Lock','ip':'Status'};
 // Every key shows exactly what the deck shows: the device sends each key's
@@ -1248,10 +1249,14 @@ function render(){
   $('conBox').style.display=con?'block':'none';
   $('heldBox').style.display=data.held&&!con?'block':'none';
   // An invisible banner holds the space when none is showing, so the deck never moves.
-  $('ghost').style.display=['outWarn','conBox','heldBox','msg'].some(id=>getComputedStyle($(id)).display!='none')?'none':'block';
+  const locked=data.locked, lockedOut=locked&&data.role!='admin';
+  $('lockBox').style.display=locked&&!con?'block':'none';
+  $('lockHint').textContent=data.role=='admin'?'Operators can\'t change the lights. Tap Locked to unlock.':'Hold Lock on the deck 2 s to unlock, or ask an admin.';
+  $('ghost').style.display=['outWarn','conBox','heldBox','lockBox','msg'].some(id=>getComputedStyle($(id)).display!='none')?'none':'block';
   $('outOnBtn').style.display=data.role=='admin'?'':'none';   // temporary until automatic switching (2d)
   $('outOnHint').style.display=data.role=='admin'?'none':'';
-  const editable=data.scenes.some(s=>s.edit);
+  const editable=data.scenes.some(s=>s.edit)&&!lockedOut;
+  if(!editable&&$('editMode').checked){ $('editMode').checked=false; if(ed) closeEditor(true); }
   $('editSw').style.display=editable?'':'none';
   const editing=editable&&$('editMode').checked;
   $('list').className='deck'+(editing?' editing':'')+(con&&!editing?' console':'');
@@ -1270,7 +1275,11 @@ function render(){
       return `<button class="dkey fn" style="${fc.style}" onclick="deckKey('b=${k=='b+'?1:-1}')">${fc.html}</button>`;
     }
     if(k=='fade') return `<button class="dkey fn" style="${fc.style}" onclick="fnKey('f=1')" title="${data.fmode}">${fc.html}</button>`;
-    return `<button class="dkey other" style="${fc.style}" disabled title="Coming in Stage 5">${fc.html}</button>`;
+    if(k=='lock'){                       // admins can lock / unlock here; on the deck: hold 2 s
+      if(data.role=='admin') return `<button class="dkey fn" style="${fc.style}" onclick="lockKey()" title="${locked?'Unlock':'Lock'}">${fc.html}</button>`;
+      return `<button class="dkey other" style="${fc.style}" disabled title="Hold Lock on the deck for 2 s">${fc.html}</button>`;
+    }
+    return `<button class="dkey other" style="${fc.style}" disabled>${fc.html}</button>`;
   }).join('');
 }
 // Switching Edit scenes off closes the editor (asking first if there are unsaved changes).
@@ -1294,10 +1303,14 @@ function blinkKeys(){
   step();
 }
 function deckKey(cmd){ if($('editMode').checked) return; if(ws&&ws.readyState===1) ws.send(cmd); }
-function fnKey(cmd){ if($('editMode').checked||data.mode=='console') return; if(ws&&ws.readyState===1) ws.send(cmd); }
+function fnKey(cmd){ if($('editMode').checked||data.mode=='console'||(data.locked&&data.role!='admin')) return; if(ws&&ws.readyState===1) ws.send(cmd); }
+function lockKey(){
+  if(!data.locked&&!confirm('Lock the deck? Scenes, Master and Fade stop responding on the deck and for operators here, until it is unlocked.')) return;
+  if(ws&&ws.readyState===1) ws.send('l='+(data.locked?0:1));
+}
 function keyTap(n){
   if($('editMode').checked){ if(data.scenes[n-1].edit) openEditor(n); return; }   // editing works in Console mode too
-  if(data.mode=='console') return;
+  if(data.mode=='console'||(data.locked&&data.role!='admin')) return;
   recall(n);
 }
 async function load(){ try{ data=await (await fetch('/api/scenes')).json(); render(); }catch(e){} }
@@ -1376,6 +1389,7 @@ function connect(){
     const dk=s.deck&&{on:s.deck.on,br:s.deck.br};
     if(JSON.stringify(dk)!==JSON.stringify(data.dk)){ data.dk=dk; render(); }
     if(JSON.stringify(s.faces)!==JSON.stringify(data.faces)){ data.faces=s.faces; render(); }
+    if(s.locked!==data.locked){ data.locked=s.locked; render(); }
     if(s.active!==data.active||s.forced!==data.forced||s.mode!==data.mode||s.held!==data.held||
        s.master!==data.master||s.fmode!==data.fmode||s.hb!==data.hb){
       Object.assign(data,{active:s.active,forced:s.forced,mode:s.mode,held:s.held,master:s.master,fmode:s.fmode,hb:s.hb});
