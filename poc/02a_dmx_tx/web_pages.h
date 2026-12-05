@@ -719,8 +719,8 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Faders</h2>
     <div class="form-group">
-      <label for="start">Faders start at channel</label>
-      <div class="row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
+      <label for="start" style="text-align:center">Faders start at channel</label>
+      <div class="row" id="start-row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
         <button class="touch-button" style="min-height:52px;padding:10px 16px" onclick="setStart()">Set</button></div>
       <p class="hint" id="consHint" style="display:none;color:#f0c27b">The console is in control: the faders show what it's sending and can't be moved.</p>
       <p class="hint">Opens at the scenes' first channel. Changing it here moves only these faders, until you leave the page. Drag a fader by its round handle; touches elsewhere scroll the page. While dragging, move your finger away from the fader for finer control.</p>
@@ -749,7 +749,7 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <div class="form-group" style="flex:1;min-width:200px;margin:0">
         <label for="tslots">Channels per frame</label>
         <select id="tslots" onchange="setFrame()">
-          <option value="0">Automatic (24+)</option><option value="48">48 (like the 7016)</option>
+          <option value="0">Automatic (48, like the 7016)</option><option value="24">24</option>
           <option value="128">128</option><option value="512">512 (full)</option></select>
       </div>
       <div class="form-group" style="flex:1;min-width:200px;margin:0">

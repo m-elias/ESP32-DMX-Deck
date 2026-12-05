@@ -27,7 +27,9 @@ static constexpr uint32_t    CONSOLE_GAP_MS = 200;   // 2 console frames this cl
 static constexpr uint32_t    RETURN_MS   = 1000;  // no DMX this long (~28 console frames) in Console = back to Presets
 static constexpr uint32_t    STARTUP_LISTEN_MS = 1000;
 static constexpr int         MIN_CONSOLE_SLOTS = 8;
-static constexpr int         MIN_SLOTS   = 24;
+static constexpr int         MIN_SLOTS   = 24;    // shortest frame the DMX Test page can ask for
+static constexpr int         AUTO_SLOTS  = 48;    // normal frame: same length as the console's, since
+                                                  // some fixtures time effects (strobe) from the data
 
 static HardwareSerial uart(2);
 static portMUX_TYPE   mux = portMUX_INITIALIZER_UNLOCKED;
@@ -176,7 +178,8 @@ static void txTask(void *) {
       setMode(Mode::Console);
     }
 
-    const int slots = s_testSlots > s_highest ? s_testSlots : s_highest;
+    const int base  = s_testSlots ? s_testSlots : AUTO_SLOTS;
+    const int slots = base > s_highest ? base : s_highest;
     if (output()) {
       sendFrame(slots);
       frames++;
@@ -280,7 +283,7 @@ uint32_t inputAgeMs() {
 uint32_t inputBadFrames()    { return s_inBad; }
 uint32_t inputErrors()       { return s_inErr; }
 
-int   frameSlots()      { return s_testSlots > s_highest ? s_testSlots : s_highest; }
+int   frameSlots()      { const int b = s_testSlots ? s_testSlots : AUTO_SLOTS; return b > s_highest ? b : s_highest; }
 void  setTestFrame(int slots, int periodMs) {
   s_testSlots  = slots <= 0 ? 0 : constrain(slots, MIN_SLOTS, (int)UNIVERSE);
   s_testPeriod = periodMs <= 0 ? 0 : constrain(periodMs, 20, 100);
