@@ -19,6 +19,7 @@
 #include <atomic>
 #include "scenes.h"
 #include "dmx.h"
+#include "auth.h"
 
 namespace deck {
 
@@ -79,7 +80,11 @@ Face faceFor(int k) {
       strlcpy(f.text, "Lock", sizeof(f.text)); f.bg = 0x000000; f.fg = 0x3A3A3A;   // comes in Stage 5
       break;
     default:
-      if (con)                { strlcpy(f.text, "Console", sizeof(f.text)); f.bg = 0xB35A00; }
+      if (auth::approvalPending()) {          // someone is waiting to sign in: flash, press to allow
+        strlcpy(f.text, "Allow\nsign-in", sizeof(f.text));
+        f.bg = (millis() / 500) % 2 ? 0x1E7A46 : FN_BG;
+      }
+      else if (con)            { strlcpy(f.text, "Console", sizeof(f.text)); f.bg = 0xB35A00; }
       else if (scenes::held()) { strlcpy(f.text, "HELD", sizeof(f.text)); f.bg = 0x8A6A00; }
       else                     { strlcpy(f.text, "Status", sizeof(f.text)); }
       break;
@@ -509,7 +514,8 @@ static void onKey(int k) {
   else if (k == 8 || k == 9) { if (!con) scenes::masterStep(k == 9 ? 1 : -1); }
   else if (k == 10 || k == 11) brightnessStep(k == 11 ? 1 : -1);
   else if (k == 12) { if (!con) scenes::cycleFadeMode(); }
-  // 13 Lock and 14 Status: Stage 5 (lock; sign-in approval)
+  else if (k == 14) auth::approve("on the deck");      // Status key: allow a waiting sign-in
+  // 13 Lock: next
 }
 
 static void deckTask(void *) {

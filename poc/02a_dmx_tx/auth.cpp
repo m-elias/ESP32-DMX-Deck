@@ -198,15 +198,7 @@ void loop() {
     s_appr.state = 0;
     logf("passwords cleared, everyone signed out. Open the web page to set a new admin password.");
   }
-  if (!down && wasDown && held > 30 && held < 1500) {
-    std::lock_guard<std::mutex> lk(mtx);
-    if (s_appr.state == 1) {
-      strcpy(s_appr.tok, newSession(Role::Operator));
-      s_appr.state = 2;
-      s_appr.startMs = ms;
-      logf("approved at the device");
-    }
-  }
+  if (!down && wasDown && held > 30 && held < 1500) approve("with the approve button");
   wasDown = down;
 
   std::lock_guard<std::mutex> lk(mtx);
@@ -232,6 +224,16 @@ bool adminSet()            { std::lock_guard<std::mutex> lk(mtx); return s_admin
 bool operatorPasswordSet() { std::lock_guard<std::mutex> lk(mtx); return s_operHash.length(); }
 bool statusPublic()        { return s_statusPublic; }
 bool approvalPending()     { return s_appr.state == 1; }
+
+bool approve(const char *where) {
+  std::lock_guard<std::mutex> lk(mtx);
+  if (s_appr.state != 1) return false;
+  strcpy(s_appr.tok, newSession(Role::Operator));
+  s_appr.state = 2;
+  s_appr.startMs = millis();
+  logf("sign-in approved %s", where);
+  return true;
+}
 int  buttonStage()         { return s_buttonStage; }
 
 int sessionCount() {
@@ -308,7 +310,7 @@ String approvalStart(String &idOut) {
   s_appr.startMs = millis();
   s_appr.state = 1;
   idOut = s_appr.id;
-  logf("approval requested: press the approve button within %lu s", APPROVAL_WAIT_MS / 1000);
+  logf("approval requested: press the deck's Status key or the approve button within %lu s", APPROVAL_WAIT_MS / 1000);
   return String();
 }
 

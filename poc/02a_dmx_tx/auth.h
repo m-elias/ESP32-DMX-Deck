@@ -4,7 +4,7 @@
 // Roles:
 //   Admin    — password always required. Network, firmware, users.
 //   Operator — password (if the admin set one) OR approval by a press of the
-//              device's approve button (BOOT for now; the deck's IP key later).
+//              deck's Status key (shows "Allow sign-in") or the device's approve button (BOOT).
 //   None     — login page only, unless the admin turns on
 //              "Status visible without login".
 //
@@ -42,6 +42,9 @@ String loginPassword(const String &pw, AsyncWebServerResponse *res, Role &roleOu
 String approvalStart(String &idOut);
 String approvalPoll(const String &id, String &cookieOut);
 bool   approvalPending();          // for the LED / deck key
+// Approve the waiting sign-in (BOOT button or the deck's Status key).
+// `where` is for the log. Returns false if nothing was waiting.
+bool   approve(const char *where);
 
 // Approve button hold, for the LED: 0 not held, 1 held (<10 s),
 // 2 held 10-30 s (let go = clear passwords; keep holding = full reset).

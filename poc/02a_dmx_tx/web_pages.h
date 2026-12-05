@@ -535,7 +535,7 @@ const char LOGIN_PAGE[] PROGMEM = PAGE_HEAD("Sign in - " APP_NAME) R"rawliteral(
   </div>
   <div class="card" id="apprCard">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">No password?</h2>
-    <p class="hint" id="apprHint">Ask at the device: press this, then press the device's approve button within 60 seconds. Signs this device in as operator.</p>
+    <p class="hint" id="apprHint">Ask at the booth: press this, then press the flashing <b>Allow sign-in</b> key on the deck (or the device's approve button) within 60 seconds. Signs this device in as operator.</p>
     <button class="touch-button secondary" id="apprBtn" onclick="ask()">Ask for approval</button>
   </div>
   <div class="card" id="viewCard" style="display:none">
@@ -571,7 +571,7 @@ async function ask(){
   const t0=Date.now();
   const tick=async()=>{
     const left=60-Math.round((Date.now()-t0)/1000);
-    $('apprBtn').textContent='Waiting for the approve button… '+Math.max(left,0)+' s';
+    $('apprBtn').textContent='Waiting for Allow sign-in on the deck… '+Math.max(left,0)+' s';
     let st='pending';
     try{st=await (await fetch('/api/login/approve?id='+id,{cache:'no-store'})).text();}catch(e){}
     if(st=='approved'){ location.href=(next=='/'||ADMIN_PAGES.includes(next))?'/scenes':next; return; }
