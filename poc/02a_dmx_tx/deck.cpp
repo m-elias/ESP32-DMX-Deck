@@ -55,7 +55,7 @@ static void fmtDs(char *out, size_t n, uint16_t ds) {
   if (ds % 10) snprintf(out, n, "%u.%u s", ds / 10, ds % 10); else snprintf(out, n, "%u s", ds / 10);
 }
 
-Face faceFor(int k) {
+Face faceFor(int k, bool web) {
   Face f{}; f.bg = 0x000000; f.fg = 0xFFFFFF;
   const bool con = dmx::mode() == dmx::Mode::Console;
   if (k < 8) {
@@ -86,9 +86,11 @@ Face faceFor(int k) {
       strlcpy(f.text, "Lock", sizeof(f.text)); f.bg = 0x000000; f.fg = 0x3A3A3A;   // comes in Stage 5
       break;
     default:
-      if (s_clearedAt && millis() - s_clearedAt < 4000) { strlcpy(f.text, "Logins\ncleared", sizeof(f.text)); f.bg = 0x8E2B22; }
-      else if (auth::approvalPending()) {          // someone is waiting to sign in: flash, press to allow
-        strlcpy(f.text, "Allow\nsign-in", sizeof(f.text));
+      // Approving and the passwords message are for the person at the deck;
+      // the web page keeps showing the usual state on this key.
+      if (!web && s_clearedAt && millis() - s_clearedAt < 4000) { strlcpy(f.text, "Logins\ncleared", sizeof(f.text)); f.bg = 0x8E2B22; }
+      else if (!web && auth::approvalPending()) {  // someone is waiting to sign in: flash, press to allow
+        strlcpy(f.text, "Auth\nsign-in", sizeof(f.text));
         f.bg = (millis() / 1000) % 2 ? FN_BG : 0x1E7A46;   // green 1 s of every 2 s
       }
       else if (con)            { strlcpy(f.text, "Console", sizeof(f.text)); f.bg = 0xB35A00; }
@@ -105,7 +107,7 @@ String facesJson() {
   String j = "[";
   char c[24];
   for (int k = 0; k < KEYS; k++) {
-    const Face f = faceFor(k);
+    const Face f = faceFor(k, true);
     j += k ? ",[\"" : "[\"";
     for (const char *t = f.text; *t; t++) {
       if (*t == '\n') j += "\\n";

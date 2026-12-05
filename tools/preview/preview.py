@@ -96,8 +96,10 @@ def main():
                 page = ctx.new_page()
                 page.route_web_socket("**/ws", lambda ws: ws.send(json.dumps(WS_STATE)))
                 page.goto("http://dmx-deck.local" + PAGES[name])
+                if os.environ.get("EXTRA_CSS"):            # try out a style change without rebuilding
+                    page.add_style_tag(content=os.environ["EXTRA_CSS"])
                 page.wait_for_timeout(700)
-                out = SHOTS / f"{name}-{label}.png"
+                out = SHOTS / f"{name}-{label}{os.environ.get('SUFFIX', '')}.png"
                 page.screenshot(path=str(out), full_page=True)
                 print(out)
                 page.close()

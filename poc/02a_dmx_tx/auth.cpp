@@ -316,7 +316,7 @@ String approvalStart(String &idOut) {
   s_appr.startMs = millis();
   s_appr.state = 1;
   idOut = s_appr.id;
-  logf("approval requested: press Allow sign-in on the deck or the BOOT button within %lu s", APPROVAL_WAIT_MS / 1000);
+  logf("approval requested: press Auth sign-in on the deck or the BOOT button within %lu s", APPROVAL_WAIT_MS / 1000);
   return String();
 }
 

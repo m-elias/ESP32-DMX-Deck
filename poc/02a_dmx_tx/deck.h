@@ -28,7 +28,7 @@ struct Face {
   char text[28]; uint32_t bg, fg;
   bool operator==(const Face &o) const { return bg == o.bg && fg == o.fg && !strcmp(text, o.text); }
 };
-Face faceFor(int key);
+Face faceFor(int key, bool web = false);   // web: without the deck-only approval / reset messages
 String facesJson();             // all 15, for the web pages
 
 // Password reset from the deck (off unless an admin allows it): hold Lock +
