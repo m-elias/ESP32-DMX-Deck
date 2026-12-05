@@ -28,7 +28,7 @@
 //     (listens 1 s first, then Console).
 //  5. Repeat power/unplug cycles: at most one blip at each hand-over.
 //
-// Stage 2b test plan (console, e.g. the 7016, on the DMX line; Output OFF):
+// Stage 2b test plan (a console on the DMX line; Output OFF):
 //  1. DMX Test > DMX input: Signal "receiving", ~20-44 frames/s, channels
 //     per frame shown (a 512-channel console shows 512).
 //  2. Move console faders: the 16 input bars follow. Errors stay ~0.

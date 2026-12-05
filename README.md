@@ -2,153 +2,174 @@
 
 A volunteer-friendly DMX lighting preset controller. An ESP32 with an
 isolated DMX shield sits in the DMX line next to an existing lighting
-console. An Elgato Stream Deck MK.2 provides one-touch scene buttons, and a
-phone-friendly web UI handles setup.
+console. An Elgato Stream Deck MK.2 gives one-touch scene keys, and a
+phone-friendly web page mirrors the deck and handles setup.
 
-When the console is switched on, the box detects its DMX and steps aside
-(listen-only). When the console goes quiet, the box takes over again.
+When the console is switched on, the box detects its DMX at once and steps
+aside (listen-only). When the console goes quiet, the box takes over again,
+holding the console's last look by default.
 
 ## Hardware
 
 | Part | Notes |
 |---|---|
-| Adafruit ESP32-S3 Feather, 4 MB flash / 2 MB PSRAM (#5477) | Final build — USB host for the Stream Deck |
-| SparkFun ESP32 Thing Plus (original, micro-USB) | Development board for the web UI + DMX stages |
-| SparkFun ESP32 Thing Plus DMX to LED Shield (DEV-15110) | Isolated half-duplex RS-485, XLR-3 in/out (wired in parallel) |
-| Elgato Stream Deck MK.2 | 15 LCD keys |
-| 5 V 3 A supply | Into the shield's 5 V screw terminal; powers everything |
+| Adafruit ESP32-S3 Feather, 4 MB flash / 2 MB PSRAM (#5477) | The board to use: its USB-C port hosts the Stream Deck |
+| SparkFun ESP32 Thing Plus DMX to LED Shield (DEV-15110) | Isolated half-duplex RS-485, XLR-3 in/out (wired in parallel). Feather-compatible pinout |
+| Elgato Stream Deck MK.2 | 15 LCD keys, into the Feather's USB-C port (the deck's own USB-C cable works) |
+| 5 V supply, **2 A or more** | Into the shield's 5 V screw terminal; powers the board and the deck. 1.2 A is not enough |
+
+Another ESP32-S3 board with a USB-C port that can act as a USB host should
+work too (pins are set in `dmx.cpp`).
+
+**Without a Stream Deck:** the firmware also builds for the original
+SparkFun ESP32 Thing Plus (micro-USB). Everything works except the deck:
+scenes run from the web page.
 
 > ⚠️ Never connect a computer to the Feather's USB-C while the 5 V supply is
 > connected. Do the first flash with the supply disconnected; after that,
-> update over Wi-Fi.
+> update over Wi-Fi. Once the firmware runs, the USB-C port belongs to the
+> deck and the USB serial log stops about 0.3 s after start-up.
+
+> On the Feather S3 the shield's EN pin lands on GPIO43 (the chip's boot
+> serial output). The firmware drives it low first thing, and keeps it
+> latched low through planned restarts and while the console is in
+> control, so the only possible glitch is a fraction of a second at cold
+> power-up.
 
 ## Repository layout
 
 ```
-tools/preview/  Screenshot the web pages with sample data (see its README)
-poc/        Proof-of-concept sketches, one per development step
-            (01c_login has the reusable Wi-Fi / update / sign-in core;
-            project names are in its app_config.h)
-firmware/   The combined firmware (from Stage 5)
-scripts/    build.sh, pinned core version, library list
-.github/    CI: builds every sketch, publishes releases on v* tags
+poc/          Sketches, one per development stage. The current firmware is
+              poc/02a_dmx_tx (01c_login has the reusable Wi-Fi / update /
+              sign-in core; project names are in app_config.h)
+tools/preview Screenshot the web pages with sample data (see its README)
+scripts/      build.sh, pinned core version, library list
+.github/      CI: builds every sketch, publishes releases on v* tags
 ```
-
-Each sketch folder has a `boards.txt` listing the boards it builds for
-(`thingplus`, `feather-s3`).
 
 ## Building
 
 Requires [arduino-cli](https://arduino.github.io/arduino-cli/) with the
-ESP32 core version in `scripts/core-version.txt`.
+ESP32 core version in `scripts/core-version.txt` and the libraries in
+`scripts/libraries.txt`.
 
 ```
-scripts/build.sh poc/00_hello thingplus
+scripts/build.sh poc/02a_dmx_tx feather-s3 v0.9.3
 ```
 
 Outputs in `build/`:
 
-- `*-ota.bin` — app only, for updating over Wi-Fi on the Firmware page. Keeps all settings.
-- `*-usb.bin` — complete flash image (bootloader + partition table + app, the
-  "merged" image) to write at address `0x0` over USB. Resets all settings.
+- `*-ota.bin`: app only, for updating over Wi-Fi on the Firmware / Backup page. Keeps all settings.
+- `*-usb.bin`: complete flash image (bootloader + partition table + app) to
+  write at address `0x0` over USB. Resets all settings.
+
+The Feather S3 build uses the `min_spiffs` partitions (two 1.9 MB app
+slots, so updates over Wi-Fi work) and Hardware CDC USB mode (the USB OTG
+controller is left free to host the deck).
 
 ## First flash / full reset over USB
 
 > USB flashing the `-usb.bin` writes the whole flash, so it **resets all
-> settings** (Wi-Fi, device name, and later scenes and passwords). Use it
-> for the first install or a complete reset. For normal updates use the
-> Firmware page, which keeps your settings.
+> settings**. For normal updates use the Firmware / Backup page.
 
-Use Chrome or Edge on a computer:
+Use Chrome or Edge on a computer, with the 5 V supply disconnected:
 
-1. Open [ESP Tool (esptool-js)](https://espressif.github.io/esptool-js/) and click **Connect**, then pick the board's serial port.
-2. Add the `*-usb.bin` file at address `0x0` and click **Program**.
-3. Use the page's console (115200 baud) to watch the serial output.
+1. Hold **BOOT**, tap **RESET**, release BOOT (download mode).
+2. Open [ESP Tool (esptool-js)](https://espressif.github.io/esptool-js/), click **Connect** and pick the board's port. Check the log says **ESP32-S3**.
+3. Add the `*-usb.bin` file at address `0x0` and click **Program**, then tap RESET.
 
-The Arduino IDE also works if you prefer.
-
-## Wi-Fi setup
+## Setup
 
 On first boot (or when the saved network can't be reached for 30 s) the
-device starts an open setup hotspot named `DMX-Deck-XXXX` (no password;
-`XXXX` is the end of the board's MAC address). Join it, then open
-`http://192.168.4.1/`. Some phones and laptops also pop up the setup page
-on their own, but don't count on it (see Known issues).
+device starts an open setup hotspot named `DMX-Deck-XXXX`. Join it and open
+`http://192.168.4.1/`.
 
-The first page asks you to **create the admin password**, then pick your
-network on the Network page. After that the device is at
-`http://dmx-deck.local/` (the name can be changed).
+- **Create the admin password**, then pick your network on the Network page.
+  After that the device is at `http://dmx-deck.local/` (the name can be changed).
+- **Replacing a device?** The setup page can restore a backup file instead.
+  If the backup includes the passwords and Wi-Fi, the new device comes up
+  ready to use.
 
 When several access points share the network name, the device joins the
-strongest. While connected with a weak signal it checks every minute and
-moves to an access point that is clearly stronger; after a 10 s dropout it
-rejoins through the strongest one still on the air.
+strongest, and moves to a clearly stronger one if its signal gets weak.
+
+## Using it
+
+**Stream Deck and Scenes page** (same 15 keys, kept in step):
+
+```
+Scene 1  Scene 2  Scene 3  Scene 4  Scene 5
+Scene 6  Scene 7  Scene 8  Master-  Master+
+Deck -   Deck +   Fade     Lock     Status
+```
+
+- **Scenes:** recall with the scene's fade (the active one is green). Scene 1 is Off.
+- **Master −/+:** scales the whole stage. **Fade:** cycles Fast / Normal / Slow.
+- **Deck −/+:** backlight, up to the maximum set in Settings (default 50 %).
+- **Lock:** hold 2 s to lock or unlock. Locked: scenes, Master and Fade do
+  nothing on the deck and for operators on the web. Admins can unlock from
+  the Scenes page. Survives a restart.
+- **Status:** shows Console / HELD; flashes **Auth sign-in** while someone
+  waits to sign in (press it to let them in).
+- When the console stops sending, the deck blinks its backlight as it takes over.
+
+**Settings** (admin): scenes' first DMX channel, fades, console hand-off,
+channel names, accent colour, Stream Deck brightness limit, factory reset.
+
+**DMX Test** (admin): output status, console signal, 16 faders, channel
+walk, Stream Deck status and USB log.
 
 ## Sign-in
 
 | Role | How to sign in | Can do |
 |------|----------------|--------|
-| Admin | Admin password | Everything: network, firmware, users |
-| Operator | Operator password (optional), or **Ask for approval** and press the device's approve button within 60 s | Status now; scenes and the Live page later |
+| Admin | Admin password | Everything |
+| Operator | Operator password (optional), or **Ask at the booth** and press **Auth sign-in** on the deck within 20 s | Scenes page; edit the scenes an admin allows |
 | Not signed in | — | Sign-in page only, or read-only status if the admin turns that on |
 
 - Sign-ins are remembered per browser for 30 days from last use (16 at most).
-  Each address (`.local` name or IP) is a separate sign-in.
-- **Users & Sign-in** page (admin): operator password, status without
-  sign-in, number of signed-in devices, **Sign out all devices**, change the
-  admin password, **Factory reset**.
 - Five wrong passwords pause sign-in for 30 s.
-- The web pages use plain HTTP: keep the device on a staff/AV network, not
-  guest Wi-Fi.
+- The pages use plain HTTP: keep the device on a staff/AV network, not guest Wi-Fi.
 
-### Approve button (BOOT for now)
+**Forgotten admin password:** re-flash over USB and restore a backup. Or,
+if an admin turned on **Settings › Stream Deck › Allow password reset from
+the deck**: hold **Lock + Status** while switching the device on, for about
+15 s. That clears the passwords; Wi-Fi, scenes and settings stay.
+(The board's BOOT button does the same if you can reach it: hold 10–30 s
+to clear passwords, 30 s for a factory reset.)
 
-| Press | Result |
-|-------|--------|
-| Short press | Approves the waiting sign-in request |
-| Hold 10–30 s, then let go | Clears all passwords and signs everyone out. Wi-Fi and other settings are kept |
-| Hold 30 s | Factory reset: erases every setting and restarts with the open setup hotspot |
+## Updates and backups
 
-The LED is solid while the button is held and blinks fast after 10 s.
+**Firmware / Backup** page:
 
-## Updating over Wi-Fi
+- **Install an update:** choose the `-ota.bin` file. The device restarts into
+  it and confirms it after 30 s of normal running; if it crashes before
+  then, it goes back to the previous version. **Switch back** is also there.
+- **Backup & restore:** one JSON file with scenes, channel names and
+  settings; optionally Wi-Fi, device name and passwords (the passwords are
+  stored scrambled, but the Wi-Fi password is plain text).
 
-Open the **Firmware** page, choose the `-ota.bin` file and tap
-**Upload & install**. The device restarts into the new version and confirms
-it after 30 s of normal running. If the new firmware crashes or resets
-before then, the device automatically goes back to the previous version.
-The Firmware page also offers **Switch back** to the previous version.
-
-Updates keep all settings, passwords and sign-ins. The upload needs the
-admin sign-in, and is rejected if the file isn't DMX-Deck firmware, is the
-`-usb.bin` USB image, or was built for a different ESP32 model.
+Settings are kept in the ESP32's settings storage (NVS). A setting new
+firmware doesn't know is ignored; a setting it has never saved uses its default.
 
 ## Known issues
 
-- **No automatic "Sign in to network" pop-up on recent Android** (seen on
-  Android 17 / Galaxy S24). The hotspot answers every DNS lookup with its
-  own address and redirects the usual OS check URLs (`/generate_204`,
-  `/hotspot-detect.html`, `/connecttest.txt`, ...), and also answers RFC 8908
-  captive-portal API requests, but this Android version reports
-  "connected without internet" and never shows the prompt. Opening
-  `http://192.168.4.1/` by hand always works, and Windows shows its
-  sign-in page once it has no other internet connection. Build with `-DCAPTIVE_DIAG=1`
-  to log every DNS lookup and HTTP request on the hotspot if you want to
-  dig into it — contributions welcome.
+- **No automatic "Sign in to network" pop-up on recent Android** for the
+  setup hotspot. Open `http://192.168.4.1/` by hand.
 
 ## Development stages
 
-0. Toolchain + hello sketch ✅
-1. Web UI, Wi-Fi (with fallback hotspot), OTA updates, settings, sign-in ✅
-2. DMX transmit, listen, gap-listening, automatic console hand-off, fades ← **next**
-3. Stream Deck over USB host (S3 only)
-4. Port to the ESP32-S3 Feather
-5. Integration, one feature at a time, then a soak test
+0. Toolchain ✅
+1. Web UI, Wi-Fi, updates over Wi-Fi, settings, sign-in ✅
+2. DMX send/listen, automatic console hand-off, scenes and fades ✅
+3. Stream Deck over USB host on the ESP32-S3 ✅
+4. Lock key, venue testing ← **now**
+5. Soak test, enclosure
 
 ## Licence
 
-GPL-3.0-or-later — see [LICENSE](LICENSE). Uses esp_dmx (MIT), JPEGENC
-(Apache-2.0), ESPAsyncWebServer (LGPL-3.0) and the Arduino-ESP32 core
+GPL-3.0-or-later — see [LICENSE](LICENSE). Uses JPEGENC (Apache-2.0),
+Adafruit GFX (BSD), ESPAsyncWebServer (LGPL-3.0) and the Arduino-ESP32 core
 (LGPL-2.1). The web UI styling is adapted from the AgOpenGPS
 [Firmware_Teensy_AiO](https://github.com/m-elias/Firmware_Teensy_AiO_26)
 touch-friendly pages (GPLv3, © AOG Group).

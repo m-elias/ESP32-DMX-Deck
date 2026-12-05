@@ -496,7 +496,7 @@ const char SETUP_PAGE[] PROGMEM = PAGE_HEAD("Setup - " APP_NAME) R"rawliteral(
     <input type="file" id="rsFile" accept=".json,application/json" style="display:none" onchange="restore(this.files[0]);this.value=''">
     <p class="ed-note" id="rsNote"></p>
   </div>
-  <div class="info"><p>Keep it safe. A forgotten admin password means re-flashing the device over USB and restoring a backup, unless an admin allows a reset from the deck (Settings &gt; Device).</p></div>
+  <div class="info"><p>Keep it safe. A forgotten admin password means re-flashing the device over USB and restoring a backup, unless an admin allows a reset from the deck (Settings &gt; Stream Deck).</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -647,7 +647,7 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
       <input type="password" id="nw2" maxlength="64" autocomplete="new-password"></div>
     <button class="touch-button" onclick="setAdmin()">Change admin password</button>
   </div>
-  <div class="info"><p>Forgot the admin password? If <a href="/settings#device" style="color:inherit;text-decoration:underline">Settings &gt; Device</a> allows it, hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, for about 15 seconds. Otherwise: re-flash over USB and restore a backup.</p></div>
+  <div class="info"><p>Forgot the admin password? If <a href="/settings#deckcard" style="color:inherit;text-decoration:underline">Settings &gt; Stream Deck</a> allows it, hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, for about 15 seconds. Otherwise: re-flash over USB and restore a backup.</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -749,13 +749,13 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <div class="form-group" style="flex:1;min-width:200px;margin:0">
         <label for="tslots">Channels per frame</label>
         <select id="tslots" onchange="setFrame()">
-          <option value="0">Automatic (48, like the 7016)</option><option value="24">24</option>
+          <option value="0">Automatic (48, like most consoles)</option><option value="24">24</option>
           <option value="128">128</option><option value="512">512 (full)</option></select>
       </div>
       <div class="form-group" style="flex:1;min-width:200px;margin:0">
         <label for="tper">Frame every</label>
         <select id="tper" onchange="setFrame()">
-          <option value="0">30 ms (automatic)</option><option value="35">35 ms (like the 7016)</option>
+          <option value="0">30 ms (automatic)</option><option value="35">35 ms (~29 per second)</option>
           <option value="25">25 ms</option><option value="40">40 ms</option></select>
       </div>
     </div>
@@ -1061,7 +1061,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <button class="touch-button secondary" onclick="resetAccent()">Default</button>
     </div>
   </div>
-  <div class="card">
+  <div class="card" id="deckcard">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Stream Deck</h2>
     <div class="form-group">
       <label for="maxBright">Maximum brightness (%)</label>
