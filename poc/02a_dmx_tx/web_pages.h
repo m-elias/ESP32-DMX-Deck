@@ -487,7 +487,7 @@ const char SETUP_PAGE[] PROGMEM = PAGE_HEAD("Setup - " APP_NAME) R"rawliteral(
     <input type="file" id="rsFile" accept=".json,application/json" style="display:none" onchange="restore(this.files[0]);this.value=''">
     <p class="ed-note" id="rsNote"></p>
   </div>
-  <div class="info"><p>Forgot it later? Hold the BOOT button on the device's board for 10 seconds to clear the passwords (Wi-Fi and other settings are kept), or 30 seconds to erase everything.</p></div>
+  <div class="info"><p>Forgot it later? On the deck, hold <b>Lock</b> and <b>Status</b> together for 10 seconds to clear the passwords. Wi-Fi, scenes and other settings are kept.</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -535,7 +535,7 @@ const char LOGIN_PAGE[] PROGMEM = PAGE_HEAD("Sign in - " APP_NAME) R"rawliteral(
   </div>
   <div class="card" id="apprCard">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">No password?</h2>
-    <p class="hint" id="apprHint">Ask at the booth: press this, then press the flashing <b>Allow sign-in</b> key on the deck (or the BOOT button on the device's board) within 20 seconds. Signs this device in as operator.</p>
+    <p class="hint" id="apprHint">Ask at the booth: press this, then press the flashing <b>Allow sign-in</b> key on the deck within 20 seconds. Signs this device in as operator.</p>
     <button class="touch-button secondary" id="apprBtn" onclick="ask()">Ask for approval</button>
   </div>
   <div class="card" id="viewCard" style="display:none">
@@ -633,7 +633,7 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
       <input type="password" id="nw2" maxlength="64" autocomplete="new-password"></div>
     <button class="touch-button" onclick="setAdmin()">Change admin password</button>
   </div>
-  <div class="info"><p>Forgot the admin password? Hold the BOOT button on the device's board for 10 seconds to clear all passwords and sign everyone out; Wi-Fi and other settings are kept. Keep holding to 30 seconds to erase everything (or use <a href="/settings#device" style="color:inherit;text-decoration:underline">Factory reset on the Settings page</a>).</p></div>
+  <div class="info"><p>Forgot the admin password? On the deck, hold <b>Lock</b> and <b>Status</b> together for 10 seconds. That clears all passwords and signs everyone out; Wi-Fi, scenes and other settings are kept.</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -698,6 +698,21 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <div class="status-item"><span>Console frames/s · channels</span><span id="inFps">…</span></div>
       <div class="status-item"><span>Other frames / errors</span><span id="inErr">…</span></div>
     </div>
+    <div class="row" style="gap:12px;flex-wrap:wrap;margin-top:14px">
+      <div class="form-group" style="flex:1;min-width:200px;margin:0">
+        <label for="tslots">Channels per frame (test)</label>
+        <select id="tslots" onchange="setFrame()">
+          <option value="0">Automatic (24 or more)</option><option value="48">48 (like the 7016)</option>
+          <option value="128">128</option><option value="512">512 (full)</option></select>
+      </div>
+      <div class="form-group" style="flex:1;min-width:200px;margin:0">
+        <label for="tper">Frame every (test)</label>
+        <select id="tper" onchange="setFrame()">
+          <option value="0">30 ms (automatic)</option><option value="35">35 ms (~29/s, like the 7016)</option>
+          <option value="25">25 ms</option><option value="40">40 ms</option></select>
+      </div>
+    </div>
+    <p class="hint">For fixtures that act differently with another frame shape (e.g. strobe timing). Back to automatic after a restart.</p>
     <p class="hint">Sends automatically, and stops by itself whenever a console is sending on the same line (Console mode). Switching this off forces sending off for troubleshooting, until it's switched back on or the device restarts.</p>
   </div>
 
@@ -766,6 +781,7 @@ setInterval(()=>{
   if(!ws||ws.readyState!==1) return;
   for(const ch in pending){ ws.send(ch+'='+pending[ch]); delete pending[ch]; }
 },40);
+function setFrame(){ act('/api/dmx/frame',{slots:$('tslots').value,period:$('tper').value}); }
 function show(s){
   if(!st||st.start!=s.start){ build(s.start); if(document.activeElement!==$('start')) $('start').value=s.start; }
   st=s;
@@ -774,6 +790,8 @@ function show(s){
     s.mode=='off'?'<span class="badge warn">Forced off</span>':'<span class="badge ok">Presets</span>';
   $('fps').textContent=s.on?s.fps.toFixed(1):'—';
   $('slots').textContent=s.slots;
+  if(document.activeElement!==$('tslots')) $('tslots').value=String(s.tslots||0);
+  if(document.activeElement!==$('tper')) $('tper').value=String(s.tper||0);
   // In Console mode the faders show the console's levels, read-only.
   const con=s.mode=='console';
   $('consHint').style.display=con?'':'none';
@@ -1024,7 +1042,6 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Device</h2>
     <p class="hint">Factory reset erases every setting: Wi-Fi, device name, passwords, sign-ins, scenes and channel names. The firmware stays. The device restarts with its open setup hotspot.</p>
     <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
-    <p class="hint">Without the web page: hold the BOOT button on the device's board for 30 seconds. The light stays on, then blinks fast after 10 s; let go between 10 and 30 s to clear only the passwords.</p>
   </div>
   </div>
   </div>

@@ -190,20 +190,17 @@ void loop() {
     settings::factoryReset();            // does not return
   }
   s_buttonStage = !down ? 0 : held >= RESET_HOLD_MS ? 2 : 1;
-  if (!down && wasDown && held >= RESET_HOLD_MS) {
-    std::lock_guard<std::mutex> lk(mtx);
-    prefs.remove("admin"); prefs.remove("oper");
-    s_adminHash = ""; s_operHash = "";
-    clearSessions();
-    s_appr.state = 0;
-    logf("passwords cleared, everyone signed out. Open the web page to set a new admin password.");
-  }
+  if (!down && wasDown && held >= RESET_HOLD_MS) clearPasswords("with the BOOT button");
   if (!down && wasDown && held > 30 && held < 1500) approve("with the BOOT button");
   wasDown = down;
 
   std::lock_guard<std::mutex> lk(mtx);
-  if (s_appr.state == 1 && ms - s_appr.startMs > APPROVAL_WAIT_MS) { s_appr.state = 0; logf("approval request expired"); }
-  if (s_appr.state == 2 && ms - s_appr.startMs > PICKUP_WAIT_MS)  { s_appr.state = 0; }
+  // Signed, and read under the lock: a request or approval from another task
+  // (web, deck) can set startMs after `ms` was taken above. Unsigned, that
+  // wrapped to a huge age and cancelled it at once ("not approved in time").
+  const int32_t age = (int32_t)(millis() - s_appr.startMs);
+  if (s_appr.state == 1 && age > (int32_t)APPROVAL_WAIT_MS) { s_appr.state = 0; logf("approval request expired"); }
+  if (s_appr.state == 2 && age > (int32_t)PICKUP_WAIT_MS)  { s_appr.state = 0; }
 
   // Expire unused sessions and save last-seen dates (at most daily per session).
   static uint32_t lastHousekeep = 0;
@@ -224,6 +221,15 @@ bool adminSet()            { std::lock_guard<std::mutex> lk(mtx); return s_admin
 bool operatorPasswordSet() { std::lock_guard<std::mutex> lk(mtx); return s_operHash.length(); }
 bool statusPublic()        { return s_statusPublic; }
 bool approvalPending()     { return s_appr.state == 1; }
+
+void clearPasswords(const char *where) {
+  std::lock_guard<std::mutex> lk(mtx);
+  prefs.remove("admin"); prefs.remove("oper");
+  s_adminHash = ""; s_operHash = "";
+  clearSessions();
+  s_appr.state = 0;
+  logf("passwords cleared %s, everyone signed out. Open the web page to set a new admin password.", where);
+}
 
 bool approve(const char *where) {
   std::lock_guard<std::mutex> lk(mtx);

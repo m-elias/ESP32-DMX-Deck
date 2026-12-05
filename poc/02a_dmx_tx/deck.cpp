@@ -41,6 +41,7 @@ void brightnessStep(int dir) {
 }
 
 constexpr int KEYS = 15;
+uint32_t s_clearedAt = 0;          // when the deck cleared the passwords (shown on Status)
 
 
 constexpr uint32_t FN_BG = 0x1F2A38, DIM = 0x4A4F57;
@@ -80,7 +81,8 @@ Face faceFor(int k) {
       strlcpy(f.text, "Lock", sizeof(f.text)); f.bg = 0x000000; f.fg = 0x3A3A3A;   // comes in Stage 5
       break;
     default:
-      if (auth::approvalPending()) {          // someone is waiting to sign in: flash, press to allow
+      if (s_clearedAt && millis() - s_clearedAt < 4000) { strlcpy(f.text, "Logins\ncleared", sizeof(f.text)); f.bg = 0x8E2B22; }
+      else if (auth::approvalPending()) {          // someone is waiting to sign in: flash, press to allow
         strlcpy(f.text, "Allow\nsign-in", sizeof(f.text));
         f.bg = (millis() / 1000) % 2 ? FN_BG : 0x1E7A46;   // green 1 s of every 2 s
       }
@@ -224,6 +226,7 @@ static uint8_t  s_ifc = 0, s_epIn = 0, s_epOut = 0;
 static usb_transfer_t *s_inX = nullptr, *s_outX = nullptr, *s_ctlX = nullptr;
 static SemaphoreHandle_t s_outDone, s_ctlDone;
 static std::atomic<bool> s_ready{false}, s_inBusy{false}, s_pollKeys{false};
+extern uint32_t s_clearedAt;
 static TaskHandle_t s_clientTask = nullptr;
 static uint16_t s_prevKeys = 0;
 
@@ -560,6 +563,18 @@ static void deckTask(void *) {
       continue;                         // drain events (presses) first
     }
     if (!s_ready) continue;
+
+    // Lock + Status held together for 10 s: clear the passwords (forgot the
+    // admin password, and the board's BOOT button is inside the enclosure).
+    static uint32_t comboAt = 0;
+    constexpr uint16_t COMBO = (1u << 13) | (1u << 14);
+    if ((s_keysDown & COMBO) == COMBO) {
+      if (!comboAt) comboAt = millis();
+      else if (comboAt != 1 && millis() - comboAt >= 10000) {
+        auth::clearPasswords("on the deck (Lock + Status held 10 s)");
+        s_clearedAt = millis(); comboAt = 1;           // once per hold
+      }
+    } else comboAt = 0;
 
     // Polling: ask for the key report over the control channel (HID GET_REPORT, input).
     static uint32_t pollAt = 0;

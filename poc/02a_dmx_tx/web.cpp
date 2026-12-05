@@ -169,7 +169,8 @@ static String dmxJson() {
   j += ",\"hb\":" + String(dmx::handbacks());
   j += ",\"start\":" + String(s_dmxStart);
   j += ",\"walk\":" + String(dmx::walkChannel());
-  j += ",\"slots\":" + String(dmx::frameSlots());
+  j += ",\"slots\":" + String(dmx::frameSlots()) + ",\"tslots\":" + String(dmx::testSlots()) +
+       ",\"tper\":" + String(dmx::testPeriodMs());
   j += ",\"fps\":" + String(dmx::framesPerSecond(), 1);
   j += ",\"levels\":[";
   for (int i = 0; i < 16; i++) { if (i) j += ','; j += String(dmx::get(s_dmxStart + i)); }
@@ -249,6 +250,9 @@ static void addDmxRoutes() {
   });
   server.on("/api/dmx/all", HTTP_POST, [](AsyncWebServerRequest *r) {
     dmx::setAll((uint8_t)constrain(intArg(r, "v", 0), 0, 255)); sendJson(r, dmxJson());
+  });
+  server.on("/api/dmx/frame", HTTP_POST, [](AsyncWebServerRequest *r) {
+    dmx::setTestFrame(intArg(r, "slots", 0), intArg(r, "period", 0)); sendJson(r, dmxJson());
   });
   server.on("/api/dmx/start", HTTP_POST, [](AsyncWebServerRequest *r) {
     s_dmxStart = constrain(intArg(r, "ch", 1), 1, dmx::UNIVERSE - 15);

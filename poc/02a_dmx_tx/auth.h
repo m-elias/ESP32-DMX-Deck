@@ -45,6 +45,10 @@ bool   approvalPending();          // for the LED / deck key
 // Approve the waiting sign-in (BOOT button or the deck's Status key).
 // `where` is for the log. Returns false if nothing was waiting.
 bool   approve(const char *where);
+// Forgot the admin password: clear both passwords and sign everyone out
+// (Wi-Fi and other settings stay). Physical access only: BOOT held 10-30 s,
+// or the deck's Lock + Status keys held together for 10 s.
+void   clearPasswords(const char *where);
 
 // Approve button hold, for the LED: 0 not held, 1 held (<10 s),
 // 2 held 10-30 s (let go = clear passwords; keep holding = full reset).
