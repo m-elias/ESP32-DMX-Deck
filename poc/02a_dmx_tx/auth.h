@@ -4,7 +4,7 @@
 // Roles:
 //   Admin    — password always required. Network, firmware, users.
 //   Operator — password (if the admin set one) OR approval by a press of the
-//              deck's Status key (shows "Allow sign-in") or the device's approve button (BOOT).
+//              deck's Status key (shows "Auth sign-in") or the device's approve button (BOOT).
 //   None     — login page only, unless the admin turns on
 //              "Status visible without login".
 //
