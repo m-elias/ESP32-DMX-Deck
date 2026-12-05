@@ -28,7 +28,7 @@
 //     (listens 1 s first, then Console).
 //  5. Repeat power/unplug cycles: at most one blip at each hand-over.
 //
-// Stage 2b test plan (console, e.g. the 7016, on the DMX line; Output OFF):
+// Stage 2b test plan (a console on the DMX line; Output OFF):
 //  1. DMX Test > DMX input: Signal "receiving", ~20-44 frames/s, channels
 //     per frame shown (a 512-channel console shows 512).
 //  2. Move console faders: the 16 input bars follow. Errors stay ~0.
@@ -132,9 +132,8 @@ static void updateLed() {
 void setup() {
   Serial.begin(115200);
   pinMode(LED_BUILTIN, OUTPUT);
-  uint32_t t0 = millis();
-  while (!Serial && millis() - t0 < 3000) delay(10);
-  delay(300);
+  // No waiting for a USB serial monitor: on the S3 the USB port is the deck's,
+  // and waiting here held up the lights and the deck by over 3 s.
   Serial.print("\r\n========================================\r\n");
   Serial.printf(" " APP_BANNER "  |  Stage 2d: DMX with console hand-off\r\n Firmware: %s\r\n", FW_VERSION);
   Serial.print("========================================\r\n");
@@ -154,6 +153,7 @@ void loop() {
   ota::loop(web::started());
   auth::loop();
   web::loop();
+  scenes::loop();
   updateLed();
 
 #ifdef OTA_TEST_CRASH

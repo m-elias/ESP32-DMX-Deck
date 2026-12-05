@@ -13,6 +13,10 @@
 
 namespace keys {
 
+static volatile int s_corner = 10;
+void setCorner(int r) { s_corner = constrain(r, 0, 24); }
+int  corner() { return s_corner; }
+
 static constexpr int MARGIN = 3;                 // keep text off the rounded key edge
 static constexpr int MAXW = SIZE - 2 * MARGIN;
 
@@ -101,7 +105,10 @@ size_t draw(const char *text, uint32_t bgRgb, uint32_t fgRgb, bool flip, uint8_t
 
   const uint16_t bg = rgb565(bgRgb);
   const uint16_t fg = rgb565(fgRgb);
-  s_canvas->fillScreen(bg);
+  if (s_corner > 0 && bgRgb != 0x000000) {        // rounded tile, 2 px in from the edge
+    s_canvas->fillScreen(0x0000);
+    s_canvas->fillRoundRect(2, 2, SIZE - 4, SIZE - 4, s_corner, bg);
+  } else s_canvas->fillScreen(bg);
   s_canvas->setTextColor(fg);
   s_canvas->setTextWrap(false);
 

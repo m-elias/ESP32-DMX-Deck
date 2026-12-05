@@ -23,18 +23,19 @@ SCENE_NAMES = ["Off", "Sunday band", "Full Stage", "Pulpit only", "Pulpit w/ceil
 SCENES = [{"n": i + 1, "name": nm, "levels": [0] * 16 if i == 0 else LEVELS, "fade": None,
            "op": i >= 2, "edit": i > 0 and (ROLE == "admin" or i >= 2)} for i, nm in enumerate(SCENE_NAMES)]
 CONSOLE = MODE == "console"
+LOCKED = os.environ.get("LOCKED") == "1"
 
 # The deck's key faces, as the device sends them (text, background, text colour).
 def faces():
     f = []
     for i, nm in enumerate(SCENE_NAMES):
-        if CONSOLE: f.append([nm, "#101010", "#5a5a5a"])
+        if CONSOLE or LOCKED: f.append([nm, "#101010", "#5a5a5a"])
         elif i + 1 == 3: f.append([nm, "#2ecc71", "#000000"])
         else: f.append([nm, "#000000", "#ffffff"])
-    dim = "#4a4f57" if CONSOLE else "#ffffff"
+    dim = "#4a4f57" if CONSOLE or LOCKED else "#ffffff"
     f += [["Master -\n100%", "#1f2a38", dim], ["Master +\n100%", "#1f2a38", dim],
           ["Deck -\n60%", "#1f2a38", "#ffffff"], ["Deck +\n60%", "#1f2a38", "#ffffff"],
-          ["Fade\nScene", "#1f2a38", dim], ["Lock", "#000000", "#3a3a3a"],
+          ["Fade\nScene", "#1f2a38", dim], ["Locked", "#9c2a1e", "#ffffff"] if LOCKED else ["Lock", "#1f2a38", "#ffffff"],
           ["Console", "#b35a00", "#ffffff"] if CONSOLE else ["Status", "#1f2a38", "#ffffff"]]
     return f
 
@@ -45,9 +46,11 @@ API = {
     "/api/me": {"role": ROLE, "adminSet": True, "statusPublic": False, "operatorPassword": False, "sessions": 3},
     "/api/settings/dmx": SETTINGS,
     "/api/settings/ui": {"accent": "#4a8fcc", "default": "#4a8fcc"},
+    "/api/settings/deck": {"maxBright": 50},
+    "/api/settings/recovery": {"deckReset": False},
     "/api/scenes": {"role": ROLE, "output": not CONSOLE, "forced": False, "active": 0 if CONSOLE else 3, "sv": 1,
                     "master": 100, "fmode": "Normal", "mode": MODE, "held": False, "hb": 0,
-                    "settings": SETTINGS, "stage": LEVELS, "scenes": SCENES, "faces": faces()},
+                    "settings": SETTINGS, "stage": LEVELS, "scenes": SCENES, "faces": faces(), "locked": LOCKED},
     "/api/fw": {"version": "preview", "built": "Dec 2 2026 20:00:00", "chip": "ESP32-D0WD", "pendingVerify": False,
                 "running": {"label": "app0", "version": "preview", "state": "valid"},
                 "other": {"label": "app1", "size": 6553600, "hasImage": True, "version": "v0.7.1",
@@ -61,7 +64,7 @@ WS_STATE = {"on": not CONSOLE, "forced": False, "mode": MODE, "held": False, "hb
             "in": {"fps": 28.4 if CONSOLE else 0, "slots": 48 if CONSOLE else 0, "age": 20 if CONSOLE else -1,
                    "bad": 1, "err": 0, "levels": LEVELS},
             "active": 0 if CONSOLE else 3, "sv": 1, "master": 100, "fmode": "Normal", "fading": False,
-            "stage": LEVELS, "faces": faces(),
+            "stage": LEVELS, "faces": faces(), "locked": LOCKED,
             "deck": {"sup": True, "on": True, "st": "ready", "br": 60, "keys": 4, "presses": 12, "last": 2,
                      "keyMs": 41, "fullMs": 690, "jpg": 2150, "err": 0, "model": "Stream Deck MK.2",
                      "pid": "0080", "serial": "A00SA0000000", "fw": "1.01.000", "msg": ""}}

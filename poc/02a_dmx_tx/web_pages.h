@@ -496,7 +496,7 @@ const char SETUP_PAGE[] PROGMEM = PAGE_HEAD("Setup - " APP_NAME) R"rawliteral(
     <input type="file" id="rsFile" accept=".json,application/json" style="display:none" onchange="restore(this.files[0]);this.value=''">
     <p class="ed-note" id="rsNote"></p>
   </div>
-  <div class="info"><p>Keep it safe. A forgotten admin password means re-flashing the device over USB and restoring a backup, unless an admin allows a reset from the deck (Settings &gt; Device).</p></div>
+  <div class="info"><p>Keep it safe. A forgotten admin password means re-flashing the device over USB and restoring a backup, unless an admin allows a reset from the deck (Settings &gt; Stream Deck).</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -647,7 +647,7 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
       <input type="password" id="nw2" maxlength="64" autocomplete="new-password"></div>
     <button class="touch-button" onclick="setAdmin()">Change admin password</button>
   </div>
-  <div class="info"><p>Forgot the admin password? If <a href="/settings#device" style="color:inherit;text-decoration:underline">Settings &gt; Device</a> allows it, hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, for about 15 seconds. Otherwise: re-flash over USB and restore a backup.</p></div>
+  <div class="info"><p>Forgot the admin password? If <a href="/settings#deckcard" style="color:inherit;text-decoration:underline">Settings &gt; Stream Deck</a> allows it, hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, for about 15 seconds. Otherwise: re-flash over USB and restore a backup.</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -749,13 +749,13 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <div class="form-group" style="flex:1;min-width:200px;margin:0">
         <label for="tslots">Channels per frame</label>
         <select id="tslots" onchange="setFrame()">
-          <option value="0">Automatic (48, like the 7016)</option><option value="24">24</option>
+          <option value="0">Automatic (48, like most consoles)</option><option value="24">24</option>
           <option value="128">128</option><option value="512">512 (full)</option></select>
       </div>
       <div class="form-group" style="flex:1;min-width:200px;margin:0">
         <label for="tper">Frame every</label>
         <select id="tper" onchange="setFrame()">
-          <option value="0">30 ms (automatic)</option><option value="35">35 ms (like the 7016)</option>
+          <option value="0">30 ms (automatic)</option><option value="35">35 ms (~29 per second)</option>
           <option value="25">25 ms</option><option value="40">40 ms</option></select>
       </div>
     </div>
@@ -896,7 +896,7 @@ async function restoreBackup(f,ui){
       if(!r.ok) throw r.text;
     }
     note('Restoring settings…');
-    const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks,bgrey:s.bgrey};
+    const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks,bgrey:s.bgrey}; if(s.pwron!=null) d.pwron=s.pwron;
     s.names.forEach((n,i)=>d['n'+i]=n);
     let r=await post('/api/settings/dmx',d); if(!r.ok) throw r.text;
     for(const sc of b.scenes){
@@ -906,6 +906,8 @@ async function restoreBackup(f,ui){
       if(!r.ok) throw 'Scene '+sc.n+': '+r.text;
     }
     r=await post('/api/settings/ui',{accent:b.accent||''}); if(!r.ok) throw r.text;
+    if(b.deckMaxBright){ const dk={maxBright:b.deckMaxBright}; if(b.deckCorner!=null) dk.corner=b.deckCorner;
+      r=await post('/api/settings/deck',dk); if(!r.ok) throw r.text; }
     const sec={statpub:b.statusPublic?'1':'0'};
     if(b.secrets) Object.assign(sec,{admin:b.secrets.admin,oper:b.secrets.oper,host:b.host,ssid:b.secrets.ssid,pass:b.secrets.pass});
     r=await post('/api/restore/secrets',sec); if(!r.ok) throw r.text;
@@ -1021,7 +1023,15 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <p class="ed-note autonote"></p>
   </div>
   <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Console hand-off</h2>
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Power-up and console hand-off</h2>
+    <div class="form-group">
+      <label for="pwron">At power-up</label>
+      <select id="pwron">
+        <option value="1">Fade back to the last scene</option>
+        <option value="0">Start at scene 1 (Off)</option>
+      </select>
+      <p class="hint">After a power cut the lights come back to the last scene and master level. If the console is sending, it stays in control.</p>
+    </div>
     <div class="form-group">
       <label for="hback">When the console stops sending</label>
       <select id="hback">
@@ -1060,13 +1070,27 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <button class="touch-button secondary" onclick="resetAccent()">Default</button>
     </div>
   </div>
+  <div class="card" id="deckcard">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Stream Deck</h2>
+    <div class="form-group">
+      <label for="maxBright">Maximum brightness (%)</label>
+      <input type="number" id="maxBright" min="10" max="100" step="10" inputmode="numeric">
+      <p class="hint">The brightest the Deck + key goes. Above about 50 % the deck gets glaring in a dark room and hardly looks brighter.</p>
+    </div>
+    <div class="form-group">
+      <label for="corner">Rounded corners on coloured keys (px)</label>
+      <input type="number" id="corner" min="0" max="20" step="2" inputmode="numeric">
+      <p class="hint">Draws coloured keys as a rounded tile so the colour follows the rounded keycap. 0 = square. Default 10.</p>
+    </div>
+    <p class="ed-note" id="deckNote"></p>
+    <div class="status-item" style="margin-top:14px"><span>Allow password reset from the deck</span>
+      <label class="toggle-switch"><input type="checkbox" id="deckReset" onchange="setDeckReset()"><span class="toggle-slider"></span></label></div>
+    <p class="hint">For a forgotten admin password: hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, and keep holding about 15 seconds. Clears the passwords and signs everyone out; Wi-Fi, scenes and settings stay. Off (the default): re-flash over USB and restore a backup instead.</p>
+  </div>
   <div class="card" id="device">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Device</h2>
     <p class="hint">Factory reset erases every setting: Wi-Fi, device name, passwords, sign-ins, scenes and channel names. The firmware stays. The device restarts with its open setup hotspot.</p>
     <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
-    <div class="status-item" style="margin-top:14px"><span>Allow password reset from the deck</span>
-      <label class="toggle-switch"><input type="checkbox" id="deckReset" onchange="setDeckReset()"><span class="toggle-slider"></span></label></div>
-    <p class="hint">For a forgotten admin password: hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, and keep holding about 15 seconds. Clears the passwords and signs everyone out; Wi-Fi, scenes and settings stay. Off (the default): re-flash over USB and restore a backup instead.</p>
   </div>
   </div>
   </div>
@@ -1079,7 +1103,7 @@ function show(s){
   saved=s;
   $('first').value=s.first; $('fade').value=s.fade;
   $('fast').value=s.fast; $('slow').value=s.slow; $('mstep').value=s.mstep;
-  $('hback').value=s.hback; $('blinks').value=s.blinks;
+  $('hback').value=s.hback; $('blinks').value=s.blinks; $('pwron').value=s.pwron;
   $('names').innerHTML=s.names.map((n,i)=>`<div class="form-group"><label for="n${i}">Ch ${i+1} <small>(DMX ${s.first+i})</small></label>`+
     `<input type="text" id="n${i}" maxlength="12" autocomplete="off"></div>`).join('');
   s.names.forEach((n,i)=>$('n'+i).value=n);
@@ -1087,7 +1111,7 @@ function show(s){
 async function load(){ try{ show(await (await fetch('/api/settings/dmx')).json()); }catch(e){} }
 // Scenes, Fades and Console hand-off save themselves a moment after a change.
 // Channel names keep their own Save button (several fields, typed together).
-const AUTO=['first','mstep','fade','fast','slow','hback','blinks'];
+const AUTO=['first','mstep','fade','fast','slow','hback','blinks','pwron'];
 let autoT=null;
 function autoNote(t,ok){
   document.querySelectorAll('.autonote').forEach(n=>{ n.textContent=t; n.style.color=ok?'':'#ff8a80'; });
@@ -1098,7 +1122,7 @@ function autoSave(){
   autoT=setTimeout(async()=>{
     if(!saved||AUTO.some(id=>$(id).value==='')) return;
     const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
-             hback:$('hback').value,blinks:$('blinks').value};
+             hback:$('hback').value,blinks:$('blinks').value,pwron:$('pwron').value};
     saved.names.forEach((n,i)=>d['n'+i]=n);          // names: as saved, not unsaved edits
     try{
       const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
@@ -1112,7 +1136,7 @@ function autoSave(){
 AUTO.forEach(id=>{ $(id).addEventListener('change',autoSave); $(id).addEventListener('input',autoSave); });
 async function save(){
   const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
-           hback:$('hback').value,blinks:$('blinks').value};
+           hback:$('hback').value,blinks:$('blinks').value,pwron:$('pwron').value};
   for(let i=0;i<16;i++) d['n'+i]=$('n'+i).value;
   const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
   if(!r.ok){ msg(await r.text(),false); return; }
@@ -1134,6 +1158,19 @@ function typeAccent(){
   let v=$('accentHex').value.trim(); if(v&&v[0]!='#') v='#'+v;
   if(/^#[0-9a-f]{6}$/i.test(v)){ $('accent').value=v.toLowerCase(); previewAccent(); }
 }
+async function loadDeck(){ try{ const d=await (await fetch('/api/settings/deck')).json(); $('maxBright').value=d.maxBright; $('corner').value=d.corner; }catch(e){} }
+let deckT=null;
+function saveDeck(){
+  clearTimeout(deckT);
+  deckT=setTimeout(async()=>{
+    if($('maxBright').value===''||$('corner').value==='') return;
+    try{ const r=await fetch('/api/settings/deck',{method:'POST',body:new URLSearchParams({maxBright:$('maxBright').value,corner:$('corner').value})});
+      const d=await r.json(); $('maxBright').value=d.maxBright; $('corner').value=d.corner; $('deckNote').textContent='Saved.'; setTimeout(()=>$('deckNote').textContent='',2500);
+    }catch(e){ $('deckNote').textContent='Not saved: no answer from the device.'; }
+  },700);
+}
+loadDeck();
+['maxBright','corner'].forEach(id=>{ $(id).addEventListener('change',saveDeck); $(id).addEventListener('input',saveDeck); });
 async function loadRecovery(){ try{ $('deckReset').checked=(await (await fetch('/api/settings/recovery')).json()).deckReset; }catch(e){} }
 async function setDeckReset(){
   const on=$('deckReset').checked;
@@ -1165,6 +1202,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
     <span id="outOnHint"> Ask an admin to switch it on.</span></div>
   <div class="status console-box" id="conBox" style="display:none">The console is in control. The deck is paused until it stops sending.</div>
   <div class="status held-box" id="heldBox" style="display:none">The console was disconnected. Holding its last look; tap a scene to change.</div>
+  <div class="status warn-box" id="lockBox" style="display:none">Locked. <span id="lockHint">Hold Lock on the deck 2 s to unlock.</span></div>
   <div class="status console-box" id="ghost" style="visibility:hidden" aria-hidden="true">The console is in control. The deck is paused until it stops sending.</div>
   </div>
 
@@ -1230,7 +1268,7 @@ const strips=Strips($('faders'),$('layout'),(i,v)=>{ markDirty(); if($('prev').c
 function keyHtml(name,active){ return `<div class="key${active?' active':''}">${esc(name)}</div>`; }
 function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed(1)+' s)':'fade '+f.toFixed(1)+' s'; }
 // The page mirrors the 15-key deck (5x3, same order). Deck brightness works with a deck connected;
-// Lock arrives in Stage 5; shown dimmed until then.
+// Lock: admins tap it here; on the deck it's held 2 s.
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
 const OTHER={'m-':'Master −','m+':'Master +','b-':'Deck −','b+':'Deck +','fade':'Fade','lock':'Lock','ip':'Status'};
 // Every key shows exactly what the deck shows: the device sends each key's
@@ -1248,15 +1286,22 @@ function render(){
   $('conBox').style.display=con?'block':'none';
   $('heldBox').style.display=data.held&&!con?'block':'none';
   // An invisible banner holds the space when none is showing, so the deck never moves.
-  $('ghost').style.display=['outWarn','conBox','heldBox','msg'].some(id=>getComputedStyle($(id)).display!='none')?'none':'block';
+  const locked=data.locked, lockedOut=locked&&data.role!='admin';
+  $('lockBox').style.display=locked&&!con?'block':'none';
+  $('lockHint').textContent=data.role=='admin'?'Operators can\'t change the lights. Tap Locked to unlock.':'Hold Lock on the deck 2 s to unlock, or ask an admin.';
+  $('ghost').style.display=['outWarn','conBox','heldBox','lockBox','msg'].some(id=>getComputedStyle($(id)).display!='none')?'none':'block';
   $('outOnBtn').style.display=data.role=='admin'?'':'none';   // temporary until automatic switching (2d)
   $('outOnHint').style.display=data.role=='admin'?'none':'';
-  const editable=data.scenes.some(s=>s.edit);
+  const editable=data.scenes.some(s=>s.edit)&&!lockedOut;
+  if(!editable&&$('editMode').checked){ $('editMode').checked=false; if(ed) closeEditor(true); }
   $('editSw').style.display=editable?'':'none';
   const editing=editable&&$('editMode').checked;
   $('list').className='deck'+(editing?' editing':'')+(con&&!editing?' console':'');
   $('list').innerHTML=LAYOUT.map((k,i)=>{
     const fc=face(i,k);
+    // Locked: the device's key faces stay normal for admins; operators see them greyed.
+    if(lockedOut&&(k[0]=='s'||k=='m-'||k=='m+'||k=='fade'))
+      fc.style=k[0]=='s'?'background:#101010;color:#5a5a5a;border-color:#2a2f36':'background:#1f2a38;color:#4a4f57;border-color:#1f2a38';
     if(k[0]=='s'){
       const s=data.scenes[+k.slice(1)-1];
       const cls=['dkey',editing?(s.edit?'can':'no'):'',ed&&ed.n==s.n?'cur':''].join(' ');
@@ -1270,7 +1315,11 @@ function render(){
       return `<button class="dkey fn" style="${fc.style}" onclick="deckKey('b=${k=='b+'?1:-1}')">${fc.html}</button>`;
     }
     if(k=='fade') return `<button class="dkey fn" style="${fc.style}" onclick="fnKey('f=1')" title="${data.fmode}">${fc.html}</button>`;
-    return `<button class="dkey other" style="${fc.style}" disabled title="Coming in Stage 5">${fc.html}</button>`;
+    if(k=='lock'){                       // admins can lock / unlock here; on the deck: hold 2 s
+      if(data.role=='admin') return `<button class="dkey fn" style="${fc.style}" onclick="lockKey()" title="${locked?'Unlock':'Lock'}">${fc.html}</button>`;
+      return `<button class="dkey other" style="${fc.style}" disabled title="Hold Lock on the deck for 2 s">${fc.html}</button>`;
+    }
+    return `<button class="dkey other" style="${fc.style}" disabled>${fc.html}</button>`;
   }).join('');
 }
 // Switching Edit scenes off closes the editor (asking first if there are unsaved changes).
@@ -1294,10 +1343,14 @@ function blinkKeys(){
   step();
 }
 function deckKey(cmd){ if($('editMode').checked) return; if(ws&&ws.readyState===1) ws.send(cmd); }
-function fnKey(cmd){ if($('editMode').checked||data.mode=='console') return; if(ws&&ws.readyState===1) ws.send(cmd); }
+function fnKey(cmd){ if($('editMode').checked||data.mode=='console'||(data.locked&&data.role!='admin')) return; if(ws&&ws.readyState===1) ws.send(cmd); }
+function lockKey(){
+  if(!data.locked&&!confirm('Lock the deck? Scenes, Master and Fade stop responding on the deck and for operators here, until it is unlocked.')) return;
+  if(ws&&ws.readyState===1) ws.send('l='+(data.locked?0:1));
+}
 function keyTap(n){
   if($('editMode').checked){ if(data.scenes[n-1].edit) openEditor(n); return; }   // editing works in Console mode too
-  if(data.mode=='console') return;
+  if(data.mode=='console'||(data.locked&&data.role!='admin')) return;
   recall(n);
 }
 async function load(){ try{ data=await (await fetch('/api/scenes')).json(); render(); }catch(e){} }
@@ -1376,6 +1429,7 @@ function connect(){
     const dk=s.deck&&{on:s.deck.on,br:s.deck.br};
     if(JSON.stringify(dk)!==JSON.stringify(data.dk)){ data.dk=dk; render(); }
     if(JSON.stringify(s.faces)!==JSON.stringify(data.faces)){ data.faces=s.faces; render(); }
+    if(s.locked!==data.locked){ data.locked=s.locked; render(); }
     if(s.active!==data.active||s.forced!==data.forced||s.mode!==data.mode||s.held!==data.held||
        s.master!==data.master||s.fmode!==data.fmode||s.hb!==data.hb){
       Object.assign(data,{active:s.active,forced:s.forced,mode:s.mode,held:s.held,master:s.master,fmode:s.fmode,hb:s.hb});

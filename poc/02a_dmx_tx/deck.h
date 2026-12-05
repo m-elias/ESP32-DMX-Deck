@@ -21,7 +21,11 @@ void begin();
 bool supported();                 // this board can host the deck
 bool connected();                 // a deck is plugged in and ready
 int  brightness();                // %, saved
-void brightnessStep(int dir);     // +1 / -1 (10 % steps, 10-100 %)
+void brightnessStep(int dir);     // +1 / -1 (10 % steps, 10 % to the maximum)
+int  maxBrightness();             // Settings, default 50 %: the brightest Deck + goes
+void setMaxBrightness(int pct);   // lowers the current brightness if it's above
+int  keyCorner();                 // Settings: rounded corners on coloured keys (px, default 10)
+void setKeyCorner(int px);        // redraws every key
 
 // What each of the 15 keys shows: text ('\n' = line break) and colours.
 struct Face {
@@ -36,6 +40,13 @@ String facesJson();             // all 15, for the web pages
 // after power-up, then 10 s of holding). Saved.
 bool resetAllowed();
 void setResetAllowed(bool on);
+
+// Lock: hold the deck's Lock key 2 s to lock or unlock (an admin can also
+// do it on the Scenes page). While locked, scene, Master and Fade keys do
+// nothing, on the deck and for operators on the web; Deck -/+ and Status
+// still work. Saved, so it survives a restart.
+bool locked();
+void setLocked(bool on, const char *where);
 
 // Short JSON for the live (websocket) state: {"sup":..,"on":..,"br":..,...}
 String json();

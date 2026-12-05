@@ -539,6 +539,7 @@ select { padding-right:48px; cursor:pointer;
 /* A lone button in a card sits centred under the card's title */
 .card > .touch-button { display:flex; width:fit-content; margin-left:auto; margin-right:auto; }
 #start-row { justify-content:center; }
+.card > .status-item + .touch-button, .card > .hint + .touch-button { margin-top:12px; }   /* e.g. Sign out under "Signed in as" */
 /* Info rows as small tiles. Flex-wrap: each row's tiles stretch to fill
    the width, so there are never empty gaps (2 across on a phone). */
 .tiles { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 12px; }

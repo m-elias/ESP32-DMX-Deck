@@ -21,6 +21,12 @@ size_t render(const char *text, Look look, uint8_t *out, size_t cap, uint32_t *m
 // Any colours (0xRRGGBB). '\n' in the text forces a line break. `flip`
 // turns the image upside down and mirrors it (rotate 180°), as the MK.2
 // expects. Empty text draws a plain colour key.
+// Coloured keys are drawn as a tile with rounded corners (radius in px, 0 =
+// square to the edge), so the colour follows the rounded keycap. Black keys
+// are unaffected.
+void   setCorner(int radiusPx);
+int    corner();
+
 size_t draw(const char *text, uint32_t bg, uint32_t fg, bool flip,
             uint8_t *out, size_t cap, uint32_t *micros = nullptr);
 

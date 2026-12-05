@@ -21,6 +21,9 @@ static int         s_masterStep = 10;       // %
 static int         s_handback = 0, s_blinks = 2, s_blinkGrey = 40;
 static volatile bool s_held = false;
 static int         s_lastScene = 1;           // last scene recalled before the console took over
+static int         s_powerOn = 1;             // 0 Off, 1 last scene + master
+static int         s_savedScene = 1, s_savedMaster = 100;   // as stored, to skip needless writes
+static volatile uint32_t s_masterChangedAt = 0;
 
 // ---- fade engine (runs on the DMX task, ~40 steps a second) ----
 static portMUX_TYPE fmux = portMUX_INITIALIZER_UNLOCKED;
@@ -111,6 +114,9 @@ void begin() {
   s_handback = prefs.getInt("hback", 0);
   s_blinks = prefs.getInt("blinks", 2);
   s_blinkGrey = prefs.getInt("bgrey", 40);
+  s_powerOn = prefs.getInt("pwron", 1);
+  s_savedScene = constrain(prefs.getInt("last", 1), 1, COUNT);
+  s_savedMaster = constrain(prefs.getInt("lastm", 100), 0, 100);
   s_active = 1;                              // start-up: everything at 0 = scene 1 (Off)
   dmx::setFrameHook(frameHook);
   dmx::setModeHook(modeHook);
@@ -122,6 +128,34 @@ void begin() {
     from = nl < 0 ? names.length() : nl + 1;
   }
   logf("8 scenes on DMX channels %d-%d", s_first, s_first + CHANNELS - 1);
+
+  // Power-up: fade back in to where we were (a power blip mid-service then
+  // looks deliberate). If the console is sending, it takes over as usual.
+  if (s_powerOn == 1 && s_savedScene > 1) {
+    s_lastScene = s_savedScene;
+    recall(s_savedScene);
+    if (s_savedMaster != 100) {
+      portENTER_CRITICAL(&fmux); s_master = s_savedMaster; m_now = s_savedMaster; m_ramping = false; portEXIT_CRITICAL(&fmux);
+    }
+    logf("power-up: back to scene %d at %d%%", s_savedScene, s_savedMaster);
+  }
+}
+
+int powerOnMode() { return s_powerOn; }
+
+// Remember where we are for the next power-up. A scene number is a few
+// bytes, and NVS spreads its writes, so a write per recall is harmless.
+static void rememberScene(int n) {
+  if (n != s_savedScene) { s_savedScene = n; prefs.putInt("last", n); }
+  if (s_savedMaster != 100) { s_savedMaster = 100; prefs.putInt("lastm", 100); }   // recall resets master
+}
+
+void loop() {
+  const uint32_t t = s_masterChangedAt;
+  if (t && millis() - t > 2000) {
+    s_masterChangedAt = 0;
+    if (s_master != s_savedMaster) { s_savedMaster = s_master; prefs.putInt("lastm", s_master); }
+  }
 }
 
 const Scene &get(int n) { return s_scene[constrain(n, 1, COUNT) - 1]; }
@@ -168,6 +202,8 @@ void recall(int n) {
   s_master = 100; m_now = 100; m_ramping = false;
   portEXIT_CRITICAL(&fmux);
   s_active = n;
+  s_masterChangedAt = 0;
+  rememberScene(n);
   logf("recall scene %d \"%s\", fade %.1f s (%s)%s", n, s.name, ds / 10.0, fadeModeName(),
        dmx::forcedOff() ? " (output is forced off)" : "");
 }
@@ -185,6 +221,7 @@ void masterStep(int dir) {
     m_from = m_now; s_master = m; m_start = millis(); m_ramping = true;
   }
   portEXIT_CRITICAL(&fmux);
+  s_masterChangedAt = millis() | 1;
   logf("master %d%%", s_master);
 }
 int fadeMode() { return s_fadeMode; }
@@ -196,10 +233,12 @@ bool held() { return s_held; }
 int  blinks() { return s_blinks; }
 int  blinkGrey() { return s_blinkGrey; }
 
-String saveConsoleSettings(int handback, int blinks, int blinkGrey) {
+String saveConsoleSettings(int handback, int blinks, int blinkGrey, int powerOn) {
   if (handback < 0 || handback > 2) return "Unknown hand-back choice.";
   if (blinks < 0 || blinks > 3) return "Blinks must be 0-3.";
   if (blinkGrey < 5 || blinkGrey > 100) return "Blink brightness must be 5-100 %.";
+  if (powerOn > 1) return "Unknown power-up choice.";
+  if (powerOn >= 0 && powerOn != s_powerOn) { s_powerOn = powerOn; prefs.putInt("pwron", powerOn); }
   s_handback = handback; s_blinks = blinks; s_blinkGrey = blinkGrey;
   prefs.putInt("hback", handback); prefs.putInt("blinks", blinks); prefs.putInt("bgrey", blinkGrey);
   s_version++;
@@ -272,7 +311,7 @@ static String levelsJson(const uint8_t *lv) {
 String settingsJson() {
   String j = "{\"first\":" + String(s_first) + ",\"fade\":" + String(s_defaultFade / 10.0, 1);
   j += ",\"fast\":" + String(s_fastDs / 10.0, 1) + ",\"slow\":" + String(s_slowDs / 10.0, 1);
-  j += ",\"mstep\":" + String(s_masterStep) + ",\"hback\":" + String(s_handback);
+  j += ",\"mstep\":" + String(s_masterStep) + ",\"hback\":" + String(s_handback) + ",\"pwron\":" + String(s_powerOn);
   j += ",\"blinks\":" + String(s_blinks) + ",\"bgrey\":" + String(s_blinkGrey) + ",\"names\":[";
   for (int i = 0; i < CHANNELS; i++) { if (i) j += ','; j += "\"" + net::jsonEscape(s_chName[i]) + "\""; }
   return j + "]}";

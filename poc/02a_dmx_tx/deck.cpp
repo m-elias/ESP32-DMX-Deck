@@ -20,26 +20,49 @@
 #include "scenes.h"
 #include "dmx.h"
 #include "auth.h"
+#include "keys.h"
 
 namespace deck {
 
 static Preferences prefs;
-static std::atomic<int>  s_bright{60};
+static std::atomic<int>  s_bright{50};
+static std::atomic<int>  s_maxBright{50};          // Settings: brightest the Deck + key goes
 static std::atomic<bool> s_brightDirty{true};
 static std::atomic<bool> s_resetAllowed{false};
+static std::atomic<bool> s_locked{false};
+static std::atomic<bool> s_lockHolding{false};
+static std::atomic<bool> s_redrawAll{false};       // key look changed: send all 15 again     // Lock key held, not yet 2 s (deck shows "Hold")
 
 static void loadBrightness() {
   prefs.begin("deck", false);
-  s_bright = constrain(prefs.getInt("bright", 60), 10, 100);
+  s_maxBright = constrain(prefs.getInt("maxbr", 50), 10, 100);
+  s_bright = constrain(prefs.getInt("bright", 50), 10, (int)s_maxBright);
   s_resetAllowed = prefs.getBool("rstok", false);
+  s_locked = prefs.getBool("lock", false);
+  keys::setCorner(prefs.getInt("corner", 10));
+}
+
+int  keyCorner() { return keys::corner(); }
+void setKeyCorner(int px) { keys::setCorner(px); prefs.putInt("corner", keys::corner()); s_redrawAll = true; }
+
+bool locked() { return s_locked; }
+void setLocked(bool on, const char *where) {
+  if (s_locked == on) return;
+  s_locked = on; prefs.putBool("lock", on);
+  Serial.printf("[%7.1fs] deck: %s %s\r\n", millis() / 1000.0, on ? "locked" : "unlocked", where);
 }
 
 bool resetAllowed() { return s_resetAllowed; }
 void setResetAllowed(bool on) { s_resetAllowed = on; prefs.putBool("rstok", on); }
 
 int brightness() { return s_bright; }
+int maxBrightness() { return s_maxBright; }
+void setMaxBrightness(int pct) {
+  s_maxBright = constrain(pct, 10, 100); prefs.putInt("maxbr", s_maxBright);
+  if (s_bright > s_maxBright) { s_bright = (int)s_maxBright; s_brightDirty = true; prefs.putInt("bright", s_bright); }
+}
 void brightnessStep(int dir) {
-  int b = constrain(s_bright + (dir > 0 ? 10 : -10), 10, 100);
+  int b = constrain(s_bright + (dir > 0 ? 10 : -10), 10, (int)s_maxBright);
   if (b == s_bright) return;
   s_bright = b; s_brightDirty = true;
   prefs.putInt("bright", b);
@@ -51,6 +74,10 @@ uint32_t s_clearedAt = 0;          // when the deck cleared the passwords (shown
 
 constexpr uint32_t FN_BG = 0x1F2A38, DIM = 0x4A4F57;
 
+// Above 50 % backlight the dark blue-grey of the function keys turns light
+// grey on the deck: darken it so it looks as it does at 50 %. (Not for the web.)
+static uint32_t fnBg(bool) { return FN_BG; }
+
 static void fmtDs(char *out, size_t n, uint16_t ds) {
   if (ds % 10) snprintf(out, n, "%u.%u s", ds / 10, ds % 10); else snprintf(out, n, "%u s", ds / 10);
 }
@@ -58,18 +85,19 @@ static void fmtDs(char *out, size_t n, uint16_t ds) {
 Face faceFor(int k, bool web) {
   Face f{}; f.bg = 0x000000; f.fg = 0xFFFFFF;
   const bool con = dmx::mode() == dmx::Mode::Console;
+  const bool lk = s_locked && !web;     // the web page greys these itself, for operators only
   if (k < 8) {
     const int n = k + 1;
     strlcpy(f.text, scenes::get(n).name, sizeof(f.text));
-    if (con) { f.bg = 0x101010; f.fg = 0x5A5A5A; }
+    if (con || lk) { f.bg = 0x101010; f.fg = 0x5A5A5A; }
     else if (n == scenes::active()) { f.bg = 0x2ECC71; f.fg = 0x000000; }
     return f;
   }
-  f.bg = FN_BG;
+  f.bg = fnBg(web);
   switch (k) {
     case 8: case 9:
       snprintf(f.text, sizeof(f.text), "Master %c\n%d%%", k == 8 ? '-' : '+', scenes::master());
-      if (con) f.fg = DIM;
+      if (con || lk) f.fg = DIM;
       break;
     case 10: case 11:
       snprintf(f.text, sizeof(f.text), "Deck %c\n%d%%", k == 10 ? '-' : '+', (int)s_bright);
@@ -79,11 +107,13 @@ Face faceFor(int k, bool web) {
       const int m = scenes::fadeMode();
       if (m == 1) strlcpy(t, "Scene", sizeof(t)); else fmtDs(t, sizeof(t), m == 0 ? scenes::fastDs() : scenes::slowDs());
       snprintf(f.text, sizeof(f.text), "Fade\n%s", t);
-      if (con) f.fg = DIM;
+      if (con || lk) f.fg = DIM;
       break;
     }
     case 13:
-      strlcpy(f.text, "Lock", sizeof(f.text)); f.bg = 0x000000; f.fg = 0x3A3A3A;   // comes in Stage 5
+      if (!web && s_lockHolding) strlcpy(f.text, "Hold", sizeof(f.text));     // keep holding: 2 s
+      else if (s_locked) { strlcpy(f.text, "Locked", sizeof(f.text)); f.bg = 0x9C2A1E; }
+      else strlcpy(f.text, "Lock", sizeof(f.text));
       break;
     default:
       // Approving and the passwords message are for the person at the deck;
@@ -91,7 +121,7 @@ Face faceFor(int k, bool web) {
       if (!web && s_clearedAt && millis() - s_clearedAt < 4000) { strlcpy(f.text, "Logins\ncleared", sizeof(f.text)); f.bg = 0x8E2B22; }
       else if (!web && auth::approvalPending()) {  // someone is waiting to sign in: flash, press to allow
         strlcpy(f.text, "Auth\nsign-in", sizeof(f.text));
-        f.bg = (millis() / 1000) % 2 ? FN_BG : 0x1E7A46;   // green 1 s of every 2 s
+        f.bg = (millis() / 1000) % 2 ? fnBg(web) : 0x1E7A46;   // green 1 s of every 2 s
       }
       else if (con)            { strlcpy(f.text, "Console", sizeof(f.text)); f.bg = 0xB35A00; }
       else if (scenes::held()) { strlcpy(f.text, "HELD", sizeof(f.text)); f.bg = 0x8A6A00; }
@@ -254,9 +284,9 @@ static bool enumFilter(const usb_device_desc_t *dd, uint8_t *) {
 }
 
 static void libTask(void *) {
-  // Start a moment after boot: from here on the USB-C port belongs to the
-  // deck, and the USB serial log (handy right after flashing) goes quiet.
-  vTaskDelay(pdMS_TO_TICKS(2000));
+  // From here on the USB-C port belongs to the deck, and the USB serial log
+  // goes quiet. A short pause lets the start-up messages out first.
+  vTaskDelay(pdMS_TO_TICKS(300));
   usb_host_config_t cfg = {};
   cfg.intr_flags = ESP_INTR_FLAG_LEVEL1;
   cfg.enum_filter_cb = enumFilter;
@@ -471,9 +501,7 @@ static bool openDevice(uint8_t addr) {
   logf("%s (pid %s) on address %d, interface %d, IN 0x%02x (%d B), OUT 0x%02x", m->name, pid, addr, s_ifc, s_epIn,
        inEp ? inEp->wMaxPacketSize & 0x7FF : 0, s_epOut);
 
-  uint8_t buf[32];
-  memset(buf, 0, sizeof(buf)); buf[0] = 0x03; buf[1] = 0x02;          // reset (clears the keys)
-  setFeature(buf, 32);
+  uint8_t buf[32];                   // (no deck reset: all 15 keys are drawn right away anyway)
   String serial, fw;
   memset(buf, 0, sizeof(buf)); if (getFeature(0x06, buf, 32)) serial = reportString(buf + 2, 30);
   memset(buf, 0, sizeof(buf)); if (getFeature(0x05, buf, 32)) fw = reportString(buf + 6, 26);
@@ -523,12 +551,13 @@ static bool sendKey(int key, const Face &f) {
 static void onKey(int k) {
   s_presses++; s_lastKey = k;
   const bool con = dmx::mode() == dmx::Mode::Console;
+  if (s_locked && !(k == 10 || k == 11 || k == 14)) return;   // locked: only Deck -/+ and Status
   if (k < 8) scenes::recall(k + 1);                    // ignored while the console is in control
   else if (k == 8 || k == 9) { if (!con) scenes::masterStep(k == 9 ? 1 : -1); }
   else if (k == 10 || k == 11) brightnessStep(k == 11 ? 1 : -1);
   else if (k == 12) { if (!con) scenes::cycleFadeMode(); }
   else if (k == 14) auth::approve("on the deck");      // Status key: allow a waiting sign-in
-  // 13 Lock: next
+  // 13 Lock: held 2 s, see the deck task
 }
 
 static void deckTask(void *) {
@@ -573,6 +602,7 @@ static void deckTask(void *) {
       continue;                         // drain events (presses) first
     }
     if (!s_ready) continue;
+    if (s_redrawAll.exchange(false)) for (bool &ok : s_sentOk) ok = false;
 
     // Forgot the admin password, and the board's BOOT button is inside the
     // enclosure: if an admin allowed it, Lock + Status held from power-up
@@ -586,6 +616,16 @@ static void deckTask(void *) {
         s_clearedAt = millis(); comboAt = 1;           // once per hold
       }
     } else comboAt = 0;
+
+    // Lock key held 2 s: lock / unlock (not with Status: that's the reset hold).
+    static uint32_t lockAt = 0;
+    static bool lockDone = false;
+    const bool lockDown = s_keysDown & (1u << 13), statusDown = s_keysDown & (1u << 14);
+    if (lockDown && !statusDown) {
+      if (!lockAt) { lockAt = millis(); lockDone = false; }
+      else if (!lockDone && millis() - lockAt >= 2000) { setLocked(!s_locked, "on the deck"); lockDone = true; }
+    } else lockAt = 0;
+    s_lockHolding = lockAt && !lockDone;
 
     // Polling: ask for the key report over the control channel (HID GET_REPORT, input).
     static uint32_t pollAt = 0;
