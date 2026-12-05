@@ -524,6 +524,18 @@ select { padding-right:48px; cursor:pointer;
    same height, and a row's cards widen to fill it, so there are no gaps. */
 .card-cols { display:flex; flex-wrap:wrap; gap:15px; margin-bottom:15px; }
 .card-cols > .card { flex:1 1 300px; margin:0; min-width:0; }
+/* A column of cards inside a row (e.g. two short cards beside a tall one) */
+.card-cols > .col { flex:1 1 300px; display:flex; flex-direction:column; gap:15px; min-width:0; }
+.card-cols > .col > .card { margin:0; flex:1 1 auto; }
+/* Home: the navigation buttons sit in cards; Configuration gets two columns when wide */
+.nav-card .nav-menu { margin:0; }
+.card-cols > .nav-card.wide { flex:2 1 420px; }
+.nav-card.wide .nav-menu { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:10px; }
+.nav-card.wide .nav-menu li { margin:0; }
+/* Scenes: the deck keeps a sensible size; the editor sits beside it when there is room */
+.scene-cols { justify-content:center; align-items:flex-start; }
+.card-cols > .deck-card { flex:0 1 620px; }
+.card-cols > #editor { flex:1 1 380px; }
 /* Info rows as small tiles. Flex-wrap: each row's tiles stretch to fill
    the width, so there are never empty gaps (2 across on a phone). */
 .tiles { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 12px; }

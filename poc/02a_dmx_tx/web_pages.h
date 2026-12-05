@@ -70,8 +70,9 @@ const char HOME_PAGE[] PROGMEM = PAGE_HEAD(APP_NAME) R"rawliteral(
     </div>
   </div>
 
-  <div id="opNav" style="display:none">
-  <h2>Lights</h2>
+  <div class="card-cols">
+  <div class="card nav-card" id="opNav" style="display:none">
+  <h2 style="color:#2c3e50;border-color:#ecf0f1">Lights</h2>
   <nav class="nav-menu">
     <li><a href="/scenes">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="white" style="margin-right:10px">
@@ -80,8 +81,8 @@ const char HOME_PAGE[] PROGMEM = PAGE_HEAD(APP_NAME) R"rawliteral(
   </nav>
   </div>
 
-  <div id="adminNav" style="display:none">
-  <h2>Configuration</h2>
+  <div class="card nav-card wide" id="adminNav" style="display:none">
+  <h2 style="color:#2c3e50;border-color:#ecf0f1">Configuration</h2>
   <nav class="nav-menu">
     <li><a href="/network">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="white" style="margin-right:10px">
@@ -104,6 +105,7 @@ const char HOME_PAGE[] PROGMEM = PAGE_HEAD(APP_NAME) R"rawliteral(
         <path d="M3 17v2h6v-2H3M3 5v2h10V5H3m10 16v-2h8v-2h-8v-2h-2v6h2M7 9v2H3v2h4v2h2V9H7m14 4v-2H11v2h10m-6-4h2V7h4V5h-4V3h-2v6Z"/>
       </svg>Settings</a></li>
   </nav>
+  </div>
   </div>
 
   <div class="card" id="whoCard">
@@ -184,6 +186,7 @@ const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - " APP_NAME) R"rawlitera
     </div>
   </div>
 
+  <div class="card-cols">
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Join a network</h2>
     <button class="touch-button secondary" id="scanBtn" onclick="scan()">Scan for networks</button>
@@ -204,6 +207,7 @@ const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - " APP_NAME) R"rawlitera
     <button class="touch-button" onclick="join()">Save &amp; connect</button>
   </div>
 
+  <div class="col">
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Device name</h2>
     <div class="form-group">
@@ -215,8 +219,11 @@ const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - " APP_NAME) R"rawlitera
   </div>
 
   <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Saved network</h2>
     <button class="touch-button danger" onclick="forget()">Forget saved network</button>
     <p class="hint">The device will start its setup hotspot.</p>
+  </div>
+  </div>
   </div>
 </div>
 <script>
@@ -326,6 +333,7 @@ const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware / Backup - " APP_NAME) 
     </div>
   </div>
 
+  <div class="card-cols">
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Install an update</h2>
     <div class="form-group">
@@ -348,6 +356,7 @@ const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware / Backup - " APP_NAME) 
     <div class="status-item"><span>Stored version</span><span id="otherVer">…</span></div>
     <button class="touch-button secondary" id="rbBtn" onclick="rollback()">Switch back</button>
     <p class="hint" id="rbHint">Restarts into the previous firmware. Your settings are kept.</p>
+  </div>
   </div>
   <div class="card" id="backup">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Backup &amp; restore</h2>
@@ -595,6 +604,8 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
   </div>
   <div id="msg" class="status"></div>
 
+  <div class="card-cols">
+  <div class="col">
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Status without sign-in</h2>
     <label class="row" style="justify-content:space-between;cursor:pointer">
@@ -603,6 +614,14 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
     </label>
   </div>
 
+
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Signed-in devices</h2>
+    <div class="status-item"><span>Devices signed in</span><span id="sess">…</span></div>
+    <button class="touch-button danger" onclick="signOutAll()">Sign out all devices</button>
+    <p class="hint">Includes this one. Sign-ins otherwise last 30 days from last use.</p>
+  </div>
+  </div>
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Operator access</h2>
     <p class="hint">Operators can sign in with approval at the device, or with this password if one is set.</p>
@@ -614,14 +633,9 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
     <button class="touch-button" onclick="setOp()">Save operator password</button>
     <button class="touch-button secondary" id="opClear" onclick="clearOp()" style="margin-top:10px">Remove operator password</button>
   </div>
-
-
-  <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Signed-in devices</h2>
-    <div class="status-item"><span>Devices signed in</span><span id="sess">…</span></div>
-    <button class="touch-button danger" onclick="signOutAll()">Sign out all devices</button>
-    <p class="hint">Includes this one. Sign-ins otherwise last 30 days from last use.</p>
   </div>
+
+
 
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Change admin password</h2>
@@ -688,6 +702,7 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
   <div id="msg" class="status"></div>
 
   <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Output</h2>
     <div class="tiles">
       <div class="status-item"><span>Mode</span><span id="mode">…</span></div>
       <div class="status-item"><span>Send DMX (automatic)</span>
@@ -698,25 +713,11 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <div class="status-item"><span>Console frames/s · channels</span><span id="inFps">…</span></div>
       <div class="status-item"><span>Other frames / errors</span><span id="inErr">…</span></div>
     </div>
-    <div class="row" style="gap:12px;flex-wrap:wrap;margin-top:14px">
-      <div class="form-group" style="flex:1;min-width:200px;margin:0">
-        <label for="tslots">Channels per frame (test)</label>
-        <select id="tslots" onchange="setFrame()">
-          <option value="0">Automatic (24 or more)</option><option value="48">48 (like the 7016)</option>
-          <option value="128">128</option><option value="512">512 (full)</option></select>
-      </div>
-      <div class="form-group" style="flex:1;min-width:200px;margin:0">
-        <label for="tper">Frame every (test)</label>
-        <select id="tper" onchange="setFrame()">
-          <option value="0">30 ms (automatic)</option><option value="35">35 ms (~29/s, like the 7016)</option>
-          <option value="25">25 ms</option><option value="40">40 ms</option></select>
-      </div>
-    </div>
-    <p class="hint">For fixtures that act differently with another frame shape (e.g. strobe timing). Back to automatic after a restart.</p>
     <p class="hint">Sends automatically, and stops by itself whenever a console is sending on the same line (Console mode). Switching this off forces sending off for troubleshooting, until it's switched back on or the device restarts.</p>
   </div>
 
   <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Faders</h2>
     <div class="form-group">
       <label for="start">Faders start at channel</label>
       <div class="row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
@@ -730,7 +731,9 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
     <div id="sliders" class="strips rows"></div>
   </div>
 
+  <div class="card-cols">
   <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Quick tests</h2>
     <div class="btn-row">
       <button class="touch-button secondary" onclick="all_(0)">All off</button>
       <button class="touch-button secondary" onclick="all_(255)">All full</button>
@@ -739,6 +742,25 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
       <button class="touch-button secondary" id="walkBtn" onclick="walk()">Channel walk</button>
     </div>
     <p class="hint">Walk: each of the 16 channels goes to full for 2 s in turn, on top of the slider levels. Raise a light's master/dimmer channel first so you can see the colours.</p>
+  </div>
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Frame shape (test)</h2>
+    <div class="row" style="gap:12px;flex-wrap:wrap">
+      <div class="form-group" style="flex:1;min-width:200px;margin:0">
+        <label for="tslots">Channels per frame</label>
+        <select id="tslots" onchange="setFrame()">
+          <option value="0">Automatic (24+)</option><option value="48">48 (like the 7016)</option>
+          <option value="128">128</option><option value="512">512 (full)</option></select>
+      </div>
+      <div class="form-group" style="flex:1;min-width:200px;margin:0">
+        <label for="tper">Frame every</label>
+        <select id="tper" onchange="setFrame()">
+          <option value="0">30 ms (automatic)</option><option value="35">35 ms (like the 7016)</option>
+          <option value="25">25 ms</option><option value="40">40 ms</option></select>
+      </div>
+    </div>
+    <p class="hint">For fixtures that act differently with another frame shape (e.g. strobe timing). Back to automatic after a restart.</p>
+  </div>
   </div>
 
   <div class="card" id="deckCard" style="display:none">
@@ -1146,6 +1168,8 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
   <div class="status console-box" id="ghost" style="visibility:hidden" aria-hidden="true">The console is in control. The deck is paused until it stops sending.</div>
   </div>
 
+  <div class="card-cols scene-cols">
+  <div class="card deck-card">
   <div id="list" class="deck"></div>
   <div class="deck-bar">
     <span class="hint" style="color:#cfd5dd">Tap a scene to recall it, like on the deck.</span>
@@ -1153,6 +1177,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
       <span>Edit scenes</span>
       <label class="toggle-switch"><input type="checkbox" id="editMode" onchange="editModeChanged()"><span class="toggle-slider"></span></label>
     </div>
+  </div>
   </div>
 
   <div class="card" id="editor" style="display:none">
@@ -1190,6 +1215,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
       <button class="touch-button" onclick="save()">Save</button>
       <button class="touch-button secondary" onclick="closeEditor(true)">Cancel</button>
     </div>
+  </div>
   </div>
 </div>
 <script src="/faders.js?v=)rawliteral" FW_VERSION R"rawliteral("></script>
