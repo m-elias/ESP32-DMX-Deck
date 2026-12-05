@@ -487,7 +487,7 @@ const char SETUP_PAGE[] PROGMEM = PAGE_HEAD("Setup - " APP_NAME) R"rawliteral(
     <input type="file" id="rsFile" accept=".json,application/json" style="display:none" onchange="restore(this.files[0]);this.value=''">
     <p class="ed-note" id="rsNote"></p>
   </div>
-  <div class="info"><p>Forgot it later? Hold the device's approve button for 10 seconds to clear the passwords (Wi-Fi and other settings are kept), or 30 seconds to erase everything.</p></div>
+  <div class="info"><p>Forgot it later? Hold the BOOT button on the device's board for 10 seconds to clear the passwords (Wi-Fi and other settings are kept), or 30 seconds to erase everything.</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -535,7 +535,7 @@ const char LOGIN_PAGE[] PROGMEM = PAGE_HEAD("Sign in - " APP_NAME) R"rawliteral(
   </div>
   <div class="card" id="apprCard">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">No password?</h2>
-    <p class="hint" id="apprHint">Ask at the booth: press this, then press the flashing <b>Allow sign-in</b> key on the deck (or the device's approve button) within 60 seconds. Signs this device in as operator.</p>
+    <p class="hint" id="apprHint">Ask at the booth: press this, then press the flashing <b>Allow sign-in</b> key on the deck (or the BOOT button on the device's board) within 20 seconds. Signs this device in as operator.</p>
     <button class="touch-button secondary" id="apprBtn" onclick="ask()">Ask for approval</button>
   </div>
   <div class="card" id="viewCard" style="display:none">
@@ -570,7 +570,7 @@ async function ask(){
   waiting=true; $('apprBtn').disabled=true;
   const t0=Date.now();
   const tick=async()=>{
-    const left=60-Math.round((Date.now()-t0)/1000);
+    const left=20-Math.round((Date.now()-t0)/1000);
     $('apprBtn').textContent='Waiting for Allow sign-in on the deck… '+Math.max(left,0)+' s';
     let st='pending';
     try{st=await (await fetch('/api/login/approve?id='+id,{cache:'no-store'})).text();}catch(e){}
@@ -633,7 +633,7 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
       <input type="password" id="nw2" maxlength="64" autocomplete="new-password"></div>
     <button class="touch-button" onclick="setAdmin()">Change admin password</button>
   </div>
-  <div class="info"><p>Forgot the admin password? Hold the device's approve button for 10 seconds to clear all passwords and sign everyone out; Wi-Fi and other settings are kept. Keep holding to 30 seconds to erase everything (or use <a href="/settings#device" style="color:inherit;text-decoration:underline">Factory reset on the Settings page</a>).</p></div>
+  <div class="info"><p>Forgot the admin password? Hold the BOOT button on the device's board for 10 seconds to clear all passwords and sign everyone out; Wi-Fi and other settings are kept. Keep holding to 30 seconds to erase everything (or use <a href="/settings#device" style="color:inherit;text-decoration:underline">Factory reset on the Settings page</a>).</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -960,6 +960,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <input type="number" id="mstep" min="1" max="50" step="1" inputmode="numeric">
       <p class="hint">How much Master − / + changes the whole stage per press.</p>
     </div>
+    <p class="ed-note autonote"></p>
   </div>
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Fades</h2>
@@ -977,6 +978,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <input type="number" id="slow" min="0" max="60" step="0.1" data-bstep="0.5" inputmode="decimal">
       <p class="hint">The Fade key cycles Fast / Normal / Slow for every scene recall.</p>
     </div>
+    <p class="ed-note autonote"></p>
   </div>
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Console hand-off</h2>
@@ -994,14 +996,14 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <input type="number" id="blinks" min="0" max="3" step="1" inputmode="numeric">
       <p class="hint">The whole deck goes dark and back. 0 turns it off.</p>
     </div>
+    <p class="ed-note autonote"></p>
   </div>
   </div>
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Channel names</h2>
     <p class="hint">Shown on the faders instead of channel numbers, e.g. "Choir L". Up to 12 characters; long names wrap to two lines. Leave blank to show the number.</p>
     <div class="names" id="names"></div>
-    <button class="touch-button" onclick="save()">Save DMX settings</button>
-    <p class="hint">Saves the Scenes, Fades, Console hand-off and Channel names settings.</p>
+    <button class="touch-button" onclick="save()">Save channel names</button>
   </div>
   <div class="card-cols">
   <div class="card">
@@ -1022,7 +1024,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Device</h2>
     <p class="hint">Factory reset erases every setting: Wi-Fi, device name, passwords, sign-ins, scenes and channel names. The firmware stays. The device restarts with its open setup hotspot.</p>
     <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
-    <p class="hint">Without the web page: hold the device's approve button (BOOT) for 30 seconds. The light stays on, then blinks fast after 10 s; let go between 10 and 30 s to clear only the passwords.</p>
+    <p class="hint">Without the web page: hold the BOOT button on the device's board for 30 seconds. The light stays on, then blinks fast after 10 s; let go between 10 and 30 s to clear only the passwords.</p>
   </div>
   </div>
   </div>
@@ -1030,7 +1032,9 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
 <script>
 const $=id=>document.getElementById(id);
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
+let saved=null;          // settings as last saved on the device
 function show(s){
+  saved=s;
   $('first').value=s.first; $('fade').value=s.fade;
   $('fast').value=s.fast; $('slow').value=s.slow; $('mstep').value=s.mstep;
   $('hback').value=s.hback; $('blinks').value=s.blinks;
@@ -1039,13 +1043,38 @@ function show(s){
   s.names.forEach((n,i)=>$('n'+i).value=n);
 }
 async function load(){ try{ show(await (await fetch('/api/settings/dmx')).json()); }catch(e){} }
+// Scenes, Fades and Console hand-off save themselves a moment after a change.
+// Channel names keep their own Save button (several fields, typed together).
+const AUTO=['first','mstep','fade','fast','slow','hback','blinks'];
+let autoT=null;
+function autoNote(t,ok){
+  document.querySelectorAll('.autonote').forEach(n=>{ n.textContent=t; n.style.color=ok?'':'#ff8a80'; });
+  if(ok) setTimeout(()=>document.querySelectorAll('.autonote').forEach(n=>{ if(n.textContent==t) n.textContent=''; }),2500);
+}
+function autoSave(){
+  clearTimeout(autoT);
+  autoT=setTimeout(async()=>{
+    if(!saved||AUTO.some(id=>$(id).value==='')) return;
+    const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
+             hback:$('hback').value,blinks:$('blinks').value};
+    saved.names.forEach((n,i)=>d['n'+i]=n);          // names: as saved, not unsaved edits
+    try{
+      const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
+      if(!r.ok){ autoNote(await r.text(),false); return; }
+      saved=await r.json();
+      saved.names.forEach((n,i)=>{ const l=document.querySelector('label[for=n'+i+'] small'); if(l) l.textContent='(DMX '+(saved.first+i)+')'; });
+      autoNote('Saved.',true);
+    }catch(e){ autoNote('Not saved: no answer from the device.',false); }
+  },700);
+}
+AUTO.forEach(id=>{ $(id).addEventListener('change',autoSave); $(id).addEventListener('input',autoSave); });
 async function save(){
   const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
            hback:$('hback').value,blinks:$('blinks').value};
   for(let i=0;i<16;i++) d['n'+i]=$('n'+i).value;
   const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
   if(!r.ok){ msg(await r.text(),false); return; }
-  show(await r.json()); msg('DMX settings saved.',true);
+  show(await r.json()); msg('Channel names saved.',true);
 }
 async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};}
 async function factoryReset(){
@@ -1080,12 +1109,14 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
       <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></a>
     <h1>Scenes</h1>
   </div>
+  <div class="banner-slot">
   <div id="msg" class="status"></div>
   <div class="status warn-box" id="outWarn" style="display:none">DMX output is forced off on the DMX Test page, so nothing reaches the lights.
     <button class="touch-button" id="outOnBtn" style="display:none;margin-top:10px" onclick="outputOn()">Turn output on</button>
     <span id="outOnHint"> Ask an admin to switch it on.</span></div>
   <div class="status console-box" id="conBox" style="display:none">The console is in control. The deck is paused until it stops sending.</div>
   <div class="status held-box" id="heldBox" style="display:none">The console was disconnected. Holding its last look; tap a scene to change.</div>
+  </div>
 
   <div id="list" class="deck"></div>
   <div class="deck-bar">

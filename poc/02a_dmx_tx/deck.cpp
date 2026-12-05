@@ -82,7 +82,7 @@ Face faceFor(int k) {
     default:
       if (auth::approvalPending()) {          // someone is waiting to sign in: flash, press to allow
         strlcpy(f.text, "Allow\nsign-in", sizeof(f.text));
-        f.bg = (millis() / 500) % 2 ? 0x1E7A46 : FN_BG;
+        f.bg = (millis() / 1000) % 2 ? FN_BG : 0x1E7A46;   // green 1 s of every 2 s
       }
       else if (con)            { strlcpy(f.text, "Console", sizeof(f.text)); f.bg = 0xB35A00; }
       else if (scenes::held()) { strlcpy(f.text, "HELD", sizeof(f.text)); f.bg = 0x8A6A00; }

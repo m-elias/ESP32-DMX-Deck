@@ -20,7 +20,7 @@ namespace auth {
 static constexpr const char *COOKIE        = APP_COOKIE;
 static constexpr int      MAX_SESSIONS     = 16;
 static constexpr uint32_t SESSION_DAYS     = 30;
-static constexpr uint32_t APPROVAL_WAIT_MS = 60000;   // press the button within this
+static constexpr uint32_t APPROVAL_WAIT_MS = 20000;   // press the button within this
 static constexpr uint32_t PICKUP_WAIT_MS   = 30000;   // browser collects its cookie
 static constexpr uint32_t RESET_HOLD_MS    = 10000;   // hold to clear passwords
 static constexpr uint32_t FACTORY_HOLD_MS  = 30000;   // keep holding: erase everything
@@ -180,13 +180,13 @@ void loop() {
   bool down = digitalRead(APPROVE_PIN) == LOW;
   if (down && !wasDown) {
     downAt = ms;
-    logf("approve button pressed");
+    logf("BOOT button pressed");
   }
   const uint32_t held = ms - downAt;
   if (down && held >= RESET_HOLD_MS && s_buttonStage != 2)
     logf("held 10 s: let go now to clear passwords, or keep holding to 30 s to erase ALL settings");
   if (down && held >= FACTORY_HOLD_MS) {
-    logf("approve button held 30 s: factory reset");
+    logf("BOOT button held 30 s: factory reset");
     settings::factoryReset();            // does not return
   }
   s_buttonStage = !down ? 0 : held >= RESET_HOLD_MS ? 2 : 1;
@@ -198,7 +198,7 @@ void loop() {
     s_appr.state = 0;
     logf("passwords cleared, everyone signed out. Open the web page to set a new admin password.");
   }
-  if (!down && wasDown && held > 30 && held < 1500) approve("with the approve button");
+  if (!down && wasDown && held > 30 && held < 1500) approve("with the BOOT button");
   wasDown = down;
 
   std::lock_guard<std::mutex> lk(mtx);
@@ -310,7 +310,7 @@ String approvalStart(String &idOut) {
   s_appr.startMs = millis();
   s_appr.state = 1;
   idOut = s_appr.id;
-  logf("approval requested: press the deck's Status key or the approve button within %lu s", APPROVAL_WAIT_MS / 1000);
+  logf("approval requested: press Allow sign-in on the deck or the BOOT button within %lu s", APPROVAL_WAIT_MS / 1000);
   return String();
 }
 
