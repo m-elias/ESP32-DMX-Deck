@@ -431,7 +431,8 @@ static void addSceneRoutes() {
     String fade = formArg(r, "fade");
     String e = scenes::saveSettings(intArg(r, "first", 1), names, (uint16_t)lroundf(fade.toFloat() * 10));
     if (e.isEmpty() && formArg(r, "hback").length())
-      e = scenes::saveConsoleSettings(intArg(r, "hback", 0), intArg(r, "blinks", 2), intArg(r, "bgrey", 40));
+      e = scenes::saveConsoleSettings(intArg(r, "hback", 0), intArg(r, "blinks", 2), intArg(r, "bgrey", 40),
+                                        formArg(r, "pwron").length() ? intArg(r, "pwron", 1) : -1);
     if (e.isEmpty() && formArg(r, "fast").length())
       e = scenes::saveFadeSettings((uint16_t)lroundf(formArg(r, "fast").toFloat() * 10),
                                    (uint16_t)lroundf(formArg(r, "slow").toFloat() * 10), intArg(r, "mstep", 10));

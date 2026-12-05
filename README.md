@@ -113,7 +113,7 @@ Deck -   Deck +   Fade     Lock     Status
   waits to sign in (press it to let them in).
 - When the console stops sending, the deck blinks its backlight as it takes over.
 
-**Settings** (admin): scenes' first DMX channel, fades, console hand-off,
+**Settings** (admin): scenes' first DMX channel, fades, power-up (last scene or Off), console hand-off,
 channel names, accent colour, Stream Deck brightness limit, factory reset.
 
 **DMX Test** (admin): output status, console signal, 16 faders, channel

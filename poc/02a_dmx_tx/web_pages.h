@@ -896,7 +896,7 @@ async function restoreBackup(f,ui){
       if(!r.ok) throw r.text;
     }
     note('Restoring settings…');
-    const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks,bgrey:s.bgrey};
+    const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks,bgrey:s.bgrey}; if(s.pwron!=null) d.pwron=s.pwron;
     s.names.forEach((n,i)=>d['n'+i]=n);
     let r=await post('/api/settings/dmx',d); if(!r.ok) throw r.text;
     for(const sc of b.scenes){
@@ -1023,7 +1023,15 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <p class="ed-note autonote"></p>
   </div>
   <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Console hand-off</h2>
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Power-up and console hand-off</h2>
+    <div class="form-group">
+      <label for="pwron">At power-up</label>
+      <select id="pwron">
+        <option value="1">Fade back to the last scene</option>
+        <option value="0">Start at scene 1 (Off)</option>
+      </select>
+      <p class="hint">After a power cut the lights come back to the last scene and master level. If the console is sending, it stays in control.</p>
+    </div>
     <div class="form-group">
       <label for="hback">When the console stops sending</label>
       <select id="hback">
@@ -1095,7 +1103,7 @@ function show(s){
   saved=s;
   $('first').value=s.first; $('fade').value=s.fade;
   $('fast').value=s.fast; $('slow').value=s.slow; $('mstep').value=s.mstep;
-  $('hback').value=s.hback; $('blinks').value=s.blinks;
+  $('hback').value=s.hback; $('blinks').value=s.blinks; $('pwron').value=s.pwron;
   $('names').innerHTML=s.names.map((n,i)=>`<div class="form-group"><label for="n${i}">Ch ${i+1} <small>(DMX ${s.first+i})</small></label>`+
     `<input type="text" id="n${i}" maxlength="12" autocomplete="off"></div>`).join('');
   s.names.forEach((n,i)=>$('n'+i).value=n);
@@ -1103,7 +1111,7 @@ function show(s){
 async function load(){ try{ show(await (await fetch('/api/settings/dmx')).json()); }catch(e){} }
 // Scenes, Fades and Console hand-off save themselves a moment after a change.
 // Channel names keep their own Save button (several fields, typed together).
-const AUTO=['first','mstep','fade','fast','slow','hback','blinks'];
+const AUTO=['first','mstep','fade','fast','slow','hback','blinks','pwron'];
 let autoT=null;
 function autoNote(t,ok){
   document.querySelectorAll('.autonote').forEach(n=>{ n.textContent=t; n.style.color=ok?'':'#ff8a80'; });
@@ -1114,7 +1122,7 @@ function autoSave(){
   autoT=setTimeout(async()=>{
     if(!saved||AUTO.some(id=>$(id).value==='')) return;
     const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
-             hback:$('hback').value,blinks:$('blinks').value};
+             hback:$('hback').value,blinks:$('blinks').value,pwron:$('pwron').value};
     saved.names.forEach((n,i)=>d['n'+i]=n);          // names: as saved, not unsaved edits
     try{
       const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
@@ -1128,7 +1136,7 @@ function autoSave(){
 AUTO.forEach(id=>{ $(id).addEventListener('change',autoSave); $(id).addEventListener('input',autoSave); });
 async function save(){
   const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
-           hback:$('hback').value,blinks:$('blinks').value};
+           hback:$('hback').value,blinks:$('blinks').value,pwron:$('pwron').value};
   for(let i=0;i<16;i++) d['n'+i]=$('n'+i).value;
   const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
   if(!r.ok){ msg(await r.text(),false); return; }

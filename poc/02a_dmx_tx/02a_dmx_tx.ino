@@ -153,6 +153,7 @@ void loop() {
   ota::loop(web::started());
   auth::loop();
   web::loop();
+  scenes::loop();
   updateLed();
 
 #ifdef OTA_TEST_CRASH

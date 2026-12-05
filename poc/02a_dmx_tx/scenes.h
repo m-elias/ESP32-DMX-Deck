@@ -64,7 +64,12 @@ uint16_t fastDs();
 uint16_t slowDs();
 String saveSettings(int first, const String names[CHANNELS], uint16_t defaultFadeDs);
 String saveFadeSettings(uint16_t fastDs, uint16_t slowDs, int masterStep);
-String saveConsoleSettings(int handback, int blinks, int blinkGrey);
+String saveConsoleSettings(int handback, int blinks, int blinkGrey, int powerOn = -1);
+
+// Power-up: 0 = scene 1 (Off), 1 = the last scene and master (default).
+// The last scene is saved on each recall; master 2 s after it stops changing.
+int  powerOnMode();
+void loop();                      // call from loop(): saves master when it settles
 
 String json(auth::Role role);     // scene list for the web page
 String settingsJson();            // first channel, names, default fade
