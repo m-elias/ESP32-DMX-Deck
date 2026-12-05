@@ -97,11 +97,6 @@ h2 {
     text-align: center;
 }
 
-/* Scenes page: room for one banner, so the deck doesn't jump when one appears */
-.banner-slot { min-height:96px; display:flex; flex-direction:column; justify-content:center; }
-.banner-slot .status { margin:8px 0; }
-@media (min-width:700px) { .banner-slot { min-height:72px; } }
-
 .status.success {
     background: #2ecc71;
     color: white;

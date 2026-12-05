@@ -1133,6 +1133,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
     <span id="outOnHint"> Ask an admin to switch it on.</span></div>
   <div class="status console-box" id="conBox" style="display:none">The console is in control. The deck is paused until it stops sending.</div>
   <div class="status held-box" id="heldBox" style="display:none">The console was disconnected. Holding its last look; tap a scene to change.</div>
+  <div class="status console-box" id="ghost" style="visibility:hidden" aria-hidden="true">The console is in control. The deck is paused until it stops sending.</div>
   </div>
 
   <div id="list" class="deck"></div>
@@ -1185,7 +1186,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
 <script>
 const $=id=>document.getElementById(id);
 const esc=t=>{const d=document.createElement('div');d.textContent=t;return d.innerHTML;};
-function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
+function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';$('ghost').style.display='none';window.scrollTo(0,0);}
 async function post(url,data){return fetch(url,{method:'POST',body:new URLSearchParams(data)});}
 let data=null, ed=null, ws=null, pending={}, snapshot=null;
 const strips=Strips($('faders'),$('layout'),(i,v)=>{ markDirty(); if($('prev').checked) pending[data.settings.first+i]=v; });
@@ -1210,6 +1211,8 @@ function render(){
   $('outWarn').style.display=data.forced&&!con?'block':'none';
   $('conBox').style.display=con?'block':'none';
   $('heldBox').style.display=data.held&&!con?'block':'none';
+  // An invisible banner holds the space when none is showing, so the deck never moves.
+  $('ghost').style.display=['outWarn','conBox','heldBox','msg'].some(id=>getComputedStyle($(id)).display!='none')?'none':'block';
   $('outOnBtn').style.display=data.role=='admin'?'':'none';   // temporary until automatic switching (2d)
   $('outOnHint').style.display=data.role=='admin'?'none':'';
   const editable=data.scenes.some(s=>s.edit);
