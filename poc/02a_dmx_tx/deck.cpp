@@ -76,16 +76,7 @@ constexpr uint32_t FN_BG = 0x1F2A38, DIM = 0x4A4F57;
 
 // Above 50 % backlight the dark blue-grey of the function keys turns light
 // grey on the deck: darken it so it looks as it does at 50 %. (Not for the web.)
-static uint32_t fnBg(bool web) {
-  const int b = s_bright;
-  if (web || b <= 50) return FN_BG;
-  uint32_t out = 0;
-  // The backlight looks less than proportionally brighter above 50 %, so
-  // darken gently (square root): x0.85 at 70 %, x0.71 at 100 %. (x50/b was too much.)
-  const float k = sqrtf(50.0f / b);
-  for (int sh = 0; sh <= 16; sh += 8) out |= (uint32_t)(((FN_BG >> sh) & 0xFF) * k + 0.5f) << sh;
-  return out;
-}
+static uint32_t fnBg(bool) { return FN_BG; }
 
 static void fmtDs(char *out, size_t n, uint16_t ds) {
   if (ds % 10) snprintf(out, n, "%u.%u s", ds / 10, ds % 10); else snprintf(out, n, "%u s", ds / 10);
