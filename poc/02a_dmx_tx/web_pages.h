@@ -487,7 +487,7 @@ const char SETUP_PAGE[] PROGMEM = PAGE_HEAD("Setup - " APP_NAME) R"rawliteral(
     <input type="file" id="rsFile" accept=".json,application/json" style="display:none" onchange="restore(this.files[0]);this.value=''">
     <p class="ed-note" id="rsNote"></p>
   </div>
-  <div class="info"><p>Forgot it later? On the deck, hold <b>Lock</b> and <b>Status</b> together for 10 seconds to clear the passwords. Wi-Fi, scenes and other settings are kept.</p></div>
+  <div class="info"><p>Keep it safe. A forgotten admin password means re-flashing the device over USB and restoring a backup, unless an admin allows a reset from the deck (Settings &gt; Device).</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -633,7 +633,7 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
       <input type="password" id="nw2" maxlength="64" autocomplete="new-password"></div>
     <button class="touch-button" onclick="setAdmin()">Change admin password</button>
   </div>
-  <div class="info"><p>Forgot the admin password? On the deck, hold <b>Lock</b> and <b>Status</b> together for 10 seconds. That clears all passwords and signs everyone out; Wi-Fi, scenes and other settings are kept.</p></div>
+  <div class="info"><p>Forgot the admin password? If <a href="/settings#device" style="color:inherit;text-decoration:underline">Settings &gt; Device</a> allows it, hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, for about 15 seconds. Otherwise: re-flash over USB and restore a backup.</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -1042,6 +1042,9 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Device</h2>
     <p class="hint">Factory reset erases every setting: Wi-Fi, device name, passwords, sign-ins, scenes and channel names. The firmware stays. The device restarts with its open setup hotspot.</p>
     <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
+    <div class="status-item" style="margin-top:14px"><span>Allow password reset from the deck</span>
+      <label class="toggle-switch"><input type="checkbox" id="deckReset" onchange="setDeckReset()"><span class="toggle-slider"></span></label></div>
+    <p class="hint">For a forgotten admin password: hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, and keep holding about 15 seconds. Clears the passwords and signs everyone out; Wi-Fi, scenes and settings stay. Off (the default): re-flash over USB and restore a backup instead.</p>
   </div>
   </div>
   </div>
@@ -1109,6 +1112,13 @@ function typeAccent(){
   let v=$('accentHex').value.trim(); if(v&&v[0]!='#') v='#'+v;
   if(/^#[0-9a-f]{6}$/i.test(v)){ $('accent').value=v.toLowerCase(); previewAccent(); }
 }
+async function loadRecovery(){ try{ $('deckReset').checked=(await (await fetch('/api/settings/recovery')).json()).deckReset; }catch(e){} }
+async function setDeckReset(){
+  const on=$('deckReset').checked;
+  if(on&&!confirm('Anyone at the deck who switches the device off and on while holding Lock + Status could then clear the passwords. Allow it?')){ $('deckReset').checked=false; return; }
+  try{ $('deckReset').checked=(await (await fetch('/api/settings/recovery',{method:'POST',body:new URLSearchParams({deckReset:on?'1':'0'})})).json()).deckReset; }catch(e){}
+}
+loadRecovery();
 async function loadAccent(){ try{ const u=await (await fetch('/api/settings/ui')).json(); accentDefault=u.default; $('accent').value=u.accent; $('accentHex').value=u.accent; }catch(e){} }
 async function saveAccent(){
   const r=await fetch('/api/settings/ui',{method:'POST',body:new URLSearchParams({accent:$('accent').value})});

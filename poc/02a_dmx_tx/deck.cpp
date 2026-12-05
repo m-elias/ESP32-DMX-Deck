@@ -26,11 +26,16 @@ namespace deck {
 static Preferences prefs;
 static std::atomic<int>  s_bright{60};
 static std::atomic<bool> s_brightDirty{true};
+static std::atomic<bool> s_resetAllowed{false};
 
 static void loadBrightness() {
   prefs.begin("deck", false);
   s_bright = constrain(prefs.getInt("bright", 60), 10, 100);
+  s_resetAllowed = prefs.getBool("rstok", false);
 }
+
+bool resetAllowed() { return s_resetAllowed; }
+void setResetAllowed(bool on) { s_resetAllowed = on; prefs.putBool("rstok", on); }
 
 int brightness() { return s_bright; }
 void brightnessStep(int dir) {
@@ -472,6 +477,9 @@ static bool openDevice(uint8_t addr) {
   memset(buf, 0, sizeof(buf)); if (getFeature(0x05, buf, 32)) fw = reportString(buf + 6, 26);
   { std::lock_guard<std::mutex> lk(infoMtx); s_serial = serial; s_fw = fw; }
   logf("serial %s, firmware %s", serial.c_str(), fw.c_str());
+  // Keys already held when the deck appears (e.g. held while powering up)
+  // send no report until they change, so ask for the current state once.
+  { uint8_t r[64] = {}; if (control(0xA1, 0x01, 0x0100 | 0x01, r, sizeof(r))) processKeys(r, sizeof(r)); }
 
   s_ready = true; s_brightDirty = true;
   s_inX->num_bytes = IN_SIZE;
@@ -564,14 +572,15 @@ static void deckTask(void *) {
     }
     if (!s_ready) continue;
 
-    // Lock + Status held together for 10 s: clear the passwords (forgot the
-    // admin password, and the board's BOOT button is inside the enclosure).
+    // Forgot the admin password, and the board's BOOT button is inside the
+    // enclosure: if an admin allowed it, Lock + Status held from power-up
+    // (a hold starting in the first 20 s) for 10 s clears the passwords.
     static uint32_t comboAt = 0;
     constexpr uint16_t COMBO = (1u << 13) | (1u << 14);
-    if ((s_keysDown & COMBO) == COMBO) {
-      if (!comboAt) comboAt = millis();
+    if (s_resetAllowed && (s_keysDown & COMBO) == COMBO) {
+      if (!comboAt) comboAt = millis() < 20000 ? millis() : 1;   // too late after power-up: never
       else if (comboAt != 1 && millis() - comboAt >= 10000) {
-        auth::clearPasswords("on the deck (Lock + Status held 10 s)");
+        auth::clearPasswords("on the deck (Lock + Status held at power-up)");
         s_clearedAt = millis(); comboAt = 1;           // once per hold
       }
     } else comboAt = 0;

@@ -290,6 +290,13 @@ static void addAppearanceRoutes() {
     res->addHeader("Cache-Control", "no-cache");
     r->send(res);
   });
+  server.on("/api/settings/recovery", HTTP_GET, [](AsyncWebServerRequest *r) {
+    sendJson(r, String("{\"deckReset\":") + (deck::resetAllowed() ? "true" : "false") + "}");
+  });
+  server.on("/api/settings/recovery", HTTP_POST, [](AsyncWebServerRequest *r) {
+    deck::setResetAllowed(formArg(r, "deckReset") == "1");
+    sendJson(r, String("{\"deckReset\":") + (deck::resetAllowed() ? "true" : "false") + "}");
+  });
   server.on("/api/settings/ui", HTTP_GET, [](AsyncWebServerRequest *r) {
     sendJson(r, "{\"accent\":\"" + (s_accent.length() ? s_accent : String("#4a8fcc")) + "\",\"default\":\"#4a8fcc\"}");
   });

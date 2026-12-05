@@ -31,6 +31,12 @@ struct Face {
 Face faceFor(int key);
 String facesJson();             // all 15, for the web pages
 
+// Password reset from the deck (off unless an admin allows it): hold Lock +
+// Status while switching the device on, ~13 s in all (the deck is read ~3 s
+// after power-up, then 10 s of holding). Saved.
+bool resetAllowed();
+void setResetAllowed(bool on);
+
 // Short JSON for the live (websocket) state: {"sup":..,"on":..,"br":..,...}
 String json();
 
