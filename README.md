@@ -100,7 +100,7 @@ strongest, and moves to a clearly stronger one if its signal gets weak.
 ```
 Preset 1 Preset 2 Preset 3 Preset 4 Preset 5
 Preset 6 Preset 7 Preset 8 Dimmer   Brighter
-Deck -   Deck +   Fade     Lock     Ready
+Buttons- Buttons+ Fade     Lock     Ready
 ```
 
 - **Presets:** recall with the preset's fade (the active one is green). Preset 1 is Off.
@@ -110,7 +110,8 @@ Deck -   Deck +   Fade     Lock     Ready
 - **Dimmer / Brighter:** scale the whole stage by the step setting; the keys show
   the step and the brightness now, e.g. "10% Brighter (120%)". Brighter can go
   past 100 % until every lit channel is at full. **Fade:** cycles Fast / Normal / Slow.
-- **Deck −/+:** backlight, up to the maximum set in Settings (default 50 %).
+- **Buttons Dimmer / Brighter:** the deck's own backlight, up to the maximum set
+  in Settings (default 50 %).
 - **Lock:** hold 2 s to lock or unlock. Locked: presets, Brighter, Dimmer and Fade do
   nothing on the deck and for operators on the web. Admins can unlock from
   the Lights page. Survives a restart.

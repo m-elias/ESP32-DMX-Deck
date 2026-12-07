@@ -109,7 +109,8 @@ Face faceFor(int k, bool web) {
       if (con || lk) f.fg = DIM;
       break;
     case 10: case 11:
-      snprintf(f.text, sizeof(f.text), "Deck %c\n%d%%", k == 10 ? '-' : '+', (int)s_bright);
+      // The deck's own backlight: "Buttons\nDimmer\n(50%)"
+      snprintf(f.text, sizeof(f.text), "Buttons\n%s\n(%d%%)", k == 10 ? "Dimmer" : "Brighter", (int)s_bright);
       break;
     case 12: {
       char t[12];

@@ -1138,7 +1138,7 @@ function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed
 // The page mirrors the 15-key deck (5x3, same order). Deck brightness works with a deck connected;
 // Lock: admins tap it here; on the deck it's held 2 s.
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
-const OTHER={'m-':'Dimmer','m+':'Brighter','b-':'Deck −','b+':'Deck +','fade':'Fade','lock':'Lock','ip':'Ready'};
+const OTHER={'m-':'Dimmer','m+':'Brighter','b-':'Buttons Dimmer','b+':'Buttons Brighter','fade':'Fade','lock':'Lock','ip':'Ready'};
 // Every key shows exactly what the deck shows: the device sends each key's
 // text and colours (data.faces), the same ones it draws on the real keys.
 function face(i,k){
