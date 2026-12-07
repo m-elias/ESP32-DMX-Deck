@@ -576,6 +576,33 @@ select { padding-right:48px; cursor:pointer;
 .leftcol > .modeseg { margin:0; }
 .deck-hint { text-align:center; margin:10px 0 0; }
 .h2note { font-size:.75em; font-weight:400; color:#93a0b3; }
+/* Tabs: on wide screens the labels read like the card titles */
+@media (min-width:900px) { .tabbar .tabs a { font-size:18px; font-weight:600; padding:12px 4px; } }
+/* Operator bar: same look as the tabs */
+.tabbar .tabs.op { border:1px solid #3a4658; padding:0; }
+.tabbar .tabs.op span { flex:1; padding:11px 14px; background:#1a2230; text-align:left; }
+.tabbar .tabs.op a { flex:none; padding:11px 18px; text-decoration:none; border-left:1px solid #3a4658; }
+/* Lights page */
+.banner-slot { min-height:52px; margin:0 0 12px; }
+.banner-slot .status { margin:0; padding:10px 14px; font-size:16px; line-height:1.4; }
+.banner-slot .status + .status { margin-top:8px; }
+.bn-btn { margin-left:10px; padding:4px 12px; border-radius:6px; border:1px solid currentColor; background:transparent; color:inherit; font-size:15px; cursor:pointer; }
+.status.pick-box { display:block; background:#b9770e; color:#fff; }
+#deckCard { max-width:640px; margin:0 auto 15px; }
+.toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px 16px; padding:14px; }
+.toolbar .modeseg { flex:0 1 360px; margin:0; }
+.toolbar .tb-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px; }
+.toolbar .touch-button { width:auto; margin:0; min-height:48px; padding:10px 18px; }
+.toolbar .tb-what { color:#dde2e8; text-align:center; }
+.toolbar .tb-what small { display:block; color:#93a0b3; font-size:.85em; }
+.toolbar .ed-note { flex-basis:100%; text-align:center; margin:0; min-height:0; }
+.toolbar .ed-note:empty { display:none; }
+/* Edit mode: amber accents so it never looks like Live */
+.toolbar.edit-mode, #fadersCard.edit-mode, #deckCard.edit-mode { box-shadow:inset 0 0 0 2px #e0a030; }
+.toolbar.edit-mode .modeseg button.on { background:#b9770e; }
+#fadersCard.edit-mode h2 { color:#f0c27b !important; }
+.opt-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px 24px; margin-top:16px;
+  padding-top:14px; border-top:1px solid #3a4658; align-items:start; }
 /* Page text a touch below pure white (deck keys stay white, like the real deck) */
 body, h1, h2 { color:#dde2e8; }
 )rawliteral";

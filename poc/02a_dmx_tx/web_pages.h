@@ -226,7 +226,7 @@ const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware / Backup - " APP_NAME) 
       <label>Firmware file (.bin)</label>
       <input type="file" id="file" accept=".bin,application/octet-stream" style="display:none"
              onchange="$('fileName').textContent=this.files[0]?this.files[0].name:'No file chosen'">
-      <button class="touch-button secondary" onclick="$('file').click()">
+      <button class="touch-button secondary" style="display:flex;width:fit-content;margin:0 auto" onclick="$('file').click()">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="white" style="margin-right:8px">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6m4 18H6V4h7v5h5v11Z"/></svg>Choose file</button>
       <p class="file-name" id="fileName">No file chosen</p>
@@ -748,18 +748,25 @@ const char NAV_JS[] PROGMEM = R"rawliteral(
   function pin(){
     const l=document.getElementById('pinLine');
     clearInterval(pinT);
-    if(l){ const on=navPinned(); l.style.display=on?'':'none'; if(on){ tick(); pinT=setInterval(tick,3000); } }
+    if(l){ const on=navPinned(); l.style.display=on?'':'none'; if(on){ if(!l.innerHTML) l.innerHTML='&nbsp;'; tick(); pinT=setInterval(tick,3000); } }
     document.dispatchEvent(new Event('pinchange'));
   }
-  fetch('/api/me').then(r=>r.json()).then(m=>{
-    if(m.role=='admin'){
+  function draw(role){
+    if(role=='admin'){
       bar.innerHTML='<div class="tabs">'+TABS.map(t=>`<a href="${t[0]}"${t[0]==here?' class="on"':''}>`+
         `<span class="lg">${t[1]}</span><span class="sm">${t[2]}</span></a>`).join('')+'</div>'+
         '<div class="pinline" id="pinLine" style="display:none"></div>';
-    } else if(m.role=='operator'){
-      bar.innerHTML='<div class="tabs op"><span>Signed in as operator</span><a href="#" onclick="navSignOut();return false">Sign out</a></div>';
-    } else bar.remove();
+    } else if(role=='operator'){
+      bar.innerHTML='<div class="tabs op"><span>Signed in as operator</span><a href="#" class="on" onclick="navSignOut();return false">Sign out</a></div>';
+    } else { bar.innerHTML=''; bar.style.display='none'; return; }
+    bar.style.display='';
     pin();
+  }
+  let last=null; try{ last=localStorage.getItem('navRole'); }catch(e){}
+  if(last) draw(last);
+  fetch('/api/me').then(r=>r.json()).then(m=>{
+    try{ localStorage.setItem('navRole',m.role); }catch(e){}
+    if(m.role!==last) draw(m.role);
   }).catch(()=>{});
 })();
 )rawliteral";
@@ -1032,111 +1039,93 @@ loadAccent();
 
 const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral(
 <body><div class="container wide">
+  <!-- One line of space for messages, so the deck never moves when one shows -->
   <div class="banner-slot">
-  <div id="msg" class="status"></div>
-  <div class="status warn-box" id="outWarn" style="display:none">DMX output is forced off on the DMX Test page, so nothing reaches the lights.
-    <button class="touch-button" id="outOnBtn" style="display:none;margin-top:10px" onclick="outputOn()">Turn output on</button>
-    <span id="outOnHint"> Ask an admin to switch it on.</span></div>
-  <div class="status console-box" id="conBox" style="display:none">The console is in control. The deck is paused until it stops sending.</div>
-  <div class="status held-box" id="heldBox" style="display:none">The console was disconnected. Holding its last look; tap a preset to change.</div>
-  <div class="status warn-box" id="lockBox" style="display:none">Locked. <span id="lockHint">Hold Lock on the deck 2 s to unlock.</span></div>
-  <div class="status console-box" id="ghost" style="visibility:hidden" aria-hidden="true">The console is in control. The deck is paused until it stops sending.</div>
+  <div class="status warn-box" id="outWarn" style="display:none">DMX output is switched off.
+    <button class="bn-btn" id="outOnBtn" style="display:none" onclick="outputOn()">Turn on</button><span id="outOnHint"> Ask an admin.</span></div>
+  <div class="status console-box" id="conBox" style="display:none">The console is in control; the deck is paused.</div>
+  <div class="status held-box" id="heldBox" style="display:none">Console gone: holding its last look.</div>
+  <div class="status warn-box" id="lockBox" style="display:none"><span id="lockHint">Locked.</span></div>
+  <div class="status pick-box" id="pickBox" style="display:none">Tap the preset to save the faders into. <button class="bn-btn" onclick="pickEnd()">Cancel</button></div>
   </div>
 
-  <div class="card-cols preset-cols">
-  <div class="col leftcol">
-  <div class="card deck-card">
+  <div class="card deck-card" id="deckCard">
   <div id="list" class="deck"></div>
-  <p class="hint deck-hint">Tap a key to use it, like on the deck.</p>
   </div>
 
-  <div class="seg modeseg" id="modeSeg" style="display:none">
-    <button data-m="live" onclick="setMode('live')">Live</button><button data-m="edit" onclick="setMode('edit')">Edit a preset</button>
-  </div>
-
-  <div class="card" id="liveCard">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Live <span class="h2note" id="liveState"></span></h2>
-    <p class="hint" id="liveHint">What's on stage now. Moving a fader changes the light straight away; recalling a preset fades over it.</p>
-    <div class="seg" id="layoutL" style="margin:10px 0 14px">
-      <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>
+  <div class="card toolbar" id="toolbar">
+    <div class="seg modeseg" id="modeSeg">
+      <button data-m="live" onclick="setMode('live')">Live</button><button data-m="edit" onclick="setMode('edit')">Edit a preset</button>
     </div>
-    <div id="liveFaders" class="strips rows"></div>
-    <button class="touch-button secondary" id="saveAsBtn" onclick="saveAs()" style="margin-top:14px">Save as a preset…</button>
-  </div>
-  </div>
-
-  <div class="card" id="editor">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Edit <span id="dirty" class="dirty" title="Unsaved changes" style="display:none">●</span></h2>
-    <div class="form-group">
-      <label for="edPick">Preset</label>
-      <select id="edPick" onchange="pickPreset()"></select>
+    <div class="tb-row" id="tbLive">
+      <button class="touch-button secondary" id="saveToBtn" onclick="pickStart()">Save faders to a preset…</button>
     </div>
-    <div class="row" style="align-items:flex-start;gap:14px">
-      <div class="key" id="keyPrev"></div>
-      <div class="form-group" style="flex:1">
-        <label for="name">Name (shown on the deck key)</label>
-        <input type="text" id="name" maxlength="14" autocomplete="off">
-        <p class="hint">Up to 14 characters; wraps to two lines on the key.</p>
-      </div>
-    </div>
-    <div class="status-item"><span>Preview on stage</span>
-      <label class="toggle-switch"><input type="checkbox" id="prev" onchange="setPreview()"><span class="toggle-slider"></span></label></div>
-    <p class="hint" id="prevHint">Off: you're editing blind and the stage doesn't change. On: the lights follow the faders; switching it off or cancelling puts the stage back.</p>
-    <div class="seg" id="layout" style="margin:10px 0 14px">
-      <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>
-    </div>
-    <div id="faders" class="strips rows"></div>
-    <div class="btn-row" style="margin-top:14px">
-      <button class="touch-button secondary" onclick="capture()">Update from stage</button>
-      <select id="copyFrom" onchange="copyFrom()" style="flex:1;min-width:140px"></select>
-    </div>
-    <p class="ed-note" id="edNote"></p>
-    <div class="form-group" style="margin-top:8px">
-      <label for="fadeT">Fade time (seconds)</label>
-      <input type="number" id="fadeT" min="0" max="60" step="0.1" data-bstep="0.5" inputmode="decimal">
-      <p class="hint" id="fadeHint"></p>
-    </div>
-    <label class="row" id="opRow" style="justify-content:space-between;cursor:pointer;margin-bottom:14px">
-      <span>Operators can edit this preset</span>
-      <input type="checkbox" id="opEdit" onchange="markDirty()" style="width:28px;height:28px;flex:none">
-    </label>
-    <div class="btn-row">
+    <div class="tb-row" id="tbEdit" style="display:none">
+      <span class="tb-what" id="edWhat"></span>
       <button class="touch-button" onclick="save()">Save</button>
       <button class="touch-button secondary" onclick="cancelEdit()">Cancel</button>
     </div>
+    <p class="ed-note" id="edNote"></p>
   </div>
+
+  <div class="card" id="fadersCard">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1"><span id="fTitle">Live</span> <span id="dirty" class="dirty" title="Unsaved changes" style="display:none">●</span></h2>
+    <p class="hint" id="fHint"></p>
+    <div id="faders" class="strips rows"></div>
+    <div id="edOpts" style="display:none">
+      <div class="opt-grid">
+        <div class="row" style="align-items:flex-start;gap:14px">
+          <div class="key" id="keyPrev"></div>
+          <div class="form-group" style="flex:1">
+            <label for="name">Name (shown on the deck key)</label>
+            <input type="text" id="name" maxlength="14" autocomplete="off">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="fadeT">Fade time (seconds)</label>
+          <input type="number" id="fadeT" min="0" max="60" step="0.1" data-bstep="0.5" inputmode="decimal">
+          <p class="hint" id="fadeHint"></p>
+        </div>
+        <div>
+          <div class="status-item"><span>Preview on stage</span>
+            <label class="toggle-switch"><input type="checkbox" id="prev" onchange="setPreview()"><span class="toggle-slider"></span></label></div>
+          <p class="hint">Off: the stage doesn't change while you edit. On: the lights follow the faders; Cancel puts them back.</p>
+          <label class="row" id="opRow" style="justify-content:space-between;cursor:pointer;margin-top:10px">
+            <span>Operators can edit this preset</span>
+            <input type="checkbox" id="opEdit" onchange="checkDirty()" style="width:28px;height:28px;flex:none">
+          </label>
+        </div>
+        <div>
+          <button class="touch-button secondary" onclick="capture()">Copy from stage</button>
+          <select id="copyFrom" onchange="copyFrom()" style="margin-top:10px"></select>
+        </div>
+      </div>
+    </div>
+    <div class="seg" id="layout" style="margin:16px auto 0;max-width:420px">
+      <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>
+    </div>
   </div>
 </div>
 <script src="/faders.js?v=)rawliteral" FW_VERSION R"rawliteral("></script>
 <script>
 const $=id=>document.getElementById(id);
 const esc=t=>{const d=document.createElement('div');d.textContent=t;return d.innerHTML;};
-function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';$('ghost').style.display='none';window.scrollTo(0,0);}
 async function post(url,data){return fetch(url,{method:'POST',body:new URLSearchParams(data)});}
-let data=null, ed=null, ws=null, pending={}, snapshot=null, carry=false, mode='live';
-const strips=Strips($('faders'),$('layout'),(i,v)=>{ markDirty(); if($('prev').checked) pending[data.settings.first+i]=v; });
-// Live faders: what's on stage; moves go straight out (newest value per channel every 40 ms).
-const live=Strips($('liveFaders'),$('layoutL'),(i,v)=>{ livePending[data.settings.first+i]=v; liveTouched[i]=Date.now(); });
-let livePending={}, liveTouched=[], liveBuilt='';
-// Phone: Live and Edit share the space below the deck. Wide screens show both.
-const WIDE=()=>window.innerWidth>=1000;
-function setMode(m){
-  mode=m;
-  document.querySelectorAll('#modeSeg button').forEach(b=>b.className=b.dataset.m==m?'on':'');
-  layoutModes();
-}
-function layoutModes(){
-  const canEdit=data&&data.presets.some(s=>s.edit)&&!(data.locked&&data.role!='admin');
-  $('modeSeg').style.display=canEdit&&!WIDE()?'':'none';
-  $('liveCard').style.display=WIDE()||!canEdit||mode=='live'?'':'none';
-  $('editor').style.display=canEdit&&(WIDE()||mode=='edit')?'':'none';
-}
-window.addEventListener('resize',layoutModes);
+let data=null, ws=null, mode='live', picking=false;
+let ed=null;                 // preset being edited: {n, orig:{...}, vals:[16]}
+let pending={}, snapshot=null, touched=[];
+// One set of faders: Live shows the stage, Edit shows the preset being edited.
+const strips=Strips($('faders'),$('layout'),(i,v)=>{
+  if(mode=='live'){ pending[data.settings.first+i]=v; touched[i]=Date.now(); return; }
+  ed.vals[i]=v; checkDirty();
+  if($('prev').checked) pending[data.settings.first+i]=v;
+});
+let built='';
+function labels(){ return data.settings.names.map((nm,i)=>({ch:data.settings.first+i,name:nm})); }
+function lockedOut(){ return data.locked&&data.role!='admin'; }
+function canEdit(){ return data.presets.some(s=>s.edit)&&!lockedOut(); }
 
-function keyHtml(name,active){ return `<div class="key${active?' active':''}">${esc(name)}</div>`; }
-function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed(1)+' s)':'fade '+f.toFixed(1)+' s'; }
-// The page mirrors the 15-key deck (5x3, same order). Deck brightness works with a deck connected;
-// Lock: admins tap it here; on the deck it's held 2 s.
+// ---- the deck ----
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
 const OTHER={'m-':'Lights −','m+':'Lights +','b-':'Keys −','b+':'Keys +','fade':'Fade','lock':'Lock','ip':'Ready'};
 // Every key shows exactly what the deck shows: the device sends each key's
@@ -1145,176 +1134,207 @@ function face(i,k){
   const f=data.faces&&data.faces[i];
   if(!f) return {html:esc(OTHER[k]||''),style:''};
   const lines=f[0].replace(/ -(\n|$)/,' −$1').replace(/ \+(\n|$)/,' +$1').split('\n');
-  // Three lines ("10%", "Brighter", "(120%)"): step, action, brightness now, like the deck.
-  if(lines.length==3) return {html:'<small class="t3">'+esc(lines[0])+'</small>'+esc(lines[1])+'<small class="t3">'+esc(lines[2])+'</small>',
-          style:`background:${f[1]};color:${f[2]};border-color:${f[1]=='#000000'?'#2a2f36':f[1]}`};
   return {html:esc(lines[0])+(lines.length>1?'<small>'+lines.slice(1).map(esc).join(' ')+'</small>':''),
           style:`background:${f[1]};color:${f[2]};border-color:${f[1]=='#000000'?'#2a2f36':f[1]}`};
 }
 function render(){
-  const con=data.mode=='console';
+  const con=data.mode=='console', lo=lockedOut();
   $('outWarn').style.display=data.forced&&!con?'block':'none';
   $('conBox').style.display=con?'block':'none';
   $('heldBox').style.display=data.held&&!con?'block':'none';
-  // An invisible banner holds the space when none is showing, so the deck never moves.
-  const locked=data.locked, lockedOut=locked&&data.role!='admin';
-  $('lockBox').style.display=locked&&!con?'block':'none';
-  $('lockHint').textContent=data.role=='admin'?'Operators can\'t change the lights. Tap Locked to unlock.':'Hold Lock on the deck 2 s to unlock, or ask an admin.';
-  $('ghost').style.display=['outWarn','conBox','heldBox','lockBox','msg'].some(id=>getComputedStyle($(id)).display!='none')?'none':'block';
-  $('outOnBtn').style.display=data.role=='admin'?'':'none';   // temporary until automatic switching (2d)
+  $('lockBox').style.display=data.locked&&!con?'block':'none';
+  $('lockHint').textContent=data.role=='admin'?'Locked for operators. Tap Lock to unlock.':'Locked. Hold Lock on the deck 2 s to unlock.';
+  $('pickBox').style.display=picking?'block':'none';
+  $('outOnBtn').style.display=data.role=='admin'?'':'none';
   $('outOnHint').style.display=data.role=='admin'?'none':'';
-  const editing=false;
-  $('list').className='deck'+(con?' console':'');
-  renderLive(con,lockedOut); layoutModes(); fillPick();
+  // In Edit mode (or while picking where to save) the preset keys choose a preset instead of recalling it.
+  const choosing=mode=='edit'||picking;
+  $('list').className='deck'+(choosing?' editing':'')+(con&&!choosing?' console':'');
+  $('deckCard').classList.toggle('edit-mode',choosing);
   $('list').innerHTML=LAYOUT.map((k,i)=>{
     const fc=face(i,k);
-    // Locked: the device's key faces stay normal for admins; operators see them greyed.
-    if(lockedOut&&(k[0]=='s'||k=='m-'||k=='m+'||k=='fade'))
+    if(lo&&(k[0]=='s'||k=='m-'||k=='m+'||k=='fade'))
       fc.style=k[0]=='s'?'background:#101010;color:#5a5a5a;border-color:#2a2f36':'background:#1f2a38;color:#4a4f57;border-color:#1f2a38';
     if(k[0]=='s'){
       const s=data.presets[+k.slice(1)-1];
-      const cls='dkey';
-      const title=editing?(s.edit?'Edit':s.n==1?'Fixed':'Admin only'):'Recall';
-      return `<button class="${cls}" style="${editing?'':fc.style}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
+      const cls=['dkey',choosing?(s.edit?'can':'no'):'',mode=='edit'&&ed&&ed.n==s.n?'cur':''].join(' ');
+      const title=choosing?(s.edit?(picking?'Save here':'Edit'):s.n==1?'Fixed':'Admin only'):'Recall';
+      return `<button class="${cls}" style="${choosing?'':fc.style}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
     }
-    if(k=='ip') return `<a class="dkey other stkey" style="${fc.style}" href="/" title="Status">${fc.html}</a>`;
+    if(k=='ip') return `<span class="dkey other stkey" style="${fc.style}">${fc.html}</span>`;
     if(k=='m-'||k=='m+') return `<button class="dkey fn" style="${fc.style}" onclick="fnKey('m=${k=='m+'?1:-1}')">${fc.html}</button>`;
-    if(k=='b-'||k=='b+'){                 // deck brightness: works whenever a deck is connected
+    if(k=='b-'||k=='b+'){
       if(!data.dk||!data.dk.on) return `<button class="dkey other" disabled title="No deck connected">${OTHER[k]}</button>`;
       return `<button class="dkey fn" style="${fc.style}" onclick="deckKey('b=${k=='b+'?1:-1}')">${fc.html}</button>`;
     }
     if(k=='fade') return `<button class="dkey fn" style="${fc.style}" onclick="fnKey('f=1')" title="${data.fmode}">${fc.html}</button>`;
-    if(k=='lock'){                       // admins can lock / unlock here; on the deck: hold 2 s
-      if(data.role=='admin') return `<button class="dkey fn" style="${fc.style}" onclick="lockKey()" title="${locked?'Unlock':'Lock'}">${fc.html}</button>`;
+    if(k=='lock'){
+      if(data.role=='admin') return `<button class="dkey fn" style="${fc.style}" onclick="lockKey()" title="${data.locked?'Unlock':'Lock'}">${fc.html}</button>`;
       return `<button class="dkey other" style="${fc.style}" disabled title="Hold Lock on the deck for 2 s">${fc.html}</button>`;
     }
     return `<button class="dkey other" style="${fc.style}" disabled>${fc.html}</button>`;
   }).join('');
+  renderTools(); renderFaders();
+}
+function keyTap(n){
+  const s=data.presets[n-1];
+  if(picking){ if(s.edit) saveInto(n); return; }
+  if(mode=='edit'){ if(s.edit) choose(n); return; }
+  if(data.mode=='console'||lockedOut()) return;
+  recall(n);
 }
 async function outputOn(){ const r=await post('/api/dmx/output',{on:'1'}); if(r.ok){ data.forced=false; render(); } }
-// Hand-back from the console: the whole deck goes dark and back, like the real one.
-function blinkKeys(){
+function blinkKeys(){                    // hand-back from the console: the deck goes dark and back
   const n=data.settings.blinks, el=$('list');
   if(!n) return;
-  let i=0;
-  const step=()=>{
-    el.style.opacity=i%2==0?'0.08':'';
-    if(++i<n*2) setTimeout(step,200);
-  };
-  step();
+  let i=0; const step=()=>{ el.style.opacity=i%2==0?'0.08':''; if(++i<n*2) setTimeout(step,200); }; step();
 }
 function deckKey(cmd){ if(ws&&ws.readyState===1) ws.send(cmd); }
-function fnKey(cmd){ if(data.mode=='console'||(data.locked&&data.role!='admin')) return; if(ws&&ws.readyState===1) ws.send(cmd); }
+function fnKey(cmd){ if(data.mode=='console'||lockedOut()) return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function lockKey(){
   if(!data.locked&&!confirm('Lock the deck? Presets, Lights −/+ and Fade stop responding on the deck and for operators here, until it is unlocked.')) return;
   if(ws&&ws.readyState===1) ws.send('l='+(data.locked?0:1));
 }
-function keyTap(n){
-  if(data.mode=='console'||(data.locked&&data.role!='admin')) return;
-  recall(n);
-}
-async function load(){ try{ data=await (await fetch('/api/presets')).json(); render(); }catch(e){} }
 async function recall(n){
-  if(ed&&$('prev').checked&&$('dirty').style.display!='none'&&!confirm('Recalling a preset replaces the preview of your unsaved edits. Continue?')) return;
-  if(ed&&$('prev').checked){ $('prev').checked=false; snapshot=null; }
-  if(ws&&ws.readyState===1){ ws.send('r='+n); return; }      // instant; the device pushes the new state
+  if(ws&&ws.readyState===1){ ws.send('r='+n); return; }
   const r=await post('/api/presets/recall',{n}); if(r.ok){ data=await r.json(); render(); }
 }
-// Messages about the editor show inside it, so the page doesn't jump to the top.
 let noteT=null;
-function note(t){ $('edNote').textContent=t; clearTimeout(noteT); noteT=setTimeout(()=>$('edNote').textContent='',3000); }
+function note(t){ $('edNote').textContent=t; clearTimeout(noteT); noteT=setTimeout(()=>$('edNote').textContent='',4000); }
 
-// ---- live faders ----
-function renderLive(con,lockedOut){
-  const key=JSON.stringify(labels());
-  if(key!==liveBuilt){ live.build(labels()); liveBuilt=key; }
-  for(let i=0;i<16;i++){ live.lock(i,con||lockedOut); }
-  $('liveState').textContent=con?'· console':lockedOut?'· locked':data.manual?'· changed by hand':'';
-  $('liveHint').textContent=con?'The console is in control: these show what it is sending.':
-    lockedOut?'Locked: the faders show the stage but can\'t be moved.':
-    'What\'s on stage now. Moving a fader changes the light straight away; recalling a preset fades over it.';
-  $('saveAsBtn').style.display=data.presets.some(s=>s.edit)&&!lockedOut?'':'none';
-  showStage();
+// ---- toolbar: Live / Edit, and saving the faders into a preset ----
+function setMode(m){
+  if(m==mode) return;
+  if(mode=='edit'&&isDirty()&&!confirm('Discard your unsaved changes to "'+data.presets[ed.n-1].name+'"?')){ return; }
+  if(mode=='edit') stopEdit();
+  pickEnd(true);
+  mode=m;
+  if(m=='edit'&&!ed){ const a=data.presets.find(x=>x.n==data.active&&x.edit)||data.presets.find(x=>x.edit); if(a) choose(a.n,true); }
+  render();
 }
-function showStage(){
-  if(!data||!data.stage) return;
+function renderTools(){
+  const ce=canEdit();
+  $('toolbar').style.display=ce?'':'none';
+  if(!ce&&mode=='edit'){ mode='live'; stopEdit(); }
+  document.querySelectorAll('#modeSeg button').forEach(b=>b.className=b.dataset.m==mode?'on':'');
+  $('toolbar').classList.toggle('edit-mode',mode=='edit');
+  $('tbLive').style.display=mode=='live'?'':'none';
+  $('tbEdit').style.display=mode=='edit'?'':'none';
+  $('saveToBtn').textContent=picking?'Pick a preset on the deck…':'Save faders to a preset…';
+  if(ed) $('edWhat').innerHTML='Editing <b>'+esc(data.presets[ed.n-1].name)+'</b>'+'<small>Tap another preset on the deck to switch.</small>';
+}
+function pickStart(){ if(picking){ pickEnd(); return; } picking=true; render(); }
+function pickEnd(quiet){ if(!picking) return; picking=false; if(!quiet) render(); }
+async function saveInto(n){
+  const s=data.presets[n-1];
+  if(!confirm('Save the faders into "'+s.name+'"? Its saved levels are replaced; name and fade stay.')) return;
+  const d={n,name:s.name,levels:(data.raw||data.stage).join(','),fade:s.fade==null?'':s.fade};
+  if(data.role=='admin') d.op=s.op?'1':'0';
+  if(n==data.active) d.activate='1';
+  const r=await post('/api/presets/save',d);
+  picking=false;
+  if(!r.ok){ note(await r.text()); render(); return; }
+  data=await r.json(); render(); note('Saved the faders into "'+s.name+'".');
+}
+
+// ---- the faders ----
+let shown='';
+function renderFaders(){
+  const key=JSON.stringify(labels());
+  if(key!==built){ strips.build(labels()); built=key; shown=''; }
+  const what=mode+(ed?ed.n:'');
+  if(what!==shown){ shown=what; fillFaders(); }
+  const con=data.mode=='console', lo=lockedOut();
+  const edit=mode=='edit'&&ed;
+  $('fadersCard').classList.toggle('edit-mode',!!edit);
+  $('edOpts').style.display=edit?'':'none';
+  if(edit){
+    $('fTitle').textContent='Editing: '+data.presets[ed.n-1].name;
+    $('fHint').textContent=$('prev').checked?'Preview is on: the lights follow these faders.':'The stage doesn\'t change while you edit. Save keeps the changes.';
+    for(let i=0;i<16;i++) strips.lock(i,false);
+  } else {
+    $('fTitle').textContent='Live';
+    $('fHint').textContent=con?'The console is in control: these show what it is sending.':
+      lo?'Locked: the faders show the stage but can\'t be moved.':
+      data.manual?'Changed by hand since the last preset. Recalling a preset fades over it.':
+      'What\'s on stage now. Moving a fader changes the light straight away.';
+    for(let i=0;i<16;i++) strips.lock(i,con||lo);
+  }
+  checkDirty();
+}
+function fillFaders(){
+  if(mode=='edit'&&ed) ed.vals.forEach((v,i)=>strips.set(i,v));
+  else showStage(true);
+}
+function showStage(all){
+  if(!data||!data.stage||mode=='edit') return;
   const now=Date.now();
   data.stage.forEach((v,i)=>{ const ch=data.settings.first+i;
-    if(live.held()!==i&&!(ch in livePending)&&!(now-(liveTouched[i]||0)<600)) live.set(i,v); });
-}
-// "Save as a preset": the live levels go into the editor; pick the preset to save them into.
-function saveAs(){
-  carry=true; setMode('edit');
-  if(ed){ setLevels(data.raw||data.stage); }
-  note('Loaded the live levels. Pick the preset to save them into, then Save.');
-  if(!WIDE()) window.scrollTo({top:$('editor').offsetTop-70,behavior:'smooth'});
+    if(all||(strips.held()!==i&&!(ch in pending)&&!(now-(touched[i]||0)<600))) strips.set(i,v); });
 }
 
-// ---- editor ----
-function fillPick(){
-  const opts=data.presets.filter(x=>x.edit).map(x=>`<option value="${x.n}">${x.n}. ${esc(x.name)}</option>`).join('');
-  if($('edPick').dataset.o!==opts){ $('edPick').innerHTML=opts; $('edPick').dataset.o=opts; }
-  if(!ed&&opts){ const a=data.presets.find(x=>x.n==data.active&&x.edit); openEditor(a?a.n:+$('edPick').options[0].value); }
-  if(ed) $('edPick').value=ed.n;
-}
-function pickPreset(){
-  const n=+$('edPick').value;
-  if(ed&&n!==ed.n&&!carry&&$('dirty').style.display!='none'&&!confirm('Discard your unsaved changes to preset '+ed.n+'?')){ $('edPick').value=ed.n; return; }
-  const keep=carry?strips.values():null;
-  openEditor(n);
-  if(keep){ setLevels(keep); carry=false; }
-}
-function cancelEdit(){ if(ed){ const n=ed.n; closeEditor(true); openEditor(n); } }
-function labels(){ return data.settings.names.map((nm,i)=>({ch:data.settings.first+i,name:nm})); }
-function openEditor(n){
-  if(ed) closeEditor(true);
-  const s=data.presets[n-1]; ed={n};
-  $('edPick').value=n;
-  $('name').value=s.name; $('fadeT').value=s.fade==null?'':s.fade;
+// ---- editing a preset ----
+function choose(n,quiet){
+  if(ed&&ed.n==n) return;
+  if(ed&&!quiet&&isDirty()&&!confirm('Discard your unsaved changes to "'+data.presets[ed.n-1].name+'"?')) return;
+  if(ed) stopEdit();
+  const s=data.presets[n-1];
+  ed={n,orig:{name:s.name,fade:s.fade==null?'':String(s.fade),op:s.op,levels:s.levels.slice()},vals:s.levels.slice()};
+  $('name').value=s.name; $('fadeT').value=ed.orig.fade;
   $('fadeHint').textContent='Blank = default ('+data.settings.fade.toFixed(1)+' s).';
   $('fadeT').placeholder=data.settings.fade.toFixed(1);
   $('opRow').style.display=data.role=='admin'?'':'none'; $('opEdit').checked=s.op;
   $('copyFrom').innerHTML='<option value="">Copy levels from…</option>'+
     data.presets.filter(x=>x.n!=n).map(x=>`<option value="${x.n}">${x.n}. ${esc(x.name)}</option>`).join('');
   $('prev').checked=false; snapshot=null; pending={};
-  strips.build(labels()); s.levels.forEach((v,i)=>strips.set(i,v));
-  updateKey(); $('dirty').style.display='none';
+  updateKey();
+  if(!quiet) render();
+  if(mode=='edit') fillFaders();
 }
-function closeEditor(restore){
-  if(restore && snapshot) sendLevels(snapshot);     // put the stage back after a preview
-  ed=null; snapshot=null; $('prev').checked=false;
+function stopEdit(){
+  if(snapshot) sendLevels(snapshot);    // put the stage back after a preview
+  snapshot=null; $('prev').checked=false; ed=null;
 }
-function markDirty(){ if(ed) $('dirty').style.display=''; }
+// Unsaved = anything differs from the saved preset (moving a fader and back isn't a change).
+function isDirty(){
+  if(!ed) return false;
+  const o=ed.orig;
+  return $('name').value!==o.name || $('fadeT').value!==o.fade ||
+    (data.role=='admin'&&$('opEdit').checked!==o.op) || ed.vals.some((v,i)=>v!==o.levels[i]);
+}
+function checkDirty(){ $('dirty').style.display=isDirty()?'':'none'; }
 function updateKey(){ $('keyPrev').textContent=$('name').value||' '; }
-$('name').oninput=()=>{ updateKey(); markDirty(); };
-$('fadeT').oninput=markDirty;
-function setLevels(lv){ lv.forEach((v,i)=>strips.set(i,v)); markDirty(); if($('prev').checked) sendLevels(lv); }
-function sendLevels(lv){ lv.forEach((v,i)=>pending[data.settings.first+i]=v); }
+$('name').oninput=()=>{ updateKey(); checkDirty(); };
+$('fadeT').oninput=checkDirty;
+function setLevels(lv){ ed.vals=lv.slice(); fillFaders(); checkDirty(); if($('prev').checked) sendLevels(lv); }
+function sendLevels(lv){ lv.forEach((v,i)=>pending[data.settings.first+i]=Math.min(v,255)); }
 function capture(){ setLevels(data.raw||data.stage); note('Copied the levels on stage now (brightness included).'); }
 function copyFrom(){ const n=+$('copyFrom').value; if(!n) return; setLevels(data.presets[n-1].levels); $('copyFrom').value=''; }
-async function setPreview(){
+function setPreview(){
   if($('prev').checked){
     if(data.forced||data.mode=='console') note('DMX isn\'t being sent right now, so the preview won\'t reach the lights.');
-    snapshot=data.stage.slice(); sendLevels(strips.values());
+    snapshot=data.stage.slice(); sendLevels(ed.vals);
   } else if(snapshot){ sendLevels(snapshot); snapshot=null; }
+  renderFaders();
 }
+function cancelEdit(){ if(!ed) return; const n=ed.n; stopEdit(); choose(n,true); render(); note('Changes discarded.'); }
 async function save(){
-  const d={n:ed.n,name:$('name').value,levels:strips.values().join(','),fade:$('fadeT').value};
+  if(!ed) return;
+  const d={n:ed.n,name:$('name').value,levels:ed.vals.join(','),fade:$('fadeT').value};
   if($('prev').checked) d.activate='1';      // previewed on stage: it becomes the active preset
   if(data.role=='admin') d.op=$('opEdit').checked?'1':'0';
   const r=await post('/api/presets/save',d);
   if(!r.ok){ note(await r.text()); return; }
-  data=await r.json(); snapshot=null; closeEditor(false); render(); openEditor(d.n);
-  note('Preset '+d.n+' saved.');
+  const n=ed.n; snapshot=null; $('prev').checked=false; ed=null;
+  data=await r.json(); choose(n,true); render(); note('Preset '+n+' saved.');
 }
 
-// Preview levels go out over the live connection every 40 ms.
+// Fader moves go out over the live connection, newest value per channel, every 40 ms.
 setInterval(()=>{
   if(!ws||ws.readyState!==1) return;
   for(const ch in pending){ ws.send(ch+'='+pending[ch]); delete pending[ch]; }
-  for(const ch in livePending){ ws.send(ch+'='+livePending[ch]); delete livePending[ch]; }
 },40);
-// Live connection: recalls from any device (and later the deck) show at once.
+async function load(){ try{ data=await (await fetch('/api/presets')).json(); if(ed&&!data.presets[ed.n-1].edit) stopEdit(); render(); }catch(e){} }
 function connect(){
   ws=new WebSocket('ws://'+location.host+'/ws');
   ws.onopen=()=>lostContact(false);
@@ -1322,25 +1342,25 @@ function connect(){
     let s; try{ s=JSON.parse(e.data); }catch(x){ return; }
     if(!data) return;
     data.stage=s.stage; if(s.raw) data.raw=s.raw; showStage();
-    if(s.manual!==data.manual){ data.manual=s.manual; render(); }
-    if(s.sv!==data.sv){ load(); return; }                  // a preset or setting was saved somewhere
+    if(s.sv!==data.sv){ data.sv=s.sv; load(); return; }      // a preset or setting was saved somewhere
     const blink=s.hb>data.hb;
     const dk=s.deck&&{on:s.deck.on,br:s.deck.br};
-    if(JSON.stringify(dk)!==JSON.stringify(data.dk)){ data.dk=dk; render(); }
-    if(JSON.stringify(s.faces)!==JSON.stringify(data.faces)){ data.faces=s.faces; render(); }
-    if(s.locked!==data.locked){ data.locked=s.locked; render(); }
+    let re=false;
+    if(JSON.stringify(dk)!==JSON.stringify(data.dk)){ data.dk=dk; re=true; }
+    if(JSON.stringify(s.faces)!==JSON.stringify(data.faces)){ data.faces=s.faces; re=true; }
+    if(s.locked!==data.locked||s.manual!==data.manual){ data.locked=s.locked; data.manual=s.manual; re=true; }
     if(s.active!==data.active||s.forced!==data.forced||s.mode!==data.mode||s.held!==data.held||
        s.master!==data.master||s.fmode!==data.fmode||s.hb!==data.hb){
       Object.assign(data,{active:s.active,forced:s.forced,mode:s.mode,held:s.held,master:s.master,fmode:s.fmode,hb:s.hb});
-      render();
-      if(blink) blinkKeys();
+      re=true;
     }
+    if(re) render();
+    if(blink) blinkKeys();
   };
   ws.onclose=()=>{
     fetch('/api/presets').catch(()=>{}).finally(()=>{ if(ws.readyState!==1) lostContact(true); });
     setTimeout(connect,1500);
   };
 }
-setMode('live');
 load().then(connect);
 </script></body></html>)rawliteral";
