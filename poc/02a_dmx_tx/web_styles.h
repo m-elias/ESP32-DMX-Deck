@@ -583,7 +583,8 @@ select { padding-right:48px; cursor:pointer;
 .tabbar .tabs.op span { flex:1; padding:11px 14px; background:#1a2230; text-align:left; }
 .tabbar .tabs.op a { flex:none; padding:11px 18px; text-decoration:none; border-left:1px solid #3a4658; }
 /* Lights page */
-.banner-slot { margin:0 0 15px; }
+.banner-slot { margin:0 0 15px; height:42px; }   /* fixed: a banner can never move the cards */
+.banner-slot .status { height:42px; box-sizing:border-box; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .banner-slot .status { margin:0; padding:8px 14px; font-size:16px; line-height:1.4; border:1px solid transparent; }
 .banner-slot .status.ghost { visibility:hidden; display:block; }
 .banner-slot .status + .status { margin-top:8px; }
