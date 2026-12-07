@@ -583,10 +583,11 @@ select { padding-right:48px; cursor:pointer;
 .tabbar .tabs.op span { flex:1; padding:11px 14px; background:#1a2230; text-align:left; }
 .tabbar .tabs.op a { flex:none; padding:11px 18px; text-decoration:none; border-left:1px solid #3a4658; }
 /* Lights page */
-.banner-slot { min-height:52px; margin:0 0 12px; }
-.banner-slot .status { margin:0; padding:10px 14px; font-size:16px; line-height:1.4; }
+.banner-slot { margin:0 0 15px; }
+.banner-slot .status { margin:0; padding:8px 14px; font-size:16px; line-height:1.4; border:1px solid transparent; }
+.banner-slot .status.ghost { visibility:hidden; display:block; }
 .banner-slot .status + .status { margin-top:8px; }
-.bn-btn { margin-left:10px; padding:4px 12px; border-radius:6px; border:1px solid currentColor; background:transparent; color:inherit; font-size:15px; cursor:pointer; }
+.bn-btn { margin:-4px 0 -4px 10px; padding:2px 12px; border-radius:6px; border:1px solid currentColor; background:transparent; color:inherit; font-size:15px; cursor:pointer; }
 .status.pick-box { display:block; background:#b9770e; color:#fff; }
 #deckCard { max-width:640px; margin:0 auto 15px; }
 .toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px 16px; padding:14px; }

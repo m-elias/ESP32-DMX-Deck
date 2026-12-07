@@ -42,9 +42,12 @@
   "let v=inp.value===''?(parseFloat(inp.placeholder)||0):parseFloat(inp.value);" \
   "v=Math.min(mx,Math.max(mn,Math.round((v+d*s)/s)*s));inp.value=+v.toFixed(3);" \
   "inp.dispatchEvent(new Event('input',{bubbles:true}));};" \
-  "[[dn,-1],[up,1]].forEach(([b,d])=>{let t=null;const stop=()=>{clearTimeout(t);clearInterval(t);t=null;};" \
-  "b.onpointerdown=e=>{e.preventDefault();step(d);t=setTimeout(()=>{t=setInterval(()=>step(d),80);},400);};" \
-  "b.onpointerup=b.onpointerleave=b.onpointercancel=stop;});});}" \
+  "[[dn,-1],[up,1]].forEach(([b,d])=>{let t=null,on=false,rep=false,x0=0,y0=0;const stop=()=>{on=false;clearTimeout(t);clearInterval(t);t=null;};" \
+  "b.onpointerdown=e=>{if(e.pointerType=='mouse')e.preventDefault();x0=e.clientX;y0=e.clientY;on=true;rep=false;" \
+  "t=setTimeout(()=>{if(!on)return;rep=true;step(d);t=setInterval(()=>step(d),80);},500);};" \
+  "b.onpointermove=e=>{if(on&&Math.hypot(e.clientX-x0,e.clientY-y0)>10)stop();};" \
+  "b.onpointerup=()=>{if(on&&!rep)step(d);stop();};" \
+  "b.onpointerleave=b.onpointercancel=stop;});});}" \
   "document.addEventListener('DOMContentLoaded',steppers);" \
   "try{history.scrollRestoration='manual';}catch(e){}" \
   "addEventListener('pagehide',()=>{try{sessionStorage.setItem('y:'+location.pathname,scrollY);}catch(e){}});" \
@@ -1047,6 +1050,7 @@ const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral
   <div class="status held-box" id="heldBox" style="display:none">Console gone: holding its last look.</div>
   <div class="status warn-box" id="lockBox" style="display:none"><span id="lockHint">Locked.</span></div>
   <div class="status pick-box" id="pickBox" style="display:none">Tap the preset to save the faders into. <button class="bn-btn" onclick="pickEnd()">Cancel</button></div>
+  <div class="status ghost" id="ghost" aria-hidden="true">&nbsp;</div>
   </div>
 
   <div class="card deck-card" id="deckCard">
@@ -1145,6 +1149,8 @@ function render(){
   $('lockBox').style.display=data.locked&&!con?'block':'none';
   $('lockHint').textContent=data.role=='admin'?'Locked for operators. Tap Lock to unlock.':'Locked. Hold Lock on the deck 2 s to unlock.';
   $('pickBox').style.display=picking?'block':'none';
+  // Nothing to say: an invisible banner of the same height holds the space, so nothing moves.
+  $('ghost').style.display=['outWarn','conBox','heldBox','lockBox','pickBox'].some(id=>$(id).style.display=='block')?'none':'block';
   $('outOnBtn').style.display=data.role=='admin'?'':'none';
   $('outOnHint').style.display=data.role=='admin'?'none':'';
   // In Edit mode (or while picking where to save) the preset keys choose a preset instead of recalling it.
