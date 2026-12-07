@@ -1067,8 +1067,8 @@ const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral
     </div>
     <div class="tb-row" id="tbEdit" style="display:none">
       <span class="tb-what" id="edWhat"></span>
-      <button class="touch-button" onclick="save()">Save</button>
-      <button class="touch-button secondary" onclick="cancelEdit()">Cancel</button>
+      <button class="touch-button" id="saveBtn" onclick="save()" disabled>Save</button>
+      <button class="touch-button secondary" id="revertBtn" onclick="revertEdit()" disabled>Revert</button>
     </div>
     <p class="ed-note" id="edNote"></p>
   </div>
@@ -1094,7 +1094,7 @@ const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral
         <div>
           <div class="status-item"><span>Preview on stage</span>
             <label class="toggle-switch"><input type="checkbox" id="prev" onchange="setPreview()"><span class="toggle-slider"></span></label></div>
-          <p class="hint">Off: the stage doesn't change while you edit. On: the lights follow the faders; Cancel puts them back.</p>
+          <p class="hint">Off: the stage doesn't change while you edit. On: the lights follow the faders; Revert or leaving Edit puts the stage back.</p>
           <label class="row" id="opRow" style="justify-content:space-between;cursor:pointer;margin-top:10px">
             <span>Operators can edit this preset</span>
             <input type="checkbox" id="opEdit" onchange="checkDirty()" style="width:28px;height:28px;flex:none">
@@ -1257,7 +1257,7 @@ function renderFaders(){
   $('edOpts').style.display=edit?'':'none';
   if(edit){
     $('fTitle').textContent='Editing: '+data.presets[ed.n-1].name;
-    $('fHint').textContent=$('prev').checked?'Preview is on: the lights follow these faders.':'The stage doesn\'t change while you edit. Save keeps the changes.';
+    $('fHint').textContent=$('prev').checked?'Preview is on: the lights follow these faders.':'The stage doesn\'t change while you edit. Save keeps the changes; Revert goes back to the saved preset.';
     for(let i=0;i<16;i++) strips.lock(i,false);
   } else {
     $('fTitle').textContent='Live';
@@ -1309,7 +1309,8 @@ function isDirty(){
   return $('name').value!==o.name || $('fadeT').value!==o.fade ||
     (data.role=='admin'&&$('opEdit').checked!==o.op) || ed.vals.some((v,i)=>v!==o.levels[i]);
 }
-function checkDirty(){ $('dirty').style.display=isDirty()?'':'none'; }
+// Save and Revert only work when something differs from the saved preset.
+function checkDirty(){ const d=isDirty(); $('dirty').style.display=d?'':'none'; $('saveBtn').disabled=!d; $('revertBtn').disabled=!d; }
 function updateKey(){ $('keyPrev').textContent=$('name').value||' '; }
 $('name').oninput=()=>{ updateKey(); checkDirty(); };
 $('fadeT').oninput=checkDirty;
@@ -1324,7 +1325,7 @@ function setPreview(){
   } else if(snapshot){ sendLevels(snapshot); snapshot=null; }
   renderFaders();
 }
-function cancelEdit(){ if(!ed) return; const n=ed.n; stopEdit(); choose(n,true); render(); note('Changes discarded.'); }
+function revertEdit(){ if(!ed||!isDirty()) return; const n=ed.n; stopEdit(); choose(n,true); render(); note('Back to the saved preset.'); }
 async function save(){
   if(!ed) return;
   const d={n:ed.n,name:$('name').value,levels:ed.vals.join(','),fade:$('fadeT').value};

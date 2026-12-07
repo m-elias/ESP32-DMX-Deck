@@ -482,12 +482,18 @@ input::placeholder { color:#6b778a; }
 .seg { border-color:#3a4658; }
 .seg button { background:#121a26; color:#d5dbe2; }
 .seg button.on { background:var(--accent); color:#fff; }
+/* Unselected choices still look like buttons: a raised slate tile with dividers */
+.seg button { background:#3a4658; color:#e4e8ec; }
+.seg button + button { border-left:1px solid #26303f; }
+.seg button:not(.on):hover { background:#465468; }
+/* Nothing to do: clearly greyed, not just another grey button */
+.touch-button:disabled { opacity:.35; cursor:default; box-shadow:none; transform:none; }
 .toggle-slider { background-color:#4a5567; }
 .info { background:rgba(255,255,255,.08); }
 .deck { background:#0e0e0e; }
 .ed-note { color:#2ecc71; }
 .card { background:#26303f; }
-input[type="text"], input[type="number"], input[type="password"], select, .seg button { background:#1a2230; }
+input[type="text"], input[type="number"], input[type="password"], select { background:#1a2230; }
 .status-item, th, td, .net-list li { border-color:#36414f !important; }
 .touch-button, .stepper button, .seg button.on, .badge, .status.success, .status.error, .status.warn-box { color:var(--on-color); }
 .touch-button svg, .home-btn svg { fill:var(--on-color); }
