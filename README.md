@@ -99,27 +99,33 @@ strongest, and moves to a clearly stronger one if its signal gets weak.
 
 ```
 Preset 1 Preset 2 Preset 3 Preset 4 Preset 5
-Preset 6 Preset 7 Preset 8 Master-  Master+
-Deck -   Deck +   Fade     Lock     Status
+Preset 6 Preset 7 Preset 8 Dimmer   Brighter
+Deck -   Deck +   Fade     Lock     Ready
 ```
 
 - **Presets:** recall with the preset's fade (the active one is green). Preset 1 is Off.
-  Hold the active preset's key 2 s to save what's on stage into it (master
-  included); master goes back to 100 % with no visible change.
-- **Master −/+:** scales the whole stage. **Fade:** cycles Fast / Normal / Slow.
+  Hold the active preset's key 2 s to save what's on stage into it (brightness
+  included); brightness goes back to 100 % with no visible change. Levels are
+  stored past full (up to 400 %), so a brightened preset keeps its balance.
+- **Dimmer / Brighter:** scale the whole stage by the step setting; the keys show
+  the step and the brightness now, e.g. "10% Brighter (120%)". Brighter can go
+  past 100 % until every lit channel is at full. **Fade:** cycles Fast / Normal / Slow.
 - **Deck −/+:** backlight, up to the maximum set in Settings (default 50 %).
-- **Lock:** hold 2 s to lock or unlock. Locked: presets, Master and Fade do
+- **Lock:** hold 2 s to lock or unlock. Locked: presets, Brighter, Dimmer and Fade do
   nothing on the deck and for operators on the web. Admins can unlock from
   the Lights page. Survives a restart.
-- **Status:** shows Console / HELD; flashes **Auth sign-in** while someone
+- **Status key:** Ready, Manual (live faders moved), Console or HELD; flashes **Auth sign-in** while someone
   waits to sign in (press it to let them in).
 - When the console stops sending, the deck blinks its backlight as it takes over.
 
 **Settings** (admin): presets' first DMX channel, fades, power-up (last preset or Off), console hand-off,
 channel names, accent colour, Stream Deck brightness limit, factory reset.
 
-**DMX Test** (admin): output status, console signal, 16 faders, channel
-walk, Stream Deck status and USB log.
+**Lights page:** the deck's 15 keys, live faders and the preset editor.
+Admins get a tab bar: Lights, Settings, Network, Firmware, Users, Diagnostics.
+
+**Diagnostics** (admin): DMX output and console signal, firmware and memory,
+Stream Deck status and USB log.
 
 ## Sign-in
 
@@ -127,7 +133,7 @@ walk, Stream Deck status and USB log.
 |------|----------------|--------|
 | Admin | Admin password | Everything |
 | Operator | Operator password (optional), or **Ask at the booth** and press **Auth sign-in** on the deck within 20 s | Lights page; edit the presets an admin allows |
-| Not signed in | — | Sign-in page only, or read-only status if the admin turns that on |
+| Not signed in | — | Sign-in page only |
 
 - Sign-ins are remembered per browser for 30 days from last use (16 at most).
 - Five wrong passwords pause sign-in for 30 s.
@@ -135,7 +141,7 @@ walk, Stream Deck status and USB log.
 
 **Forgotten admin password:** re-flash over USB and restore a backup. Or,
 if an admin turned on **Settings › Stream Deck › Allow password reset from
-the deck**: hold **Lock + Status** while switching the device on, for about
+the deck**: hold **Lock + Ready** (the Status key) while switching the device on, for about
 15 s. That clears the passwords; Wi-Fi, presets and settings stay.
 (The board's BOOT button does the same if you can reach it: hold 10–30 s
 to clear passwords, 30 s for a factory reset.)

@@ -103,7 +103,9 @@ Face faceFor(int k, bool web) {
   f.bg = fnBg(web);
   switch (k) {
     case 8: case 9:
-      snprintf(f.text, sizeof(f.text), "Master %c\n%d%%", k == 8 ? '-' : '+', presets::master());
+      // "10%\nDimmer\n(80%)": the step first, the brightness now in brackets
+      if (k == 9 && presets::atMax()) snprintf(f.text, sizeof(f.text), "%d%%\nBrighter\n(max)", presets::masterStepPct());
+      else snprintf(f.text, sizeof(f.text), "%d%%\n%s\n(%d%%)", presets::masterStepPct(), k == 8 ? "Dimmer" : "Brighter", presets::master());
       if (con || lk) f.fg = DIM;
       break;
     case 10: case 11:
@@ -132,7 +134,8 @@ Face faceFor(int k, bool web) {
       }
       else if (con)            { strlcpy(f.text, "Console", sizeof(f.text)); f.bg = 0xB35A00; }
       else if (presets::held()) { strlcpy(f.text, "HELD", sizeof(f.text)); f.bg = 0x8A6A00; }
-      else                     { strlcpy(f.text, "Status", sizeof(f.text)); }
+      else if (presets::manual()) { strlcpy(f.text, "Manual", sizeof(f.text)); f.bg = 0x5B3F8C; }
+      else                     { strlcpy(f.text, "Ready", sizeof(f.text)); }
       break;
   }
   return f;

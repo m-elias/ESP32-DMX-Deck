@@ -794,7 +794,10 @@ function Strips(box,bar,onChange){
     box.querySelectorAll('.strip').forEach((row,i)=>{ rows[i]=row; faders[i]=row.querySelector('.fader'); drag(i); set(i,vals[i]); });
     apply();
   }
-  function set(i,v){ vals[i]=v; if(!rows[i]) return; faders[i].style.setProperty('--f',v/255); rows[i].querySelector('.v').textContent=v; }
+  // Values past 255 (a preset brightened past full) show as "255+"; the fader
+  // stays at the top and keeps its value until it is moved.
+  function set(i,v){ vals[i]=v; if(!rows[i]) return; faders[i].style.setProperty('--f',Math.min(v,255)/255);
+    const t=rows[i].querySelector('.v'); t.textContent=v>255?'255+':v; t.title=v>255?Math.round(v/2.55)+'%':''; }
   function drag(i){
     const el=faders[i], num=rows[i].querySelector('.num');
     let d=null, numText='';
@@ -802,7 +805,7 @@ function Strips(box,bar,onChange){
     el.onpointerdown=e=>{
       if(locked[i]||!e.target.closest('.knob')) return;
       const cols=box.classList.contains('cols'), r=el.getBoundingClientRect();
-      d={id:e.pointerId,cols,x:e.clientX,y:e.clientY,v:vals[i],
+      d={id:e.pointerId,cols,x:e.clientX,y:e.clientY,v:Math.min(vals[i],255),
          mid:cols?r.left+r.width/2:r.top+r.height/2, len:(cols?r.height:r.width)-el.querySelector('.knob').offsetWidth};
       numText=num.textContent; held=i; el.setPointerCapture(e.pointerId);
     };
@@ -835,9 +838,9 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <p class="hint" id="firstHint">Presets use this channel and the 15 after it.</p>
     </div>
     <div class="form-group">
-      <label for="mstep">Master step (%)</label>
+      <label for="mstep">Brighter / Dimmer step (%)</label>
       <input type="number" id="mstep" min="1" max="50" step="1" inputmode="numeric">
-      <p class="hint">How much Master − / + changes the whole stage per press.</p>
+      <p class="hint">How much the Brighter and Dimmer keys change the whole stage per press. Brighter can go past 100 % (up to 400 %) until every lit channel is at full.</p>
     </div>
     <p class="ed-note autonote"></p>
   </div>
@@ -867,7 +870,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
         <option value="1">Fade back to the last preset</option>
         <option value="0">Start at preset 1 (Off)</option>
       </select>
-      <p class="hint">After a power cut the lights come back to the last preset and master level. If the console is sending, it stays in control.</p>
+      <p class="hint">After a power cut the lights come back to the last preset and brightness. If the console is sending, it stays in control.</p>
     </div>
     <div class="form-group">
       <label for="hback">When the console stops sending</label>
@@ -1133,13 +1136,16 @@ function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed
 // The page mirrors the 15-key deck (5x3, same order). Deck brightness works with a deck connected;
 // Lock: admins tap it here; on the deck it's held 2 s.
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
-const OTHER={'m-':'Master −','m+':'Master +','b-':'Deck −','b+':'Deck +','fade':'Fade','lock':'Lock','ip':'Status'};
+const OTHER={'m-':'Dimmer','m+':'Brighter','b-':'Deck −','b+':'Deck +','fade':'Fade','lock':'Lock','ip':'Ready'};
 // Every key shows exactly what the deck shows: the device sends each key's
 // text and colours (data.faces), the same ones it draws on the real keys.
 function face(i,k){
   const f=data.faces&&data.faces[i];
   if(!f) return {html:esc(OTHER[k]||''),style:''};
   const lines=f[0].replace(/ -(\n|$)/,' −$1').replace(/ \+(\n|$)/,' +$1').split('\n');
+  // Three lines ("10%", "Brighter", "(120%)"): step, action, brightness now, like the deck.
+  if(lines.length==3) return {html:'<small class="t3">'+esc(lines[0])+'</small>'+esc(lines[1])+'<small class="t3">'+esc(lines[2])+'</small>',
+          style:`background:${f[1]};color:${f[2]};border-color:${f[1]=='#000000'?'#2a2f36':f[1]}`};
   return {html:esc(lines[0])+(lines.length>1?'<small>'+lines.slice(1).map(esc).join(' ')+'</small>':''),
           style:`background:${f[1]};color:${f[2]};border-color:${f[1]=='#000000'?'#2a2f36':f[1]}`};
 }
@@ -1198,7 +1204,7 @@ function blinkKeys(){
 function deckKey(cmd){ if(ws&&ws.readyState===1) ws.send(cmd); }
 function fnKey(cmd){ if(data.mode=='console'||(data.locked&&data.role!='admin')) return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function lockKey(){
-  if(!data.locked&&!confirm('Lock the deck? Presets, Master and Fade stop responding on the deck and for operators here, until it is unlocked.')) return;
+  if(!data.locked&&!confirm('Lock the deck? Presets, Brighter, Dimmer and Fade stop responding on the deck and for operators here, until it is unlocked.')) return;
   if(ws&&ws.readyState===1) ws.send('l='+(data.locked?0:1));
 }
 function keyTap(n){
@@ -1221,7 +1227,7 @@ function renderLive(con,lockedOut){
   const key=JSON.stringify(labels());
   if(key!==liveBuilt){ live.build(labels()); liveBuilt=key; }
   for(let i=0;i<16;i++){ live.lock(i,con||lockedOut); }
-  $('liveState').textContent=con?'· console':lockedOut?'· locked':'';
+  $('liveState').textContent=con?'· console':lockedOut?'· locked':data.manual?'· changed by hand':'';
   $('liveHint').textContent=con?'The console is in control: these show what it is sending.':
     lockedOut?'Locked: the faders show the stage but can\'t be moved.':
     'What\'s on stage now. Moving a fader changes the light straight away; recalling a preset fades over it.';
@@ -1237,7 +1243,7 @@ function showStage(){
 // "Save as a preset": the live levels go into the editor; pick the preset to save them into.
 function saveAs(){
   carry=true; setMode('edit');
-  if(ed){ setLevels(data.stage); }
+  if(ed){ setLevels(data.raw||data.stage); }
   note('Loaded the live levels. Pick the preset to save them into, then Save.');
   if(!WIDE()) window.scrollTo({top:$('editor').offsetTop-70,behavior:'smooth'});
 }
@@ -1282,7 +1288,7 @@ $('name').oninput=()=>{ updateKey(); markDirty(); };
 $('fadeT').oninput=markDirty;
 function setLevels(lv){ lv.forEach((v,i)=>strips.set(i,v)); markDirty(); if($('prev').checked) sendLevels(lv); }
 function sendLevels(lv){ lv.forEach((v,i)=>pending[data.settings.first+i]=v); }
-function capture(){ setLevels(data.stage); note('Copied the levels on stage now (master included).'); }
+function capture(){ setLevels(data.raw||data.stage); note('Copied the levels on stage now (brightness included).'); }
 function copyFrom(){ const n=+$('copyFrom').value; if(!n) return; setLevels(data.presets[n-1].levels); $('copyFrom').value=''; }
 async function setPreview(){
   if($('prev').checked){
@@ -1313,7 +1319,8 @@ function connect(){
   ws.onmessage=e=>{
     let s; try{ s=JSON.parse(e.data); }catch(x){ return; }
     if(!data) return;
-    data.stage=s.stage; showStage();
+    data.stage=s.stage; if(s.raw) data.raw=s.raw; showStage();
+    if(s.manual!==data.manual){ data.manual=s.manual; render(); }
     if(s.sv!==data.sv){ load(); return; }                  // a preset or setting was saved somewhere
     const blink=s.hb>data.hb;
     const dk=s.deck&&{on:s.deck.on,br:s.deck.br};

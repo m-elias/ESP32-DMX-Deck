@@ -192,7 +192,8 @@ static String dmxJson() {
     if (i) j += ',';
     j += String(con ? dmx::inputLevel(presets::firstChannel() + i) : dmx::get(presets::firstChannel() + i));
   }
-  j += "],\"deck\":" + deck::json() + ",\"faces\":" + deck::facesJson();
+  j += "],\"raw\":" + presets::rawJson() + ",\"manual\":" + String(presets::manual() ? "true" : "false");
+  j += ",\"deck\":" + deck::json() + ",\"faces\":" + deck::facesJson();
   return j + "}";
 }
 
@@ -222,7 +223,14 @@ static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type
     else if (!strcmp(buf, "m")) presets::masterStep(atoi(eq + 1)); // "m=1" / "m=-1": master step
     else if (!strcmp(buf, "f")) presets::cycleFadeMode();          // "f=1": Fast / Normal / Slow
     else if (!strcmp(buf, "b")) deck::brightnessStep(atoi(eq + 1)); // "b=1" / "b=-1": deck brightness
-    else dmx::set(atoi(buf), (uint8_t)constrain(atoi(eq + 1), 0, 255));   // "<channel>=<level>"
+    else {                                                          // "<channel>=<level>"
+      const int ch = atoi(buf), v = constrain(atoi(eq + 1), 0, 255);
+      const int i = ch - presets::firstChannel();
+      if (i >= 0 && i < presets::CHANNELS) {                         // a preset channel: live fader
+        if (deck::locked() && !admin) return;
+        presets::liveSet(i, (uint8_t)v);
+      } else dmx::set(ch, (uint8_t)v);
+    }
   }
 }
 
@@ -391,11 +399,11 @@ static void addPresetRoutes() {
   });
   server.on("/api/presets/save", HTTP_POST, [](AsyncWebServerRequest *r) {
     if (deck::locked() && auth::roleOf(r) != auth::Role::Admin) { r->send(423, "text/plain", "The deck is locked."); return; }
-    uint8_t lv[presets::CHANNELS] = {0};
+    uint16_t lv[presets::CHANNELS] = {0};
     String csv = formArg(r, "levels");
     for (int i = 0, from = 0; i < presets::CHANNELS && from <= (int)csv.length(); i++) {
       int c = csv.indexOf(',', from);
-      lv[i] = (uint8_t)constrain(csv.substring(from, c < 0 ? csv.length() : c).toInt(), 0, 255);
+      lv[i] = (uint16_t)constrain(csv.substring(from, c < 0 ? csv.length() : c).toInt(), 0, (long)presets::LEVEL_MAX);
       if (c < 0) break;
       from = c + 1;
     }

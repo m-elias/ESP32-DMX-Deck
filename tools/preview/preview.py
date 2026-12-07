@@ -17,10 +17,11 @@ ROLE = os.environ.get("ROLE", "admin")
 NAMES = ["Stage 1L", "Stage 2L", "Pulpit 3L", "Stage 4L", "Stage 5L", "Rear L", "Ceiling N", "Ceiling NE",
          "Ceiling SE", "Ceiling S", "Stage 1R", "Stage 2R", "Pulpit 3R", "Stage 4R", "Stage 5R", "Rear R"]
 LEVELS = [216, 156, 139, 98, 76, 58, 38, 15, 0, 41, 66, 105, 144, 166, 202, 228]
+RAW = [259, 187, 167, 118, 91, 70, 46, 18, 0, 49, 79, 126, 173, 199, 242, 274]   # stage at 120 %
 SETTINGS = {"first": 1, "fade": 1.5, "fast": 0.5, "slow": 4.0, "mstep": 10, "hback": 0, "blinks": 2,
             "bgrey": 40, "names": NAMES}
 PRESET_NAMES = ["Off", "Sunday band", "Full Stage", "Pulpit only", "Pulpit w/ceil", "Preset 6", "Preset 7", "Preset 8"]
-PRESETS = [{"n": i + 1, "name": nm, "levels": [0] * 16 if i == 0 else LEVELS, "fade": None,
+PRESETS = [{"n": i + 1, "name": nm, "levels": [0] * 16 if i == 0 else (RAW if i == 2 else LEVELS), "fade": None,
            "op": i >= 2, "edit": i > 0 and (ROLE == "admin" or i >= 2)} for i, nm in enumerate(PRESET_NAMES)]
 CONSOLE = MODE == "console"
 LOCKED = os.environ.get("LOCKED") == "1"
@@ -33,10 +34,10 @@ def faces():
         elif i + 1 == 3: f.append([nm, "#2ecc71", "#000000"])
         else: f.append([nm, "#000000", "#ffffff"])
     dim = "#4a4f57" if CONSOLE or LOCKED else "#ffffff"
-    f += [["Master -\n100%", "#1f2a38", dim], ["Master +\n100%", "#1f2a38", dim],
+    f += [["10%\nDimmer\n(120%)", "#1f2a38", dim], ["10%\nBrighter\n(120%)", "#1f2a38", dim],
           ["Deck -\n60%", "#1f2a38", "#ffffff"], ["Deck +\n60%", "#1f2a38", "#ffffff"],
           ["Fade\nPreset", "#1f2a38", dim], ["Locked", "#9c2a1e", "#ffffff"] if LOCKED else ["Lock", "#1f2a38", "#ffffff"],
-          ["Console", "#b35a00", "#ffffff"] if CONSOLE else ["Status", "#1f2a38", "#ffffff"]]
+          ["Console", "#b35a00", "#ffffff"] if CONSOLE else ["Ready", "#1f2a38", "#ffffff"]]
     return f
 
 API = {
@@ -50,7 +51,7 @@ API = {
     "/api/settings/recovery": {"deckReset": False},
     "/api/presets": {"role": ROLE, "output": not CONSOLE, "forced": False, "active": 0 if CONSOLE else 3, "sv": 1,
                     "master": 100, "fmode": "Normal", "mode": MODE, "held": False, "hb": 0,
-                    "settings": SETTINGS, "stage": LEVELS, "presets": PRESETS, "faces": faces(), "locked": LOCKED},
+                    "settings": SETTINGS, "stage": LEVELS, "raw": RAW, "presets": PRESETS, "faces": faces(), "locked": LOCKED},
     "/api/fw": {"version": "preview", "built": "Dec 2 2026 20:00:00", "chip": "ESP32-D0WD", "pendingVerify": False,
                 "running": {"label": "app0", "version": "preview", "state": "valid"},
                 "other": {"label": "app1", "size": 6553600, "hasImage": True, "version": "v0.7.1",
