@@ -445,7 +445,7 @@ async function login(){
   $('go').disabled=false;
   if(!r.ok){msg(await r.text(),false);$('pw').select();return;}
   const role=r.headers.get('X-Role');
-  // Operators go straight to the scenes; admins to where they were heading.
+  // Operators go straight to the presets; admins to where they were heading.
   location.href=(role!='admin'&&ADMIN_PAGES.includes(next))?'/':next;
 }
 let waiting=false;
@@ -674,7 +674,8 @@ async function restoreBackup(f,ui){
   const msg=ui.msg, note=ui.note||(()=>{});
   const post=async(url,data)=>{const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};};
   let b; try{ b=JSON.parse(await f.text()); }catch(e){ msg('That file isn\'t a backup (not readable).',false); return false; }
-  if(b.app!==")rawliteral" APP_NAME R"rawliteral(" || !Array.isArray(b.scenes) || !b.settings){ msg('That file isn\'t a backup from this kind of device.',false); return false; }
+  if(b&&!b.presets&&b.scenes) b.presets=b.scenes;          // backups from before the rename
+  if(b.app!==")rawliteral" APP_NAME R"rawliteral(" || !Array.isArray(b.presets) || !b.settings){ msg('That file isn\'t a backup from this kind of device.',false); return false; }
   if(b.format>1){ msg('That backup is from newer firmware. Update this device first, then restore.',false); return false; }
   let pw=null;
   if(ui.firstRun && !b.secrets){
@@ -694,10 +695,10 @@ async function restoreBackup(f,ui){
     const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks,bgrey:s.bgrey}; if(s.pwron!=null) d.pwron=s.pwron;
     s.names.forEach((n,i)=>d['n'+i]=n);
     let r=await post('/api/settings/dmx',d); if(!r.ok) throw r.text;
-    for(const sc of b.scenes){
-      if(sc.n<2) continue;                                  // scene 1 (Off) is fixed
+    for(const sc of b.presets){
+      if(sc.n<2) continue;                                  // preset 1 (Off) is fixed
       note('Restoring preset '+sc.n+'…');
-      r=await post('/api/scenes/save',{n:sc.n,name:sc.name,levels:sc.levels.join(','),fade:sc.fade==null?'':sc.fade,op:sc.op?'1':'0'});
+      r=await post('/api/presets/save',{n:sc.n,name:sc.name,levels:sc.levels.join(','),fade:sc.fade==null?'':sc.fade,op:sc.op?'1':'0'});
       if(!r.ok) throw 'Preset '+sc.n+': '+r.text;
     }
     r=await post('/api/settings/ui',{accent:b.accent||''}); if(!r.ok) throw r.text;
@@ -714,7 +715,7 @@ async function restoreBackup(f,ui){
 )rawliteral";
 
 
-// Shared fader strips: DMX Test page and scene editor.
+// Shared fader strips: DMX Test page and preset editor.
 // Tab bar on every page (admins), operator sign-out bar, and the optional
 // pinned Wi-Fi line (per browser). Loaded with defer by every page.
 const char NAV_JS[] PROGMEM = R"rawliteral(
@@ -722,7 +723,7 @@ const char NAV_JS[] PROGMEM = R"rawliteral(
 (function(){
   const TABS=[['/','Lights','Lights'],['/settings','Settings','Settings'],['/network','Network','Wi-Fi'],
               ['/firmware','Firmware','Update'],['/users','Users','Users'],['/dmx','Diagnostics','Diag']];
-  const here=location.pathname=='/scenes'?'/':location.pathname;
+  const here=location.pathname=='/presets'?'/':location.pathname;
   if(here=='/login'||here=='/setup') return;
   const bar=document.createElement('nav'); bar.className='tabbar'; bar.id='tabbar';
   document.body.prepend(bar);
@@ -945,7 +946,7 @@ function show(s){
   s.names.forEach((n,i)=>$('n'+i).value=n);
 }
 async function load(){ try{ show(await (await fetch('/api/settings/dmx')).json()); }catch(e){} }
-// Scenes, Fades and Console hand-off save themselves a moment after a change.
+// Presets, Fades and Console hand-off save themselves a moment after a change.
 // Channel names keep their own Save button (several fields, typed together).
 const AUTO=['first','mstep','fade','fast','slow','hback','blinks','pwron'];
 let autoT=null;
@@ -1024,7 +1025,7 @@ loadAccent();
 </script></body></html>)rawliteral";
 
 
-const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral(
+const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral(
 <body><div class="container wide">
   <div class="banner-slot">
   <div id="msg" class="status"></div>
@@ -1037,7 +1038,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral(
   <div class="status console-box" id="ghost" style="visibility:hidden" aria-hidden="true">The console is in control. The deck is paused until it stops sending.</div>
   </div>
 
-  <div class="card-cols scene-cols">
+  <div class="card-cols preset-cols">
   <div class="col leftcol">
   <div class="card deck-card">
   <div id="list" class="deck"></div>
@@ -1063,7 +1064,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral(
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Edit <span id="dirty" class="dirty" title="Unsaved changes" style="display:none">●</span></h2>
     <div class="form-group">
       <label for="edPick">Preset</label>
-      <select id="edPick" onchange="pickScene()"></select>
+      <select id="edPick" onchange="pickPreset()"></select>
     </div>
     <div class="row" style="align-items:flex-start;gap:14px">
       <div class="key" id="keyPrev"></div>
@@ -1120,7 +1121,7 @@ function setMode(m){
   layoutModes();
 }
 function layoutModes(){
-  const canEdit=data&&data.scenes.some(s=>s.edit)&&!(data.locked&&data.role!='admin');
+  const canEdit=data&&data.presets.some(s=>s.edit)&&!(data.locked&&data.role!='admin');
   $('modeSeg').style.display=canEdit&&!WIDE()?'':'none';
   $('liveCard').style.display=WIDE()||!canEdit||mode=='live'?'':'none';
   $('editor').style.display=canEdit&&(WIDE()||mode=='edit')?'':'none';
@@ -1163,7 +1164,7 @@ function render(){
     if(lockedOut&&(k[0]=='s'||k=='m-'||k=='m+'||k=='fade'))
       fc.style=k[0]=='s'?'background:#101010;color:#5a5a5a;border-color:#2a2f36':'background:#1f2a38;color:#4a4f57;border-color:#1f2a38';
     if(k[0]=='s'){
-      const s=data.scenes[+k.slice(1)-1];
+      const s=data.presets[+k.slice(1)-1];
       const cls='dkey';
       const title=editing?(s.edit?'Edit':s.n==1?'Fixed':'Admin only'):'Recall';
       return `<button class="${cls}" style="${editing?'':fc.style}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
@@ -1204,12 +1205,12 @@ function keyTap(n){
   if(data.mode=='console'||(data.locked&&data.role!='admin')) return;
   recall(n);
 }
-async function load(){ try{ data=await (await fetch('/api/scenes')).json(); render(); }catch(e){} }
+async function load(){ try{ data=await (await fetch('/api/presets')).json(); render(); }catch(e){} }
 async function recall(n){
   if(ed&&$('prev').checked&&$('dirty').style.display!='none'&&!confirm('Recalling a preset replaces the preview of your unsaved edits. Continue?')) return;
   if(ed&&$('prev').checked){ $('prev').checked=false; snapshot=null; }
   if(ws&&ws.readyState===1){ ws.send('r='+n); return; }      // instant; the device pushes the new state
-  const r=await post('/api/scenes/recall',{n}); if(r.ok){ data=await r.json(); render(); }
+  const r=await post('/api/presets/recall',{n}); if(r.ok){ data=await r.json(); render(); }
 }
 // Messages about the editor show inside it, so the page doesn't jump to the top.
 let noteT=null;
@@ -1224,7 +1225,7 @@ function renderLive(con,lockedOut){
   $('liveHint').textContent=con?'The console is in control: these show what it is sending.':
     lockedOut?'Locked: the faders show the stage but can\'t be moved.':
     'What\'s on stage now. Moving a fader changes the light straight away; recalling a preset fades over it.';
-  $('saveAsBtn').style.display=data.scenes.some(s=>s.edit)&&!lockedOut?'':'none';
+  $('saveAsBtn').style.display=data.presets.some(s=>s.edit)&&!lockedOut?'':'none';
   showStage();
 }
 function showStage(){
@@ -1233,7 +1234,7 @@ function showStage(){
   data.stage.forEach((v,i)=>{ const ch=data.settings.first+i;
     if(live.held()!==i&&!(ch in livePending)&&!(now-(liveTouched[i]||0)<600)) live.set(i,v); });
 }
-// "Save as a scene": the live levels go into the editor; pick the scene to save them into.
+// "Save as a preset": the live levels go into the editor; pick the preset to save them into.
 function saveAs(){
   carry=true; setMode('edit');
   if(ed){ setLevels(data.stage); }
@@ -1243,12 +1244,12 @@ function saveAs(){
 
 // ---- editor ----
 function fillPick(){
-  const opts=data.scenes.filter(x=>x.edit).map(x=>`<option value="${x.n}">${x.n}. ${esc(x.name)}</option>`).join('');
+  const opts=data.presets.filter(x=>x.edit).map(x=>`<option value="${x.n}">${x.n}. ${esc(x.name)}</option>`).join('');
   if($('edPick').dataset.o!==opts){ $('edPick').innerHTML=opts; $('edPick').dataset.o=opts; }
-  if(!ed&&opts){ const a=data.scenes.find(x=>x.n==data.active&&x.edit); openEditor(a?a.n:+$('edPick').options[0].value); }
+  if(!ed&&opts){ const a=data.presets.find(x=>x.n==data.active&&x.edit); openEditor(a?a.n:+$('edPick').options[0].value); }
   if(ed) $('edPick').value=ed.n;
 }
-function pickScene(){
+function pickPreset(){
   const n=+$('edPick').value;
   if(ed&&n!==ed.n&&!carry&&$('dirty').style.display!='none'&&!confirm('Discard your unsaved changes to preset '+ed.n+'?')){ $('edPick').value=ed.n; return; }
   const keep=carry?strips.values():null;
@@ -1259,14 +1260,14 @@ function cancelEdit(){ if(ed){ const n=ed.n; closeEditor(true); openEditor(n); }
 function labels(){ return data.settings.names.map((nm,i)=>({ch:data.settings.first+i,name:nm})); }
 function openEditor(n){
   if(ed) closeEditor(true);
-  const s=data.scenes[n-1]; ed={n};
+  const s=data.presets[n-1]; ed={n};
   $('edPick').value=n;
   $('name').value=s.name; $('fadeT').value=s.fade==null?'':s.fade;
   $('fadeHint').textContent='Blank = default ('+data.settings.fade.toFixed(1)+' s).';
   $('fadeT').placeholder=data.settings.fade.toFixed(1);
   $('opRow').style.display=data.role=='admin'?'':'none'; $('opEdit').checked=s.op;
   $('copyFrom').innerHTML='<option value="">Copy levels from…</option>'+
-    data.scenes.filter(x=>x.n!=n).map(x=>`<option value="${x.n}">${x.n}. ${esc(x.name)}</option>`).join('');
+    data.presets.filter(x=>x.n!=n).map(x=>`<option value="${x.n}">${x.n}. ${esc(x.name)}</option>`).join('');
   $('prev').checked=false; snapshot=null; pending={};
   strips.build(labels()); s.levels.forEach((v,i)=>strips.set(i,v));
   updateKey(); $('dirty').style.display='none';
@@ -1282,7 +1283,7 @@ $('fadeT').oninput=markDirty;
 function setLevels(lv){ lv.forEach((v,i)=>strips.set(i,v)); markDirty(); if($('prev').checked) sendLevels(lv); }
 function sendLevels(lv){ lv.forEach((v,i)=>pending[data.settings.first+i]=v); }
 function capture(){ setLevels(data.stage); note('Copied the levels on stage now (master included).'); }
-function copyFrom(){ const n=+$('copyFrom').value; if(!n) return; setLevels(data.scenes[n-1].levels); $('copyFrom').value=''; }
+function copyFrom(){ const n=+$('copyFrom').value; if(!n) return; setLevels(data.presets[n-1].levels); $('copyFrom').value=''; }
 async function setPreview(){
   if($('prev').checked){
     if(data.forced||data.mode=='console') note('DMX isn\'t being sent right now, so the preview won\'t reach the lights.');
@@ -1291,9 +1292,9 @@ async function setPreview(){
 }
 async function save(){
   const d={n:ed.n,name:$('name').value,levels:strips.values().join(','),fade:$('fadeT').value};
-  if($('prev').checked) d.activate='1';      // previewed on stage: it becomes the active scene
+  if($('prev').checked) d.activate='1';      // previewed on stage: it becomes the active preset
   if(data.role=='admin') d.op=$('opEdit').checked?'1':'0';
-  const r=await post('/api/scenes/save',d);
+  const r=await post('/api/presets/save',d);
   if(!r.ok){ note(await r.text()); return; }
   data=await r.json(); snapshot=null; closeEditor(false); render(); openEditor(d.n);
   note('Preset '+d.n+' saved.');
@@ -1313,7 +1314,7 @@ function connect(){
     let s; try{ s=JSON.parse(e.data); }catch(x){ return; }
     if(!data) return;
     data.stage=s.stage; showStage();
-    if(s.sv!==data.sv){ load(); return; }                  // a scene or setting was saved somewhere
+    if(s.sv!==data.sv){ load(); return; }                  // a preset or setting was saved somewhere
     const blink=s.hb>data.hb;
     const dk=s.deck&&{on:s.deck.on,br:s.deck.br};
     if(JSON.stringify(dk)!==JSON.stringify(data.dk)){ data.dk=dk; render(); }
@@ -1327,7 +1328,7 @@ function connect(){
     }
   };
   ws.onclose=()=>{
-    fetch('/api/scenes').catch(()=>{}).finally(()=>{ if(ws.readyState!==1) lostContact(true); });
+    fetch('/api/presets').catch(()=>{}).finally(()=>{ if(ws.readyState!==1) lostContact(true); });
     setTimeout(connect,1500);
   };
 }

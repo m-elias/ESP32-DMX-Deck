@@ -1,16 +1,16 @@
-// ESP32-DMX-Deck — scenes and DMX channel settings
+// ESP32-DMX-Deck — presets and DMX channel settings
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "scenes.h"
+#include "presets.h"
 #include "dmx.h"
 #include "net.h"            // jsonEscape
 #include <Preferences.h>
 #include <mutex>
 
-namespace scenes {
+namespace presets {
 
 static Preferences prefs;
 static std::mutex  mtx;
-static Scene       s_scene[COUNT];
+static Preset       s_preset[COUNT];
 static int         s_active = 0;
 static volatile uint32_t s_version = 1;
 static int         s_first = 1;
@@ -20,17 +20,17 @@ static uint16_t    s_fastDs = 5, s_slowDs = 80;   // 0.5 s, 8 s
 static int         s_masterStep = 10;       // %
 static int         s_handback = 0, s_blinks = 2, s_blinkGrey = 40;
 static volatile bool s_held = false;
-static int         s_lastScene = 1;           // last scene recalled before the console took over
-static int         s_powerOn = 1;             // 0 Off, 1 last scene + master
-static int         s_savedScene = 1, s_savedMaster = 100;   // as stored, to skip needless writes
+static int         s_lastPreset = 1;           // last preset recalled before the console took over
+static int         s_powerOn = 1;             // 0 Off, 1 last preset + master
+static int         s_savedPreset = 1, s_savedMaster = 100;   // as stored, to skip needless writes
 static volatile uint32_t s_masterChangedAt = 0;
 
 // ---- fade engine (runs on the DMX task, ~40 steps a second) ----
 static portMUX_TYPE fmux = portMUX_INITIALIZER_UNLOCKED;
-static float    f_from[CHANNELS], f_to[CHANNELS];   // crossfade start/end (end = scene at 100%)
+static float    f_from[CHANNELS], f_to[CHANNELS];   // crossfade start/end (end = preset at 100%)
 static uint32_t f_start = 0, f_dur = 0;
 static volatile bool f_fading = false;
-static volatile bool f_engaged = false;   // the engine owns the scene channels (after a recall)
+static volatile bool f_engaged = false;   // the engine owns the preset channels (after a recall)
 static int      s_master = 100;             // target %
 static float    m_now = 100, m_from = 100;  // master ramps over 250 ms
 static uint32_t m_start = 0;
@@ -43,7 +43,7 @@ static void logf(const char *fmt, ...);
 // Console hand-off (runs on the DMX task).
 static void modeHook(dmx::Mode from, dmx::Mode to) {
   if (to == dmx::Mode::Console) {
-    if (s_active) s_lastScene = s_active;
+    if (s_active) s_lastPreset = s_active;
     portENTER_CRITICAL(&fmux); f_fading = false; m_ramping = false; portEXIT_CRITICAL(&fmux);
     return;
   }
@@ -54,7 +54,7 @@ static void modeHook(dmx::Mode from, dmx::Mode to) {
   f_fading = false; f_engaged = true; s_master = 100; m_now = 100; m_ramping = false;
   portEXIT_CRITICAL(&fmux);
   if (s_handback == 1) recall(1);
-  else if (s_handback == 2) recall(s_lastScene);
+  else if (s_handback == 2) recall(s_lastPreset);
   else { s_active = 0; s_held = true; logf("holding the console's last look"); }
 }
 
@@ -86,10 +86,10 @@ static void frameHook(uint32_t now) {
 static void logf(const char *fmt, ...) {
   char buf[160];
   va_list ap; va_start(ap, fmt); vsnprintf(buf, sizeof(buf), fmt, ap); va_end(ap);
-  Serial.printf("[%7.1fs] scenes: %s\r\n", millis() / 1000.0, buf);
+  Serial.printf("[%7.1fs] presets: %s\r\n", millis() / 1000.0, buf);
 }
 
-static void defaults(int n, Scene &s) {
+static void defaults(int n, Preset &s) {
   memset(&s, 0, sizeof(s));
   if (n == 1) strcpy(s.name, "Off");
   else snprintf(s.name, sizeof(s.name), "Preset %d", n);
@@ -98,14 +98,14 @@ static void defaults(int n, Scene &s) {
 }
 
 void begin() {
-  prefs.begin("scenes", false);
+  prefs.begin("scenes", false);   // storage name kept from before the rename (keeps saved presets)
   for (int n = 1; n <= COUNT; n++) {
-    Scene &s = s_scene[n - 1];
+    Preset &s = s_preset[n - 1];
     char key[4]; snprintf(key, sizeof(key), "s%d", n);
     if (prefs.getBytes(key, &s, sizeof(s)) != sizeof(s)) defaults(n, s);
-    s.name[SCENE_NAME_MAX] = 0;
+    s.name[PRESET_NAME_MAX] = 0;
   }
-  defaults(1, s_scene[0]);          // Off is fixed
+  defaults(1, s_preset[0]);          // Off is fixed
   s_first = prefs.getInt("first", 1);
   s_defaultFade = prefs.getUShort("fade", 30);
   s_fastDs = prefs.getUShort("fast", 5);
@@ -115,9 +115,9 @@ void begin() {
   s_blinks = prefs.getInt("blinks", 2);
   s_blinkGrey = prefs.getInt("bgrey", 40);
   s_powerOn = prefs.getInt("pwron", 1);
-  s_savedScene = constrain(prefs.getInt("last", 1), 1, COUNT);
+  s_savedPreset = constrain(prefs.getInt("last", 1), 1, COUNT);
   s_savedMaster = constrain(prefs.getInt("lastm", 100), 0, 100);
-  s_active = 1;                              // start-up: everything at 0 = scene 1 (Off)
+  s_active = 1;                              // start-up: everything at 0 = preset 1 (Off)
   dmx::setFrameHook(frameHook);
   dmx::setModeHook(modeHook);
   String names = prefs.getString("chnames", "");
@@ -127,26 +127,26 @@ void begin() {
     s_chName[i] = names.substring(from, nl < 0 ? names.length() : nl);
     from = nl < 0 ? names.length() : nl + 1;
   }
-  logf("8 scenes on DMX channels %d-%d", s_first, s_first + CHANNELS - 1);
+  logf("8 presets on DMX channels %d-%d", s_first, s_first + CHANNELS - 1);
 
   // Power-up: fade back in to where we were (a power blip mid-service then
   // looks deliberate). If the console is sending, it takes over as usual.
-  if (s_powerOn == 1 && s_savedScene > 1) {
-    s_lastScene = s_savedScene;
-    recall(s_savedScene);
+  if (s_powerOn == 1 && s_savedPreset > 1) {
+    s_lastPreset = s_savedPreset;
+    recall(s_savedPreset);
     if (s_savedMaster != 100) {
       portENTER_CRITICAL(&fmux); s_master = s_savedMaster; m_now = s_savedMaster; m_ramping = false; portEXIT_CRITICAL(&fmux);
     }
-    logf("power-up: back to scene %d at %d%%", s_savedScene, s_savedMaster);
+    logf("power-up: back to preset %d at %d%%", s_savedPreset, s_savedMaster);
   }
 }
 
 int powerOnMode() { return s_powerOn; }
 
-// Remember where we are for the next power-up. A scene number is a few
+// Remember where we are for the next power-up. A preset number is a few
 // bytes, and NVS spreads its writes, so a write per recall is harmless.
-static void rememberScene(int n) {
-  if (n != s_savedScene) { s_savedScene = n; prefs.putInt("last", n); }
+static void rememberPreset(int n) {
+  if (n != s_savedPreset) { s_savedPreset = n; prefs.putInt("last", n); }
   if (s_savedMaster != 100) { s_savedMaster = 100; prefs.putInt("lastm", 100); }   // recall resets master
 }
 
@@ -158,12 +158,12 @@ void loop() {
   }
 }
 
-const Scene &get(int n) { return s_scene[constrain(n, 1, COUNT) - 1]; }
+const Preset &get(int n) { return s_preset[constrain(n, 1, COUNT) - 1]; }
 
 bool canEdit(int n, auth::Role role) {
   if (n < 2 || n > COUNT) return false;               // Off can't be edited
   if (role == auth::Role::Admin) return true;
-  return role == auth::Role::Operator && s_scene[n - 1].operatorEdit;
+  return role == auth::Role::Operator && s_preset[n - 1].operatorEdit;
 }
 
 String save(int n, const String &name, const uint8_t *levels, uint16_t fadeDs,
@@ -173,10 +173,10 @@ String save(int n, const String &name, const uint8_t *levels, uint16_t fadeDs,
   if (!canEdit(n, role)) return "Only the admin can edit this preset.";
   String nm = name; nm.trim();
   if (nm.isEmpty()) return "Give the preset a name.";
-  if (nm.length() > SCENE_NAME_MAX) return "Preset names can be up to " + String(SCENE_NAME_MAX) + " characters.";
+  if (nm.length() > PRESET_NAME_MAX) return "Preset names can be up to " + String(PRESET_NAME_MAX) + " characters.";
   if (fadeDs != FADE_DEFAULT && fadeDs > 600) return "Fade time can be up to 60 s.";
   std::lock_guard<std::mutex> lk(mtx);
-  Scene &s = s_scene[n - 1];
+  Preset &s = s_preset[n - 1];
   strlcpy(s.name, nm.c_str(), sizeof(s.name));
   memcpy(s.level, levels, CHANNELS);
   s.fadeDs = fadeDs;
@@ -184,7 +184,7 @@ String save(int n, const String &name, const uint8_t *levels, uint16_t fadeDs,
   char key[4]; snprintf(key, sizeof(key), "s%d", n);
   prefs.putBytes(key, &s, sizeof(s));
   s_version++;
-  logf("scene %d \"%s\" saved", n, s.name);
+  logf("preset %d \"%s\" saved", n, s.name);
   return String();
 }
 
@@ -192,19 +192,19 @@ void recall(int n) {
   if (n < 1 || n > COUNT) return;
   if (dmx::mode() == dmx::Mode::Console) { logf("recall %d ignored: the console is in control", n); return; }
   s_held = false;
-  const Scene &s = s_scene[n - 1];
+  const Preset &s = s_preset[n - 1];
   const uint16_t ds = s_fadeMode == 0 ? s_fastDs : s_fadeMode == 2 ? s_slowDs
                     : (s.fadeDs == FADE_DEFAULT ? s_defaultFade : s.fadeDs);
   portENTER_CRITICAL(&fmux);
-  // From whatever is on stage now (master included) to the scene at 100%.
+  // From whatever is on stage now (master included) to the preset at 100%.
   for (int i = 0; i < CHANNELS; i++) { f_from[i] = dmx::get(s_first + i); f_to[i] = s.level[i]; }
   f_start = millis(); f_dur = ds * 100UL; f_fading = true; f_engaged = true;
   s_master = 100; m_now = 100; m_ramping = false;
   portEXIT_CRITICAL(&fmux);
   s_active = n;
   s_masterChangedAt = 0;
-  rememberScene(n);
-  logf("recall scene %d \"%s\", fade %.1f s (%s)%s", n, s.name, ds / 10.0, fadeModeName(),
+  rememberPreset(n);
+  logf("recall preset %d \"%s\", fade %.1f s (%s)%s", n, s.name, ds / 10.0, fadeModeName(),
        dmx::forcedOff() ? " (output is forced off)" : "");
 }
 
@@ -215,7 +215,7 @@ void saveFromStage(int n, const char *where) {
   for (int i = 0; i < CHANNELS; i++) lv[i] = dmx::get(s_first + i);
   {
     std::lock_guard<std::mutex> lk(mtx);
-    Scene &s = s_scene[n - 1];
+    Preset &s = s_preset[n - 1];
     memcpy(s.level, lv, CHANNELS);
     char key[4]; snprintf(key, sizeof(key), "s%d", n);
     prefs.putBytes(key, &s, sizeof(s));
@@ -224,9 +224,9 @@ void saveFromStage(int n, const char *where) {
   for (int i = 0; i < CHANNELS; i++) { f_to[i] = lv[i]; f_from[i] = lv[i]; }
   f_fading = false; f_engaged = true; s_master = 100; m_now = 100; m_ramping = false;
   portEXIT_CRITICAL(&fmux);
-  s_masterChangedAt = 0; rememberScene(n);
+  s_masterChangedAt = 0; rememberPreset(n);
   s_version++;
-  logf("scene %d \"%s\" saved from the stage %s", n, s_scene[n - 1].name, where);
+  logf("preset %d \"%s\" saved from the stage %s", n, s_preset[n - 1].name, where);
 }
 
 int master() { return s_master; }
@@ -291,7 +291,7 @@ String saveSettings(int first, const String names[CHANNELS], uint16_t defaultFad
   s_first = first;
   s_defaultFade = defaultFadeDs;
   if (first != oldFirst) {
-    // Scenes are stored per position (1-16), not per DMX channel, so they now
+    // Presets are stored per position (1-16), not per DMX channel, so they now
     // play on the new channels. Clear the old ones that are no longer ours,
     // and put the current look on the new ones right away.
     for (int ch = oldFirst; ch < oldFirst + CHANNELS; ch++)
@@ -351,9 +351,9 @@ String json(auth::Role role) {
   j += ",\"hb\":" + String(dmx::handbacks());
   j += ",\"settings\":" + settingsJson();
   j += ",\"stage\":" + levelsJson(stage);
-  j += ",\"scenes\":[";
+  j += ",\"presets\":[";
   for (int n = 1; n <= COUNT; n++) {
-    const Scene &s = s_scene[n - 1];
+    const Preset &s = s_preset[n - 1];
     if (n > 1) j += ',';
     j += "{\"n\":" + String(n) + ",\"name\":\"" + net::jsonEscape(s.name) + "\"";
     j += ",\"levels\":" + levelsJson(s.level);
@@ -364,4 +364,4 @@ String json(auth::Role role) {
   return j + "]}";
 }
 
-}  // namespace scenes
+}  // namespace presets

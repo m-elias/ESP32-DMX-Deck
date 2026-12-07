@@ -9,7 +9,7 @@
 #include "app_config.h"
 #include "settings.h"
 #include "dmx.h"
-#include "scenes.h"
+#include "presets.h"
 #include "deck.h"
 #include "keys.h"
 #include <Preferences.h>
@@ -95,7 +95,7 @@ enum class Need { Public, Operator, Admin };
 
 static Need needFor(const String &url) {
   if (url == "/api/status") return Need::Operator;
-  if (url == "/" || url == "/scenes" || url.startsWith("/api/scenes") || url == "/ws" || url == "/key.jpg") return Need::Operator;
+  if (url == "/" || url == "/presets" || url.startsWith("/api/presets") || url == "/ws" || url == "/key.jpg") return Need::Operator;
   if (url == "/network" || url == "/firmware" || url == "/users" || url == "/dmx" || url == "/settings")
     return Need::Admin;
   if (url == "/theme.css" || url == "/restore.js") return Need::Public;
@@ -164,7 +164,7 @@ static int intArg(AsyncWebServerRequest *r, const char *name, int def) {
 static String dmxJson() {
   String j = "{\"on\":" + String(dmx::output() ? "true" : "false");
   j += ",\"forced\":" + String(dmx::forcedOff() ? "true" : "false");
-  j += ",\"mode\":\"" + String(dmx::modeName()) + "\",\"held\":" + String(scenes::held() ? "true" : "false");
+  j += ",\"mode\":\"" + String(dmx::modeName()) + "\",\"held\":" + String(presets::held() ? "true" : "false");
   j += ",\"locked\":" + String(deck::locked() ? "true" : "false");
   j += ",\"hb\":" + String(dmx::handbacks());
   j += ",\"start\":" + String(s_dmxStart);
@@ -181,16 +181,16 @@ static String dmxJson() {
   j += ",\"bad\":" + String(dmx::inputBadFrames()) + ",\"err\":" + String(dmx::inputErrors()) + ",\"levels\":[";
   for (int i = 0; i < 16; i++) { if (i) j += ','; j += String(dmx::inputLevel(s_dmxStart + i)); }
   j += "]}";
-  // Scenes page: active scene, scene-list version, and the scene channels on stage
-  j += ",\"active\":" + String(scenes::active()) + ",\"sv\":" + String(scenes::version());
-  j += ",\"master\":" + String(scenes::master()) + ",\"fmode\":\"" + scenes::fadeModeName() + "\"";
-  j += ",\"fading\":" + String(scenes::fading() ? "true" : "false");
+  // Presets page: active preset, preset-list version, and the preset channels on stage
+  j += ",\"active\":" + String(presets::active()) + ",\"sv\":" + String(presets::version());
+  j += ",\"master\":" + String(presets::master()) + ",\"fmode\":\"" + presets::fadeModeName() + "\"";
+  j += ",\"fading\":" + String(presets::fading() ? "true" : "false");
   j += ",\"stage\":[";
   // In Console mode "on stage" is what the console is sending.
   const bool con = dmx::mode() == dmx::Mode::Console;
-  for (int i = 0; i < scenes::CHANNELS; i++) {
+  for (int i = 0; i < presets::CHANNELS; i++) {
     if (i) j += ',';
-    j += String(con ? dmx::inputLevel(scenes::firstChannel() + i) : dmx::get(scenes::firstChannel() + i));
+    j += String(con ? dmx::inputLevel(presets::firstChannel() + i) : dmx::get(presets::firstChannel() + i));
   }
   j += "],\"deck\":" + deck::json() + ",\"faces\":" + deck::facesJson();
   return j + "}";
@@ -218,9 +218,9 @@ static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type
     const bool admin = (auth::Role)(intptr_t)c->_tempObject == auth::Role::Admin;
     if (!strcmp(buf, "l")) { if (admin) deck::setLocked(atoi(eq + 1), "on the web page"); return; }   // "l=1/0"
     if (deck::locked() && !admin && (!strcmp(buf, "r") || !strcmp(buf, "m") || !strcmp(buf, "f"))) return;
-    if (!strcmp(buf, "r")) scenes::recall(atoi(eq + 1));          // "r=<scene>": recall
-    else if (!strcmp(buf, "m")) scenes::masterStep(atoi(eq + 1)); // "m=1" / "m=-1": master step
-    else if (!strcmp(buf, "f")) scenes::cycleFadeMode();          // "f=1": Fast / Normal / Slow
+    if (!strcmp(buf, "r")) presets::recall(atoi(eq + 1));          // "r=<preset>": recall
+    else if (!strcmp(buf, "m")) presets::masterStep(atoi(eq + 1)); // "m=1" / "m=-1": master step
+    else if (!strcmp(buf, "f")) presets::cycleFadeMode();          // "f=1": Fast / Normal / Slow
     else if (!strcmp(buf, "b")) deck::brightnessStep(atoi(eq + 1)); // "b=1" / "b=-1": deck brightness
     else dmx::set(atoi(buf), (uint8_t)constrain(atoi(eq + 1), 0, 255));   // "<channel>=<level>"
   }
@@ -242,9 +242,9 @@ static void addDmxRoutes() {
   // Double check at connect time (the access check also covers /ws).
   ws.handleHandshake([](AsyncWebServerRequest *r) { return auth::roleOf(r) >= auth::Role::Operator; });
   server.addHandler(&ws);
-  // The test faders start at the scenes' first channel; the DMX Test page
+  // The test faders start at the presets' first channel; the DMX Test page
   // resets them to it each time it opens (a change there is just for that visit).
-  s_dmxStart = scenes::firstChannel();
+  s_dmxStart = presets::firstChannel();
   server.on("/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", DMX_PAGE, false); });
   server.on("/api/dmx/output", HTTP_POST, [](AsyncWebServerRequest *r) {
     dmx::setOutput(formArg(r, "on") == "1"); sendJson(r, dmxJson());
@@ -272,7 +272,7 @@ static void addDmxRoutes() {
   server.on("/api/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, dmxJson()); });
 }
 
-// ---- scenes and DMX settings ------------------------------------------------
+// ---- presets and DMX settings ------------------------------------------------
 
 // ---- appearance: accent colour (Settings > Appearance) ----------------------
 
@@ -324,22 +324,22 @@ static void addAppearanceRoutes() {
 
 // ---- backup / restore (admin) --------------------------------------------------
 // The backup is one JSON file. Restore happens in the browser, which sends the
-// file's parts back through the normal settings and scene APIs, plus
+// file's parts back through the normal settings and preset APIs, plus
 // /api/restore/secrets for the network and password entries.
 
 static String backupJson(bool secrets) {
   String j = "{\"app\":\"" APP_NAME "\",\"format\":" + String(settings::SCHEMA);
   j += ",\"fw\":\"" FW_VERSION "\",\"host\":\"" + net::jsonEscape(net::hostname()) + "\"";
-  j += ",\"settings\":" + scenes::settingsJson();
+  j += ",\"settings\":" + presets::settingsJson();
   j += ",\"accent\":\"" + s_accent + "\",\"statusPublic\":" + String(auth::statusPublic() ? "true" : "false");
   j += ",\"deckMaxBright\":" + String(deck::maxBrightness()) + ",\"deckCorner\":" + String(deck::keyCorner());
-  j += ",\"scenes\":[";
-  for (int n = 1; n <= scenes::COUNT; n++) {
-    const scenes::Scene &s = scenes::get(n);
+  j += ",\"presets\":[";
+  for (int n = 1; n <= presets::COUNT; n++) {
+    const presets::Preset &s = presets::get(n);
     if (n > 1) j += ',';
     j += "{\"n\":" + String(n) + ",\"name\":\"" + net::jsonEscape(s.name) + "\",\"levels\":[";
-    for (int i = 0; i < scenes::CHANNELS; i++) { if (i) j += ','; j += String(s.level[i]); }
-    j += "],\"fade\":" + (s.fadeDs == scenes::FADE_DEFAULT ? String("null") : String(s.fadeDs / 10.0, 1));
+    for (int i = 0; i < presets::CHANNELS; i++) { if (i) j += ','; j += String(s.level[i]); }
+    j += "],\"fade\":" + (s.fadeDs == presets::FADE_DEFAULT ? String("null") : String(s.fadeDs / 10.0, 1));
     j += ",\"op\":" + String(s.operatorEdit ? "true" : "false") + "}";
   }
   j += "]";
@@ -373,42 +373,42 @@ static void addBackupRoutes() {
   });
 }
 
-static void addSceneRoutes() {
+static void addPresetRoutes() {
   server.on("/restore.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", RESTORE_JS, true); });
   server.on("/nav.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", NAV_JS, true); });
   server.on("/faders.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", FADERS_JS, true); });
-  server.on("/scenes", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", SCENES_PAGE, false); });
+  server.on("/presets", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", PRESETS_PAGE, false); });
   server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", SETTINGS_PAGE, false); });
-  server.on("/api/scenes", HTTP_GET, [](AsyncWebServerRequest *r) {
-    String j = scenes::json(auth::roleOf(r));             // + the deck's key faces, so the page matches it
+  server.on("/api/presets", HTTP_GET, [](AsyncWebServerRequest *r) {
+    String j = presets::json(auth::roleOf(r));             // + the deck's key faces, so the page matches it
     j.remove(j.length() - 1);
     sendJson(r, j + ",\"faces\":" + deck::facesJson() + ",\"locked\":" + (deck::locked() ? "true" : "false") + "}");
   });
-  server.on("/api/scenes/recall", HTTP_POST, [](AsyncWebServerRequest *r) {
+  server.on("/api/presets/recall", HTTP_POST, [](AsyncWebServerRequest *r) {
     if (deck::locked() && auth::roleOf(r) != auth::Role::Admin) { r->send(423, "text/plain", "The deck is locked."); return; }
-    scenes::recall(intArg(r, "n", 0));
-    sendJson(r, scenes::json(auth::roleOf(r)));
+    presets::recall(intArg(r, "n", 0));
+    sendJson(r, presets::json(auth::roleOf(r)));
   });
-  server.on("/api/scenes/save", HTTP_POST, [](AsyncWebServerRequest *r) {
+  server.on("/api/presets/save", HTTP_POST, [](AsyncWebServerRequest *r) {
     if (deck::locked() && auth::roleOf(r) != auth::Role::Admin) { r->send(423, "text/plain", "The deck is locked."); return; }
-    uint8_t lv[scenes::CHANNELS] = {0};
+    uint8_t lv[presets::CHANNELS] = {0};
     String csv = formArg(r, "levels");
-    for (int i = 0, from = 0; i < scenes::CHANNELS && from <= (int)csv.length(); i++) {
+    for (int i = 0, from = 0; i < presets::CHANNELS && from <= (int)csv.length(); i++) {
       int c = csv.indexOf(',', from);
       lv[i] = (uint8_t)constrain(csv.substring(from, c < 0 ? csv.length() : c).toInt(), 0, 255);
       if (c < 0) break;
       from = c + 1;
     }
     String fade = formArg(r, "fade"); fade.trim();
-    uint16_t fadeDs = fade.isEmpty() ? scenes::FADE_DEFAULT : (uint16_t)lroundf(fade.toFloat() * 10);
+    uint16_t fadeDs = fade.isEmpty() ? presets::FADE_DEFAULT : (uint16_t)lroundf(fade.toFloat() * 10);
     String op = formArg(r, "op");
-    String e = scenes::save(intArg(r, "n", 0), formArg(r, "name"), lv, fadeDs,
+    String e = presets::save(intArg(r, "n", 0), formArg(r, "name"), lv, fadeDs,
                             op.isEmpty() ? -1 : (op == "1"), auth::roleOf(r));
-    // Saved while previewed on stage: the stage now shows this scene.
-    if (e.isEmpty() && formArg(r, "activate") == "1") scenes::setActive(intArg(r, "n", 0));
-    if (e.length()) r->send(400, "text/plain", e); else sendJson(r, scenes::json(auth::roleOf(r)));
+    // Saved while previewed on stage: the stage now shows this preset.
+    if (e.isEmpty() && formArg(r, "activate") == "1") presets::setActive(intArg(r, "n", 0));
+    if (e.length()) r->send(400, "text/plain", e); else sendJson(r, presets::json(auth::roleOf(r)));
   });
-  // A scene's deck key as the MK.2 will show it (72x72 JPEG drawn on the device).
+  // A preset's deck key as the MK.2 will show it (72x72 JPEG drawn on the device).
   server.on("/key.jpg", HTTP_GET, [](AsyncWebServerRequest *r) {
     int n = r->hasParam("n") ? r->getParam("n")->value().toInt() : 1;
     bool active = r->hasParam("a") && r->getParam("a")->value() == "1";
@@ -416,7 +416,7 @@ static void addSceneRoutes() {
     static std::mutex jm;
     std::lock_guard<std::mutex> lk(jm);
     uint32_t us = 0;
-    size_t len = keys::render(scenes::get(n).name, active ? keys::Look::Active : keys::Look::Inactive, jpg, sizeof(jpg), &us);
+    size_t len = keys::render(presets::get(n).name, active ? keys::Look::Active : keys::Look::Inactive, jpg, sizeof(jpg), &us);
     if (!len) { r->send(500, "text/plain", "Couldn't draw the key."); return; }
     AsyncResponseStream *res = r->beginResponseStream("image/jpeg", len);
     res->write(jpg, len);
@@ -424,19 +424,19 @@ static void addSceneRoutes() {
     res->addHeader("X-Render-Us", String(us));
     r->send(res);
   });
-  server.on("/api/settings/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, scenes::settingsJson()); });
+  server.on("/api/settings/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, presets::settingsJson()); });
   server.on("/api/settings/dmx", HTTP_POST, [](AsyncWebServerRequest *r) {
-    String names[scenes::CHANNELS];
-    for (int i = 0; i < scenes::CHANNELS; i++) names[i] = formArg(r, ("n" + String(i)).c_str());
+    String names[presets::CHANNELS];
+    for (int i = 0; i < presets::CHANNELS; i++) names[i] = formArg(r, ("n" + String(i)).c_str());
     String fade = formArg(r, "fade");
-    String e = scenes::saveSettings(intArg(r, "first", 1), names, (uint16_t)lroundf(fade.toFloat() * 10));
+    String e = presets::saveSettings(intArg(r, "first", 1), names, (uint16_t)lroundf(fade.toFloat() * 10));
     if (e.isEmpty() && formArg(r, "hback").length())
-      e = scenes::saveConsoleSettings(intArg(r, "hback", 0), intArg(r, "blinks", 2), intArg(r, "bgrey", 40),
+      e = presets::saveConsoleSettings(intArg(r, "hback", 0), intArg(r, "blinks", 2), intArg(r, "bgrey", 40),
                                         formArg(r, "pwron").length() ? intArg(r, "pwron", 1) : -1);
     if (e.isEmpty() && formArg(r, "fast").length())
-      e = scenes::saveFadeSettings((uint16_t)lroundf(formArg(r, "fast").toFloat() * 10),
+      e = presets::saveFadeSettings((uint16_t)lroundf(formArg(r, "fast").toFloat() * 10),
                                    (uint16_t)lroundf(formArg(r, "slow").toFloat() * 10), intArg(r, "mstep", 10));
-    if (e.length()) r->send(400, "text/plain", e); else sendJson(r, scenes::settingsJson());
+    if (e.length()) r->send(400, "text/plain", e); else sendJson(r, presets::settingsJson());
   });
 }
 
@@ -527,7 +527,7 @@ void begin() {
   server.addMiddleware(guard);
   addAuthRoutes();
   addDmxRoutes();
-  addSceneRoutes();
+  addPresetRoutes();
   addAppearanceRoutes();
   addBackupRoutes();
 
@@ -551,7 +551,7 @@ void begin() {
       if (CAPTIVE_DIAG) Serial.printf("[%7.1fs] http: answered captive-portal API -> %s\r\n", millis() / 1000.0, j.c_str());
       return;
     }
-    sendProgmem(r, "text/html", SCENES_PAGE, false);
+    sendProgmem(r, "text/html", PRESETS_PAGE, false);
   });
   server.on("/network", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", NETWORK_PAGE, false); });
   server.on("/touch.css", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/css", TOUCH_CSS, true); });

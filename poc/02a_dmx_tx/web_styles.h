@@ -403,7 +403,7 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
   align-items:center; justify-content:center; text-align:center; padding:4px; box-sizing:border-box;
   font:bold 15px/1.15 system-ui, sans-serif; overflow-wrap:anywhere; overflow:hidden; }
 .key.active { background:#2ecc71; color:#000; }
-/* Scenes page: a copy of the 15-key deck, scaled to the screen */
+/* Presets page: a copy of the 15-key deck, scaled to the screen */
 .deck-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin:0 auto 15px; max-width:640px; }
 .deck { container-type:inline-size; display:grid; grid-template-columns:repeat(5, 1fr); gap:clamp(6px, 2.2vw, 14px);
   max-width:640px; margin:0 auto 15px; padding:clamp(8px, 3vw, 20px); background:#1b1b1b; border-radius:18px;
@@ -431,10 +431,10 @@ a.dkey.other { color:#bbb; }
 .key-btn { border:0; padding:0; background:none; cursor:pointer; border-radius:8px; touch-action:manipulation; }
 .key-btn:active .key { transform:scale(.93); }
 .key-btn:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
-.scene .touch-button:disabled { opacity:1; cursor:default; }   /* the "admin only" placeholder */
-.scene { display:flex; gap:14px; align-items:center; }
-.scene-info { flex:1; min-width:0; }
-.scene-info b { overflow-wrap:anywhere; }
+.preset .touch-button:disabled { opacity:1; cursor:default; }   /* the "admin only" placeholder */
+.preset { display:flex; gap:14px; align-items:center; }
+.preset-info { flex:1; min-width:0; }
+.preset-info b { overflow-wrap:anywhere; }
 .dirty { color:#e67e22; font-size:.8em; }
 .status.warn-box { display:block; background:#e67e22; color:#fff; }
 .names { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:0 12px; }
@@ -532,8 +532,8 @@ select { padding-right:48px; cursor:pointer;
 .card-cols > .nav-card.wide { flex:2 1 420px; }
 .nav-card.wide .nav-menu { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:10px; }
 .nav-card.wide .nav-menu li { margin:0; }
-/* Scenes: the deck keeps a sensible size; the editor sits beside it when there is room */
-.scene-cols { justify-content:center; align-items:flex-start; }
+/* Presets: the deck keeps a sensible size; the editor sits beside it when there is room */
+.preset-cols { justify-content:center; align-items:flex-start; }
 .card-cols > .deck-card { flex:0 1 620px; }
 .card-cols > #editor { flex:1 1 380px; }
 /* A lone button in a card sits centred under the card's title */
@@ -568,10 +568,10 @@ select { padding-right:48px; cursor:pointer;
 .pinline b { color:#dde2e8; font-weight:600; }
 .pinline .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:1px; }
 .dot.ok { background:#2ecc71; } .dot.mid { background:#f0a030; } .dot.bad { background:#e74c3c; }
-/* Scenes page: deck + live faders on the left, editor on the right when wide */
+/* Presets page: deck + live faders on the left, editor on the right when wide */
 .container.wide { max-width:1240px; }
 .card-cols > .leftcol { flex:0 1 580px; }
-.scene-cols > #editor { flex:1 1 360px; }
+.preset-cols > #editor { flex:1 1 360px; }
 .leftcol > .modeseg { margin:0; }
 .deck-hint { text-align:center; margin:10px 0 0; }
 .h2note { font-size:.75em; font-weight:400; color:#93a0b3; }
