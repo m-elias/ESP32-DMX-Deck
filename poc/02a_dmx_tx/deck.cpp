@@ -97,6 +97,9 @@ Face faceFor(int k, bool web) {
     if (!web && s_presetHolding && s_presetHoldKey == k) { strlcpy(f.text, "Hold\nto save", sizeof(f.text)); f.bg = 0x2ECC71; f.fg = 0x000000; return f; }
     if (s_savedKey == k && millis() - s_savedAt < 1500) { strlcpy(f.text, "Saved", sizeof(f.text)); f.bg = 0x1E7A46; f.fg = 0xFFFFFF; return f; }
     if (con || lk) { f.bg = 0x101010; f.fg = 0x5A5A5A; }
+    // Changed by hand since it was recalled: the same purple as "Manual" on
+    // the Status key (holding it saves the changes into it).
+    else if (n == presets::active() && presets::manual()) { f.bg = 0x5B3F8C; f.fg = 0xFFFFFF; }
     else if (n == presets::active()) { f.bg = 0x2ECC71; f.fg = 0x000000; }
     return f;
   }
