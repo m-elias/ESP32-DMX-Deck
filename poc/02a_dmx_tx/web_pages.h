@@ -806,10 +806,11 @@ function Strips(box,bar,onChange){
     box.querySelectorAll('.strip').forEach((row,i)=>{ rows[i]=row; faders[i]=row.querySelector('.fader'); drag(i); set(i,vals[i]); });
     apply();
   }
-  // Values past 255 (a preset brightened past full) show as "255+"; the fader
+  // Values past 255 (a preset brightened past full) show as more than 100; the fader
   // stays at the top and keeps its value until it is moved.
   function set(i,v){ vals[i]=v; if(!rows[i]) return; faders[i].style.setProperty('--f',Math.min(v,255)/255);
-    const t=rows[i].querySelector('.v'); t.textContent=v>255?'255+':v; t.title=v>255?Math.round(v/2.55)+'%':''; }
+    // Shown as a percentage without the sign; above 100 = brighter than full (output stops at 100).
+    const t=rows[i].querySelector('.v'); t.textContent=Math.round(v/2.55); t.title='DMX '+Math.min(v,255); }
   function drag(i){
     const el=faders[i], num=rows[i].querySelector('.num');
     let d=null, numText='';
