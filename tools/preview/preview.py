@@ -19,7 +19,7 @@ NAMES = ["Stage 1L", "Stage 2L", "Pulpit 3L", "Stage 4L", "Stage 5L", "Rear L", 
 LEVELS = [216, 156, 139, 98, 76, 58, 38, 15, 0, 41, 66, 105, 144, 166, 202, 228]
 SETTINGS = {"first": 1, "fade": 1.5, "fast": 0.5, "slow": 4.0, "mstep": 10, "hback": 0, "blinks": 2,
             "bgrey": 40, "names": NAMES}
-SCENE_NAMES = ["Off", "Sunday band", "Full Stage", "Pulpit only", "Pulpit w/ceil", "Scene 6", "Scene 7", "Scene 8"]
+SCENE_NAMES = ["Off", "Sunday band", "Full Stage", "Pulpit only", "Pulpit w/ceil", "Preset 6", "Preset 7", "Preset 8"]
 SCENES = [{"n": i + 1, "name": nm, "levels": [0] * 16 if i == 0 else LEVELS, "fade": None,
            "op": i >= 2, "edit": i > 0 and (ROLE == "admin" or i >= 2)} for i, nm in enumerate(SCENE_NAMES)]
 CONSOLE = MODE == "console"
@@ -35,7 +35,7 @@ def faces():
     dim = "#4a4f57" if CONSOLE or LOCKED else "#ffffff"
     f += [["Master -\n100%", "#1f2a38", dim], ["Master +\n100%", "#1f2a38", dim],
           ["Deck -\n60%", "#1f2a38", "#ffffff"], ["Deck +\n60%", "#1f2a38", "#ffffff"],
-          ["Fade\nScene", "#1f2a38", dim], ["Locked", "#9c2a1e", "#ffffff"] if LOCKED else ["Lock", "#1f2a38", "#ffffff"],
+          ["Fade\nPreset", "#1f2a38", dim], ["Locked", "#9c2a1e", "#ffffff"] if LOCKED else ["Lock", "#1f2a38", "#ffffff"],
           ["Console", "#b35a00", "#ffffff"] if CONSOLE else ["Status", "#1f2a38", "#ffffff"]]
     return f
 

@@ -92,7 +92,7 @@ static void logf(const char *fmt, ...) {
 static void defaults(int n, Scene &s) {
   memset(&s, 0, sizeof(s));
   if (n == 1) strcpy(s.name, "Off");
-  else snprintf(s.name, sizeof(s.name), "Scene %d", n);
+  else snprintf(s.name, sizeof(s.name), "Preset %d", n);
   s.fadeDs = FADE_DEFAULT;
   s.operatorEdit = n >= 3;          // 1 (Off) and 2 admin-only by default
 }
@@ -168,12 +168,12 @@ bool canEdit(int n, auth::Role role) {
 
 String save(int n, const String &name, const uint8_t *levels, uint16_t fadeDs,
             int operatorEdit, auth::Role role) {
-  if (n == 1) return "Scene 1 (Off) can't be changed.";
-  if (n < 2 || n > COUNT) return "No such scene.";
-  if (!canEdit(n, role)) return "Only the admin can edit this scene.";
+  if (n == 1) return "Preset 1 (Off) can't be changed.";
+  if (n < 2 || n > COUNT) return "No such preset.";
+  if (!canEdit(n, role)) return "Only the admin can edit this preset.";
   String nm = name; nm.trim();
-  if (nm.isEmpty()) return "Give the scene a name.";
-  if (nm.length() > SCENE_NAME_MAX) return "Scene names can be up to " + String(SCENE_NAME_MAX) + " characters.";
+  if (nm.isEmpty()) return "Give the preset a name.";
+  if (nm.length() > SCENE_NAME_MAX) return "Preset names can be up to " + String(SCENE_NAME_MAX) + " characters.";
   if (fadeDs != FADE_DEFAULT && fadeDs > 600) return "Fade time can be up to 60 s.";
   std::lock_guard<std::mutex> lk(mtx);
   Scene &s = s_scene[n - 1];

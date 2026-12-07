@@ -112,7 +112,7 @@ Face faceFor(int k, bool web) {
     case 12: {
       char t[12];
       const int m = scenes::fadeMode();
-      if (m == 1) strlcpy(t, "Scene", sizeof(t)); else fmtDs(t, sizeof(t), m == 0 ? scenes::fastDs() : scenes::slowDs());
+      if (m == 1) strlcpy(t, "Preset", sizeof(t)); else fmtDs(t, sizeof(t), m == 0 ? scenes::fastDs() : scenes::slowDs());
       snprintf(f.text, sizeof(f.text), "Fade\n%s", t);
       if (con || lk) f.fg = DIM;
       break;

@@ -244,7 +244,7 @@ const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware / Backup - " APP_NAME) 
   </div>
   <div class="card" id="backup">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Backup &amp; restore</h2>
-    <p class="hint">One file with the scenes, channel names, fade, console and appearance settings. Keep it somewhere safe; restoring it brings them back, on this device or a replacement.</p>
+    <p class="hint">One file with the presets, channel names, fade, console and appearance settings. Keep it somewhere safe; restoring it brings them back, on this device or a replacement.</p>
     <label class="row" style="justify-content:space-between;cursor:pointer;margin:10px 0">
       <span>Include Wi-Fi, device name and sign-in passwords</span>
       <input type="checkbox" id="bkSecrets" style="width:28px;height:28px;flex:none">
@@ -681,7 +681,7 @@ async function restoreBackup(f,ui){
     pw=ui.setupPw();
     if(pw===null){ msg('This backup has no passwords in it. Fill in a new admin password above, then press Restore again.',false); return false; }
   }
-  const what='scenes, channel names and settings'+(b.secrets?', plus Wi-Fi ('+b.secrets.ssid+'), the device name ('+b.host+') and the sign-in passwords':'');
+  const what='presets, channel names and settings'+(b.secrets?', plus Wi-Fi ('+b.secrets.ssid+'), the device name ('+b.host+') and the sign-in passwords':'');
   if(!confirm('Restore '+what+' from '+f.name+'?'+(ui.firstRun?'':' This replaces what is on the device now.'))) return false;
   try{
     if(ui.firstRun){
@@ -696,9 +696,9 @@ async function restoreBackup(f,ui){
     let r=await post('/api/settings/dmx',d); if(!r.ok) throw r.text;
     for(const sc of b.scenes){
       if(sc.n<2) continue;                                  // scene 1 (Off) is fixed
-      note('Restoring scene '+sc.n+'…');
+      note('Restoring preset '+sc.n+'…');
       r=await post('/api/scenes/save',{n:sc.n,name:sc.name,levels:sc.levels.join(','),fade:sc.fade==null?'':sc.fade,op:sc.op?'1':'0'});
-      if(!r.ok) throw 'Scene '+sc.n+': '+r.text;
+      if(!r.ok) throw 'Preset '+sc.n+': '+r.text;
     }
     r=await post('/api/settings/ui',{accent:b.accent||''}); if(!r.ok) throw r.text;
     if(b.deckMaxBright){ const dk={maxBright:b.deckMaxBright}; if(b.deckCorner!=null) dk.corner=b.deckCorner;
@@ -720,7 +720,7 @@ async function restoreBackup(f,ui){
 const char NAV_JS[] PROGMEM = R"rawliteral(
 // ESP32-DMX-Deck tab bar. SPDX-License-Identifier: GPL-3.0-or-later
 (function(){
-  const TABS=[['/','Scenes','Scenes'],['/settings','Settings','Settings'],['/network','Network','Wi-Fi'],
+  const TABS=[['/','Lights','Lights'],['/settings','Settings','Settings'],['/network','Network','Wi-Fi'],
               ['/firmware','Firmware','Update'],['/users','Users','Users'],['/dmx','Diagnostics','Diag']];
   const here=location.pathname=='/scenes'?'/':location.pathname;
   if(here=='/login'||here=='/setup') return;
@@ -827,11 +827,11 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
   <div id="msg" class="status"></div>
   <div class="card-cols">
   <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Scenes</h2>
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Presets</h2>
     <div class="form-group">
-      <label for="first">First DMX channel for scenes</label>
+      <label for="first">First DMX channel for presets</label>
       <input type="number" id="first" min="1" max="497" inputmode="numeric">
-      <p class="hint" id="firstHint">Scenes use this channel and the 15 after it.</p>
+      <p class="hint" id="firstHint">Presets use this channel and the 15 after it.</p>
     </div>
     <div class="form-group">
       <label for="mstep">Master step (%)</label>
@@ -845,7 +845,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <div class="form-group">
       <label for="fade">Default fade time (seconds)</label>
       <input type="number" id="fade" min="0" max="60" step="0.1" data-bstep="0.5" inputmode="decimal">
-      <p class="hint">Used by scenes without their own fade time, when the Fade key is on Normal. 0 = instant.</p>
+      <p class="hint">Used by presets without their own fade time, when the Fade key is on Normal. 0 = instant.</p>
     </div>
     <div class="form-group">
       <label for="fast">Fast fade (seconds)</label>
@@ -854,7 +854,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <div class="form-group">
       <label for="slow">Slow fade (seconds)</label>
       <input type="number" id="slow" min="0" max="60" step="0.1" data-bstep="0.5" inputmode="decimal">
-      <p class="hint">The Fade key cycles Fast / Normal / Slow for every scene recall.</p>
+      <p class="hint">The Fade key cycles Fast / Normal / Slow for every preset recall.</p>
     </div>
     <p class="ed-note autonote"></p>
   </div>
@@ -863,17 +863,17 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <div class="form-group">
       <label for="pwron">At power-up</label>
       <select id="pwron">
-        <option value="1">Fade back to the last scene</option>
-        <option value="0">Start at scene 1 (Off)</option>
+        <option value="1">Fade back to the last preset</option>
+        <option value="0">Start at preset 1 (Off)</option>
       </select>
-      <p class="hint">After a power cut the lights come back to the last scene and master level. If the console is sending, it stays in control.</p>
+      <p class="hint">After a power cut the lights come back to the last preset and master level. If the console is sending, it stays in control.</p>
     </div>
     <div class="form-group">
       <label for="hback">When the console stops sending</label>
       <select id="hback">
         <option value="0">Hold the console's last look</option>
-        <option value="1">Fade to scene 1 (Off)</option>
-        <option value="2">Go back to the last scene</option>
+        <option value="1">Fade to preset 1 (Off)</option>
+        <option value="2">Go back to the last preset</option>
       </select>
       <p class="hint">The device takes over sending 1 s after the console stops (switched off or unplugged).</p>
     </div>
@@ -921,11 +921,11 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <p class="ed-note" id="deckNote"></p>
     <div class="status-item" style="margin-top:14px"><span>Allow password reset from the deck</span>
       <label class="toggle-switch"><input type="checkbox" id="deckReset" onchange="setDeckReset()"><span class="toggle-slider"></span></label></div>
-    <p class="hint">For a forgotten admin password: hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, and keep holding about 15 seconds. Clears the passwords and signs everyone out; Wi-Fi, scenes and settings stay. Off (the default): re-flash over USB and restore a backup instead.</p>
+    <p class="hint">For a forgotten admin password: hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, and keep holding about 15 seconds. Clears the passwords and signs everyone out; Wi-Fi, presets and settings stay. Off (the default): re-flash over USB and restore a backup instead.</p>
   </div>
   <div class="card" id="device">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Device</h2>
-    <p class="hint">Factory reset erases every setting: Wi-Fi, device name, passwords, sign-ins, scenes and channel names. The firmware stays. The device restarts with its open setup hotspot.</p>
+    <p class="hint">Factory reset erases every setting: Wi-Fi, device name, passwords, sign-ins, presets and channel names. The firmware stays. The device restarts with its open setup hotspot.</p>
     <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
   </div>
   </div>
@@ -1024,7 +1024,7 @@ loadAccent();
 </script></body></html>)rawliteral";
 
 
-const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
+const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral(
 <body><div class="container wide">
   <div class="banner-slot">
   <div id="msg" class="status"></div>
@@ -1032,7 +1032,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
     <button class="touch-button" id="outOnBtn" style="display:none;margin-top:10px" onclick="outputOn()">Turn output on</button>
     <span id="outOnHint"> Ask an admin to switch it on.</span></div>
   <div class="status console-box" id="conBox" style="display:none">The console is in control. The deck is paused until it stops sending.</div>
-  <div class="status held-box" id="heldBox" style="display:none">The console was disconnected. Holding its last look; tap a scene to change.</div>
+  <div class="status held-box" id="heldBox" style="display:none">The console was disconnected. Holding its last look; tap a preset to change.</div>
   <div class="status warn-box" id="lockBox" style="display:none">Locked. <span id="lockHint">Hold Lock on the deck 2 s to unlock.</span></div>
   <div class="status console-box" id="ghost" style="visibility:hidden" aria-hidden="true">The console is in control. The deck is paused until it stops sending.</div>
   </div>
@@ -1045,24 +1045,24 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
   </div>
 
   <div class="seg modeseg" id="modeSeg" style="display:none">
-    <button data-m="live" onclick="setMode('live')">Live</button><button data-m="edit" onclick="setMode('edit')">Edit a scene</button>
+    <button data-m="live" onclick="setMode('live')">Live</button><button data-m="edit" onclick="setMode('edit')">Edit a preset</button>
   </div>
 
   <div class="card" id="liveCard">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Live <span class="h2note" id="liveState"></span></h2>
-    <p class="hint" id="liveHint">What's on stage now. Moving a fader changes the light straight away; recalling a scene fades over it.</p>
+    <p class="hint" id="liveHint">What's on stage now. Moving a fader changes the light straight away; recalling a preset fades over it.</p>
     <div class="seg" id="layoutL" style="margin:10px 0 14px">
       <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>
     </div>
     <div id="liveFaders" class="strips rows"></div>
-    <button class="touch-button secondary" id="saveAsBtn" onclick="saveAs()" style="margin-top:14px">Save as a scene…</button>
+    <button class="touch-button secondary" id="saveAsBtn" onclick="saveAs()" style="margin-top:14px">Save as a preset…</button>
   </div>
   </div>
 
   <div class="card" id="editor">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Edit <span id="dirty" class="dirty" title="Unsaved changes" style="display:none">●</span></h2>
     <div class="form-group">
-      <label for="edPick">Scene</label>
+      <label for="edPick">Preset</label>
       <select id="edPick" onchange="pickScene()"></select>
     </div>
     <div class="row" style="align-items:flex-start;gap:14px">
@@ -1091,7 +1091,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
       <p class="hint" id="fadeHint"></p>
     </div>
     <label class="row" id="opRow" style="justify-content:space-between;cursor:pointer;margin-bottom:14px">
-      <span>Operators can edit this scene</span>
+      <span>Operators can edit this preset</span>
       <input type="checkbox" id="opEdit" onchange="markDirty()" style="width:28px;height:28px;flex:none">
     </label>
     <div class="btn-row">
@@ -1197,7 +1197,7 @@ function blinkKeys(){
 function deckKey(cmd){ if(ws&&ws.readyState===1) ws.send(cmd); }
 function fnKey(cmd){ if(data.mode=='console'||(data.locked&&data.role!='admin')) return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function lockKey(){
-  if(!data.locked&&!confirm('Lock the deck? Scenes, Master and Fade stop responding on the deck and for operators here, until it is unlocked.')) return;
+  if(!data.locked&&!confirm('Lock the deck? Presets, Master and Fade stop responding on the deck and for operators here, until it is unlocked.')) return;
   if(ws&&ws.readyState===1) ws.send('l='+(data.locked?0:1));
 }
 function keyTap(n){
@@ -1206,7 +1206,7 @@ function keyTap(n){
 }
 async function load(){ try{ data=await (await fetch('/api/scenes')).json(); render(); }catch(e){} }
 async function recall(n){
-  if(ed&&$('prev').checked&&$('dirty').style.display!='none'&&!confirm('Recalling a scene replaces the preview of your unsaved edits. Continue?')) return;
+  if(ed&&$('prev').checked&&$('dirty').style.display!='none'&&!confirm('Recalling a preset replaces the preview of your unsaved edits. Continue?')) return;
   if(ed&&$('prev').checked){ $('prev').checked=false; snapshot=null; }
   if(ws&&ws.readyState===1){ ws.send('r='+n); return; }      // instant; the device pushes the new state
   const r=await post('/api/scenes/recall',{n}); if(r.ok){ data=await r.json(); render(); }
@@ -1223,7 +1223,7 @@ function renderLive(con,lockedOut){
   $('liveState').textContent=con?'· console':lockedOut?'· locked':'';
   $('liveHint').textContent=con?'The console is in control: these show what it is sending.':
     lockedOut?'Locked: the faders show the stage but can\'t be moved.':
-    'What\'s on stage now. Moving a fader changes the light straight away; recalling a scene fades over it.';
+    'What\'s on stage now. Moving a fader changes the light straight away; recalling a preset fades over it.';
   $('saveAsBtn').style.display=data.scenes.some(s=>s.edit)&&!lockedOut?'':'none';
   showStage();
 }
@@ -1237,7 +1237,7 @@ function showStage(){
 function saveAs(){
   carry=true; setMode('edit');
   if(ed){ setLevels(data.stage); }
-  note('Loaded the live levels. Pick the scene to save them into, then Save.');
+  note('Loaded the live levels. Pick the preset to save them into, then Save.');
   if(!WIDE()) window.scrollTo({top:$('editor').offsetTop-70,behavior:'smooth'});
 }
 
@@ -1250,7 +1250,7 @@ function fillPick(){
 }
 function pickScene(){
   const n=+$('edPick').value;
-  if(ed&&n!==ed.n&&!carry&&$('dirty').style.display!='none'&&!confirm('Discard your unsaved changes to scene '+ed.n+'?')){ $('edPick').value=ed.n; return; }
+  if(ed&&n!==ed.n&&!carry&&$('dirty').style.display!='none'&&!confirm('Discard your unsaved changes to preset '+ed.n+'?')){ $('edPick').value=ed.n; return; }
   const keep=carry?strips.values():null;
   openEditor(n);
   if(keep){ setLevels(keep); carry=false; }
@@ -1296,7 +1296,7 @@ async function save(){
   const r=await post('/api/scenes/save',d);
   if(!r.ok){ note(await r.text()); return; }
   data=await r.json(); snapshot=null; closeEditor(false); render(); openEditor(d.n);
-  note('Scene '+d.n+' saved.');
+  note('Preset '+d.n+' saved.');
 }
 
 // Preview levels go out over the live connection every 40 ms.
