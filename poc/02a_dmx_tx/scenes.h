@@ -36,6 +36,9 @@ String save(int n, const String &name, const uint8_t *levels, uint16_t fadeDs,
             int operatorEdit, auth::Role role);
 
 void recall(int n);               // crossfade to scene n
+// Save what's on stage now (master included) into scene n, which must be the
+// active one; master goes back to 100 % with no visible change.
+void saveFromStage(int n, const char *where);
 int  active();                    // last recalled scene, 0 = none
 void setActive(int n);            // e.g. a scene saved while previewed on stage
 uint32_t version();               // changes whenever a scene or setting is saved

@@ -31,7 +31,12 @@ static std::atomic<bool> s_brightDirty{true};
 static std::atomic<bool> s_resetAllowed{false};
 static std::atomic<bool> s_locked{false};
 static std::atomic<bool> s_lockHolding{false};
-static std::atomic<bool> s_redrawAll{false};       // key look changed: send all 15 again     // Lock key held, not yet 2 s (deck shows "Hold")
+static std::atomic<bool> s_redrawAll{false};
+// Active scene key held: 2 s saves the stage (master included) into the scene.
+static std::atomic<int>  s_sceneHoldKey{-1};       // key being held (its recall waits for release)
+static std::atomic<bool> s_sceneHolding{false};    // held long enough to show "Hold"
+static std::atomic<int>  s_savedKey{-1};
+static std::atomic<uint32_t> s_savedAt{0};       // key look changed: send all 15 again     // Lock key held, not yet 2 s (deck shows "Hold")
 
 static void loadBrightness() {
   prefs.begin("deck", false);
@@ -89,6 +94,8 @@ Face faceFor(int k, bool web) {
   if (k < 8) {
     const int n = k + 1;
     strlcpy(f.text, scenes::get(n).name, sizeof(f.text));
+    if (!web && s_sceneHolding && s_sceneHoldKey == k) { strlcpy(f.text, "Hold\nto save", sizeof(f.text)); f.bg = 0x2ECC71; f.fg = 0x000000; return f; }
+    if (s_savedKey == k && millis() - s_savedAt < 1500) { strlcpy(f.text, "Saved", sizeof(f.text)); f.bg = 0x1E7A46; f.fg = 0xFFFFFF; return f; }
     if (con || lk) { f.bg = 0x101010; f.fg = 0x5A5A5A; }
     else if (n == scenes::active()) { f.bg = 0x2ECC71; f.fg = 0x000000; }
     return f;
@@ -552,7 +559,12 @@ static void onKey(int k) {
   s_presses++; s_lastKey = k;
   const bool con = dmx::mode() == dmx::Mode::Console;
   if (s_locked && !(k == 10 || k == 11 || k == 14)) return;   // locked: only Deck -/+ and Status
-  if (k < 8) scenes::recall(k + 1);                    // ignored while the console is in control
+  if (k < 8) {
+    // The active scene (not Off): wait for release, so holding it can save
+    // the stage into it instead. A short press recalls it as usual.
+    if (!con && k > 0 && k + 1 == scenes::active()) { s_sceneHoldKey = k; return; }
+    scenes::recall(k + 1);                               // ignored while the console is in control
+  }
   else if (k == 8 || k == 9) { if (!con) scenes::masterStep(k == 9 ? 1 : -1); }
   else if (k == 10 || k == 11) brightnessStep(k == 11 ? 1 : -1);
   else if (k == 12) { if (!con) scenes::cycleFadeMode(); }
@@ -626,6 +638,27 @@ static void deckTask(void *) {
       else if (!lockDone && millis() - lockAt >= 2000) { setLocked(!s_locked, "on the deck"); lockDone = true; }
     } else lockAt = 0;
     s_lockHolding = lockAt && !lockDone;
+
+    // Active scene key: short press = recall again; held 2 s = save what's on
+    // stage (master and any live changes) into it, with master back to 100 %.
+    static uint32_t sceneAt = 0;
+    const int hk = s_sceneHoldKey;
+    if (hk >= 0) {
+      if (!sceneAt) sceneAt = millis();
+      const bool down = s_keysDown & (1u << hk);
+      const uint32_t held = millis() - sceneAt;
+      s_sceneHolding = down && held >= 400;
+      if (down && held >= 2000) {
+        if (dmx::mode() != dmx::Mode::Console && !s_locked) {
+          scenes::saveFromStage(hk + 1, "on the deck");
+          s_savedKey = hk; s_savedAt = millis();
+        }
+        s_sceneHoldKey = -1; s_sceneHolding = false; sceneAt = 0;
+      } else if (!down) {
+        scenes::recall(hk + 1);
+        s_sceneHoldKey = -1; s_sceneHolding = false; sceneAt = 0;
+      }
+    }
 
     // Polling: ask for the key report over the control channel (HID GET_REPORT, input).
     static uint32_t pollAt = 0;

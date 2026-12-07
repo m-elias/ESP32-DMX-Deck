@@ -208,6 +208,27 @@ void recall(int n) {
        dmx::forcedOff() ? " (output is forced off)" : "");
 }
 
+void saveFromStage(int n, const char *where) {
+  if (n < 2 || n > COUNT || n != s_active) return;
+  if (dmx::mode() == dmx::Mode::Console) return;
+  uint8_t lv[CHANNELS];
+  for (int i = 0; i < CHANNELS; i++) lv[i] = dmx::get(s_first + i);
+  {
+    std::lock_guard<std::mutex> lk(mtx);
+    Scene &s = s_scene[n - 1];
+    memcpy(s.level, lv, CHANNELS);
+    char key[4]; snprintf(key, sizeof(key), "s%d", n);
+    prefs.putBytes(key, &s, sizeof(s));
+  }
+  portENTER_CRITICAL(&fmux);
+  for (int i = 0; i < CHANNELS; i++) { f_to[i] = lv[i]; f_from[i] = lv[i]; }
+  f_fading = false; f_engaged = true; s_master = 100; m_now = 100; m_ramping = false;
+  portEXIT_CRITICAL(&fmux);
+  s_masterChangedAt = 0; rememberScene(n);
+  s_version++;
+  logf("scene %d \"%s\" saved from the stage %s", n, s_scene[n - 1].name, where);
+}
+
 int master() { return s_master; }
 void masterStep(int dir) {
   if (dmx::mode() == dmx::Mode::Console) return;
