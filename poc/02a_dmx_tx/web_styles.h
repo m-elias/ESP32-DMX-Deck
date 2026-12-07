@@ -551,6 +551,28 @@ select { padding-right:48px; cursor:pointer;
 .tiles .sig { white-space:normal; flex-wrap:wrap; justify-content:flex-start; }
 .tiles .status-item > *:last-child { margin-left:0; text-align:left; }   /* values sit under their label */
 .stepper { max-width:380px; }                 /* number fields don't need the full card width */
+/* Tab bar: one row, sticks to the top. Short labels on phones. */
+.tabbar { position:sticky; top:0; z-index:8; background:#16202e; border-bottom:1px solid #2c3a4e; }
+.tabbar .tabs { display:flex; max-width:1024px; margin:0 auto; }
+.tabbar .tabs a { flex:1 1 0; text-align:center; padding:13px 2px 11px; color:#b8c2cc; text-decoration:none;
+  font-size:14px; white-space:nowrap; border-bottom:3px solid transparent; }
+.tabbar .tabs a.on { color:#fff; border-bottom-color:var(--accent); font-weight:600; }
+.tabbar .tabs .lg { display:none; }
+@media (min-width:640px) { .tabbar .tabs .lg { display:inline; } .tabbar .tabs .sm { display:none; } .tabbar .tabs a { font-size:16px; } }
+.tabbar .tabs.op { justify-content:space-between; align-items:center; padding:8px 15px; color:#b8c2cc; font-size:14px; }
+.tabbar .tabs.op a { flex:none; padding:6px 0; border:0; color:#dde2e8; text-decoration:underline; }
+.pinline { max-width:1024px; margin:0 auto; padding:6px 15px; font-size:13px; color:#b8c2cc; text-align:center;
+  border-top:1px solid #2c3a4e; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pinline b { color:#dde2e8; font-weight:600; }
+.pinline .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:1px; }
+.dot.ok { background:#2ecc71; } .dot.mid { background:#f0a030; } .dot.bad { background:#e74c3c; }
+/* Scenes page: deck + live faders on the left, editor on the right when wide */
+.container.wide { max-width:1240px; }
+.card-cols > .leftcol { flex:0 1 580px; }
+.scene-cols > #editor { flex:1 1 360px; }
+.leftcol > .modeseg { margin:0; }
+.deck-hint { text-align:center; margin:10px 0 0; }
+.h2note { font-size:.75em; font-weight:400; color:#93a0b3; }
 /* Page text a touch below pure white (deck keys stay white, like the real deck) */
 body, h1, h2 { color:#dde2e8; }
 )rawliteral";

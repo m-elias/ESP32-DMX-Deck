@@ -15,6 +15,7 @@
   "<meta name='apple-mobile-web-app-capable' content='yes'>" \
   "<title>" title "</title><link rel='stylesheet' href='/touch.css?v=" FW_VERSION "'>" \
   "<link rel='stylesheet' href='/theme.css'>" \
+  "<script src='/nav.js?v=" FW_VERSION "' defer></script>" \
   "<script>var quietLost=false;" \
   "function lostContact(on){let b=document.getElementById('lostBanner');if(!on&&!b)return;" \
   "if(!b){b=document.createElement('div');b.id='lostBanner';b.className='status error';" \
@@ -57,123 +58,8 @@
   "return '<span class=\"sig\"><span class=\"sigbar\"><i style=\"width:'+w+'%;background:'+L[1]+'\"></i></span>'+L[0]+' · '+r+' dBm</span>';}" \
   "</script></head>"
 
-const char HOME_PAGE[] PROGMEM = PAGE_HEAD(APP_NAME) R"rawliteral(
-<body><div class="container">
-  )rawliteral" "<h1>" APP_NAME "</h1>" R"rawliteral(
-
-  <div class="card">
-    <div class="tiles">
-      <div class="status-item"><span>Wi-Fi</span><span id="mode">…</span></div>
-      <div class="status-item"><span id="ssidLbl">Network</span><span id="ssid">…</span></div>
-      <div class="status-item"><span>Address</span><span id="addr">…</span></div>
-      <div class="status-item"><span>Signal</span><span id="rssi">…</span></div>
-    </div>
-  </div>
-
-  <div class="card-cols">
-  <div class="card nav-card" id="opNav" style="display:none">
-  <h2 style="color:#2c3e50;border-color:#ecf0f1">Lights</h2>
-  <nav class="nav-menu">
-    <li><a href="/scenes">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="white" style="margin-right:10px">
-        <path d="M4 4h7v7H4V4m9 0h7v7h-7V4M4 13h7v7H4v-7m9 0h7v7h-7v-7Z"/>
-      </svg>Scenes</a></li>
-  </nav>
-  </div>
-
-  <div class="card nav-card wide" id="adminNav" style="display:none">
-  <h2 style="color:#2c3e50;border-color:#ecf0f1">Configuration</h2>
-  <nav class="nav-menu">
-    <li><a href="/network">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="white" style="margin-right:10px">
-        <path d="M12 21l3.6-4.8A6 6 0 0 0 12 15a6 6 0 0 0-3.6 1.2L12 21m0-18C7.95 3 4.21 4.34 1.2 6.6L3 9c2.5-1.88 5.62-3 9-3s6.5 1.12 9 3l1.8-2.4C19.79 4.34 16.05 3 12 3m0 6c-2.7 0-5.19.89-7.2 2.4l1.8 2.4C8.1 12.67 9.97 12 12 12s3.9.67 5.4 1.8l1.8-2.4C17.19 9.89 14.7 9 12 9Z"/>
-      </svg>Network Settings</a></li>
-    <li><a href="/firmware">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="white" style="margin-right:10px">
-        <path d="M5 20h14v-2H5v2Zm7-18-5.5 5.5 1.41 1.41L11 5.83V16h2V5.83l3.09 3.08 1.41-1.41L12 2Z"/>
-      </svg>Firmware / Backup</a></li>
-    <li><a href="/users">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="white" style="margin-right:10px">
-        <path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4Zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8Z"/>
-      </svg>Users &amp; Sign-in</a></li>
-    <li><a href="/dmx">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="white" style="margin-right:10px">
-        <path d="M12 2a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2ZM9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9v1Z"/>
-      </svg>DMX Test</a></li>
-    <li><a href="/settings">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="white" style="margin-right:10px">
-        <path d="M3 17v2h6v-2H3M3 5v2h10V5H3m10 16v-2h8v-2h-8v-2h-2v6h2M7 9v2H3v2h4v2h2V9H7m14 4v-2H11v2h10m-6-4h2V7h4V5h-4V3h-2v6Z"/>
-      </svg>Settings</a></li>
-  </nav>
-  </div>
-  </div>
-
-  <div class="card" id="whoCard">
-    <div class="status-item"><span>Signed in as</span><span id="who">…</span></div>
-    <button class="touch-button secondary" id="whoBtn" onclick="whoAction()">Sign out</button>
-  </div>
-
-  <div class="info">
-    <p>Firmware: <span id="fw">…</span></p>
-    <p>Uptime: <span id="up">…</span> · Free memory: <span id="heap">…</span></p>
-  </div>
-</div>
-<script>
-function fmtUp(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
-  return (d?d+'d ':'')+(h?h+'h ':'')+m+'m';}
-function addrLinks(s){
-  if(!s.linked && s.mode=='hotspot') return '<a class="addr" href="http://'+s.ip+'/">'+s.ip+'</a>';
-  return '<a class="addr" href="http://'+s.host+'.local/">'+s.host+'.local</a>'+
-         '<a class="addr" href="http://'+s.ip+'/">'+s.ip+'</a>';
-}
-function badgeFor(s){
-  if(s.mode=='connected') return '<span class="badge ok">Connected</span>';
-  if(s.mode=='hotspot' && s.linked) return '<span class="badge ok">Joined '+esc(s.ssid)+'</span>';
-  if(s.mode=='hotspot') return '<span class="badge ap">Setup hotspot</span>';
-  return '<span class="badge warn">Connecting…</span>';
-}
-function esc(t){const d=document.createElement('div');d.textContent=t;return d.innerHTML;}
-
-async function poll(){
-  try{
-    const s=await (await fetch('/api/status')).json();
-    document.getElementById('mode').innerHTML=badgeFor(s);
-    // Setup hotspot only: its own Wi-Fi name. Otherwise the network it joined.
-    const ap=s.mode=='hotspot'&&!s.linked;
-    document.getElementById('ssidLbl').textContent=ap?'Hotspot name':'Network';
-    document.getElementById('ssid').textContent=ap?s.hotspot:(s.ssid||'—');
-    document.getElementById('addr').innerHTML=addrLinks(s);
-    document.getElementById('rssi').innerHTML=s.linked?sigHtml(s.rssi):'—';
-    document.getElementById('fw').textContent=s.fw;
-    document.getElementById('up').textContent=fmtUp(s.uptime);
-    document.getElementById('heap').textContent=Math.round(s.heap/1024)+' KB';
-  }catch(e){}
-}
-let me=null;
-async function loadMe(){
-  try{
-    me=await (await fetch('/api/me')).json();
-    document.getElementById('adminNav').style.display=me.role=='admin'?'':'none';
-    document.getElementById('opNav').style.display=me.role!='none'?'':'none';
-    document.getElementById('who').textContent=me.role=='none'?'Not signed in (status only)':
-      me.role=='admin'?'Admin':'Operator';
-    document.getElementById('whoBtn').textContent=me.role=='none'?'Sign in':'Sign out';
-  }catch(e){}
-}
-async function whoAction(){
-  if(me&&me.role!='none') await fetch('/api/logout',{method:'POST'});
-  location.href='/login';
-}
-loadMe(); poll(); setInterval(poll,2000);
-</script></body></html>)rawliteral";
-
 const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - " APP_NAME) R"rawliteral(
 <body><div class="container">
-  <div class="topbar">
-    <a class="touch-button secondary home-btn" href="/" title="Home" aria-label="Home">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></a>
-    <h1>Network</h1>
-  </div>
   <div id="msg" class="status"></div>
 
   <div class="card">
@@ -184,6 +70,8 @@ const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - " APP_NAME) R"rawlitera
       <div class="status-item"><span>Access point</span><span id="ap">…</span></div>
       <div class="status-item"><span>Address</span><span id="addr">…</span></div>
     </div>
+    <button class="touch-button secondary" id="pinBtn" onclick="navSetPin(!navPinned())">Pin to top of every page</button>
+    <p class="hint">Keeps the Wi-Fi name, signal and address under the tabs on every page. Only on this browser.</p>
   </div>
 
   <div class="card-cols">
@@ -227,6 +115,7 @@ const char NETWORK_PAGE[] PROGMEM = PAGE_HEAD("Network - " APP_NAME) R"rawlitera
   </div>
 </div>
 <script>
+document.addEventListener('pinchange',()=>{ const b=document.getElementById('pinBtn'); if(b) b.textContent=navPinned()?'Unpin from the top':'Pin to top of every page'; });
 const $=id=>document.getElementById(id);
 let joining=null;
 function addrLinks(s){
@@ -317,11 +206,6 @@ load(); setInterval(load,2000);
 
 const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware / Backup - " APP_NAME) R"rawliteral(
 <body><div class="container">
-  <div class="topbar">
-    <a class="touch-button secondary home-btn" href="/" title="Home" aria-label="Home">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></a>
-    <h1>Firmware / Backup</h1>
-  </div>
   <div id="msg" class="status"></div>
 
   <div class="card">
@@ -547,11 +431,6 @@ const char LOGIN_PAGE[] PROGMEM = PAGE_HEAD("Sign in - " APP_NAME) R"rawliteral(
     <p class="hint" id="apprHint">Ask at the booth: press this, then press the flashing <b>Auth sign-in</b> key on the deck within 20 seconds. Signs this device in as operator.</p>
     <button class="touch-button secondary" id="apprBtn" onclick="ask()">Ask for approval</button>
   </div>
-  <div class="card" id="viewCard" style="display:none">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Just looking?</h2>
-    <a class="touch-button secondary" href="/">View status without signing in</a>
-    <p class="hint">Read-only. Nothing can be changed.</p>
-  </div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -559,8 +438,7 @@ const q=new URLSearchParams(location.search);
 const next=(q.get('next')||'/').startsWith('/')?(q.get('next')||'/'):'/';
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
 if(q.get('admin')) msg('That page needs the admin password.',false);
-fetch('/api/me').then(r=>r.json()).then(m=>{ if(m.statusPublic) $('viewCard').style.display=''; }).catch(()=>{});
-const ADMIN_PAGES=['/network','/firmware','/users'];
+const ADMIN_PAGES=['/network','/firmware','/users','/dmx','/settings'];
 async function login(){
   $('go').disabled=true;
   const r=await fetch('/api/login',{method:'POST',body:new URLSearchParams({pw:$('pw').value})});
@@ -568,7 +446,7 @@ async function login(){
   if(!r.ok){msg(await r.text(),false);$('pw').select();return;}
   const role=r.headers.get('X-Role');
   // Operators go straight to the scenes; admins to where they were heading.
-  location.href=(role!='admin'&&(next=='/'||ADMIN_PAGES.includes(next)))?'/scenes':next;
+  location.href=(role!='admin'&&ADMIN_PAGES.includes(next))?'/':next;
 }
 let waiting=false;
 async function ask(){
@@ -583,7 +461,7 @@ async function ask(){
     $('apprBtn').textContent='Waiting for Auth sign-in on the deck… '+Math.max(left,0)+' s';
     let st='pending';
     try{st=await (await fetch('/api/login/approve?id='+id,{cache:'no-store'})).text();}catch(e){}
-    if(st=='approved'){ location.href=(next=='/'||ADMIN_PAGES.includes(next))?'/scenes':next; return; }
+    if(st=='approved'){ location.href=ADMIN_PAGES.includes(next)?'/':next; return; }
     if(st=='expired'||left<=0){
       waiting=false; $('apprBtn').disabled=false; $('apprBtn').textContent='Ask for approval';
       msg('Not approved in time (or another device asked after you). Try again.',false); return;
@@ -597,21 +475,14 @@ async function ask(){
 
 const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
 <body><div class="container">
-  <div class="topbar">
-    <a class="touch-button secondary home-btn" href="/" title="Home" aria-label="Home">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></a>
-    <h1>Users &amp; Sign-in</h1>
-  </div>
   <div id="msg" class="status"></div>
 
   <div class="card-cols">
   <div class="col">
   <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Status without sign-in</h2>
-    <label class="row" style="justify-content:space-between;cursor:pointer">
-      <span>Show the status page to anyone on the network (read-only)</span>
-      <input type="checkbox" id="pub" onchange="setPub()" style="width:28px;height:28px;flex:none">
-    </label>
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">This device</h2>
+    <div class="status-item"><span>Signed in as</span><span>Admin</span></div>
+    <button class="touch-button secondary" onclick="navSignOut()">Sign out</button>
   </div>
 
 
@@ -658,7 +529,6 @@ async function load(){
     const m=await (await fetch('/api/me')).json();
     $('opState').innerHTML=m.operatorPassword?'<span class="badge ok">Set</span>':'<span class="badge warn">None (approval only)</span>';
     $('opClear').style.display=m.operatorPassword?'':'none';
-    $('pub').checked=m.statusPublic;
     $('sess').textContent=m.sessions;
   }catch(e){}
 }
@@ -671,10 +541,6 @@ async function setOp(){
 async function clearOp(){
   if(!confirm('Remove the operator password? Operators will need approval at the device.'))return;
   const r=await post('/api/users/operator',{pw:''}); msg(r.ok?'Operator password removed.':r.text,r.ok); load();
-}
-async function setPub(){
-  const r=await post('/api/users/statuspublic',{on:$('pub').checked?'1':'0'});
-  msg(r.ok?($('pub').checked?'Status is now visible without sign-in.':'Status now needs sign-in.'):r.text,r.ok);
 }
 async function signOutAll(){
   if(!confirm('Sign out every device, including this one?'))return;
@@ -692,17 +558,12 @@ load(); setInterval(load,3000);
 </script></body></html>)rawliteral";
 
 
-const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
+const char DMX_PAGE[] PROGMEM = PAGE_HEAD("Diagnostics - " APP_NAME) R"rawliteral(
 <body><div class="container">
-  <div class="topbar">
-    <a class="touch-button secondary home-btn" href="/" title="Home" aria-label="Home">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></a>
-    <h1>DMX Test</h1>
-  </div>
   <div id="msg" class="status"></div>
 
   <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Output</h2>
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">DMX</h2>
     <div class="tiles">
       <div class="status-item"><span>Mode</span><span id="mode">…</span></div>
       <div class="status-item"><span>Send DMX (automatic)</span>
@@ -717,50 +578,12 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
   </div>
 
   <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Faders</h2>
-    <div class="form-group">
-      <label for="start" style="text-align:center">Faders start at channel</label>
-      <div class="row" id="start-row"><input type="number" id="start" min="1" max="497" inputmode="numeric">
-        <button class="touch-button" style="min-height:52px;padding:10px 16px" onclick="setStart()">Set</button></div>
-      <p class="hint" id="consHint" style="display:none;color:#f0c27b">The console is in control: the faders show what it's sending and can't be moved.</p>
-      <p class="hint">Opens at the scenes' first channel. Changing it here moves only these faders, until you leave the page. Drag a fader by its round handle; touches elsewhere scroll the page. While dragging, move your finger away from the fader for finer control.</p>
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Device</h2>
+    <div class="tiles">
+      <div class="status-item"><span>Firmware</span><span id="fw">…</span></div>
+      <div class="status-item"><span>Uptime</span><span id="up">…</span></div>
+      <div class="status-item"><span>Free memory</span><span id="heap">…</span></div>
     </div>
-    <div class="seg" id="layout" style="margin-bottom:14px">
-      <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>
-    </div>
-    <div id="sliders" class="strips rows"></div>
-  </div>
-
-  <div class="card-cols">
-  <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Quick tests</h2>
-    <div class="btn-row">
-      <button class="touch-button secondary" onclick="all_(0)">All off</button>
-      <button class="touch-button secondary" onclick="all_(255)">All full</button>
-    </div>
-    <div class="btn-row" style="margin-top:10px">
-      <button class="touch-button secondary" id="walkBtn" onclick="walk()">Channel walk</button>
-    </div>
-    <p class="hint">Walk: each of the 16 channels goes to full for 2 s in turn, on top of the slider levels. Raise a light's master/dimmer channel first so you can see the colours.</p>
-  </div>
-  <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Frame shape (test)</h2>
-    <div class="row" style="gap:12px;flex-wrap:wrap">
-      <div class="form-group" style="flex:1;min-width:200px;margin:0">
-        <label for="tslots">Channels per frame</label>
-        <select id="tslots" onchange="setFrame()">
-          <option value="0">Automatic (48, like most consoles)</option><option value="24">24</option>
-          <option value="128">128</option><option value="512">512 (full)</option></select>
-      </div>
-      <div class="form-group" style="flex:1;min-width:200px;margin:0">
-        <label for="tper">Frame every</label>
-        <select id="tper" onchange="setFrame()">
-          <option value="0">30 ms (automatic)</option><option value="35">35 ms (~29 per second)</option>
-          <option value="25">25 ms</option><option value="40">40 ms</option></select>
-      </div>
-    </div>
-    <p class="hint">For fixtures that act differently with another frame shape (e.g. strobe timing). Back to automatic after a restart.</p>
-  </div>
   </div>
 
   <div class="card" id="deckCard" style="display:none">
@@ -783,47 +606,22 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("DMX Test - " APP_NAME) R"rawliteral(
 
 
 </div>
-<script src="/faders.js?v=)rawliteral" FW_VERSION R"rawliteral("></script>
 <script>
 const $=id=>document.getElementById(id);
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
 async function post(url,data){return fetch(url,{method:'POST',body:new URLSearchParams(data)});}
-let st=null, pending={}, ws=null, names=null;
-const strips=Strips($('sliders'),$('layout'),(i,v)=>{ pending[st.start+i]=v; });
-// Channel names from Settings show for channels inside the scene range.
-// Each visit starts the test faders at the scenes' first channel.
-fetch('/api/settings/dmx').then(r=>r.json()).then(s=>{ names=s; if(st&&st.start==s.first) build(st.start); act('/api/dmx/start',{ch:s.first}); }).catch(()=>{});
-function build(start){
-  const lbl=[...Array(16)].map((_,i)=>{ const ch=start+i, k=names?ch-names.first:-1;
-    return {ch, name:(names&&k>=0&&k<16)?names.names[k]:''}; });
-  strips.build(lbl);
-}
-// Slider moves go out over the live connection, newest value per channel, every 40 ms.
-setInterval(()=>{
-  if(!ws||ws.readyState!==1) return;
-  for(const ch in pending){ ws.send(ch+'='+pending[ch]); delete pending[ch]; }
-},40);
-function setFrame(){ act('/api/dmx/frame',{slots:$('tslots').value,period:$('tper').value}); }
+let st=null, ws=null;
+function fmtUp(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60); return (d?d+'d ':'')+(h?h+'h ':'')+m+'m';}
+async function dev(){ try{ const s=await (await fetch('/api/status')).json();
+  $('fw').textContent=s.fw; $('up').textContent=fmtUp(s.uptime); $('heap').textContent=Math.round(s.heap/1024)+' KB'; }catch(e){} }
+dev(); setInterval(dev,5000);
 function show(s){
-  if(!st||st.start!=s.start){ build(s.start); if(document.activeElement!==$('start')) $('start').value=s.start; }
   st=s;
   $('on').checked=!s.forced;
   $('mode').innerHTML=s.mode=='console'?'<span class="badge">Console in control</span>':
     s.mode=='off'?'<span class="badge warn">Forced off</span>':'<span class="badge ok">Presets</span>';
   $('fps').textContent=s.on?s.fps.toFixed(1):'—';
   $('slots').textContent=s.slots;
-  if(document.activeElement!==$('tslots')) $('tslots').value=String(s.tslots||0);
-  if(document.activeElement!==$('tper')) $('tper').value=String(s.tper||0);
-  // In Console mode the faders show the console's levels, read-only.
-  const con=s.mode=='console';
-  $('consHint').style.display=con?'':'none';
-  for(let i=0;i<16;i++){
-    // The walk channel shows what is actually sent (full); its own level comes back after.
-    const w=s.walk===s.start+i&&!con;
-    if(strips.held()!==i && !((s.start+i) in pending)) strips.set(i,con?s.in.levels[i]:w?255:s.levels[i]);
-    strips.mark(i,'walk',w); strips.lock(i,w||con);
-  }
-  $('walkBtn').textContent=s.walk?'Stop walk (now Ch '+s.walk+')':'Channel walk';
   const n=s.in, live=n.age>=0&&n.age<1000;
   $('inSig').innerHTML=live?'<span class="badge ok">receiving</span>':n.age<0?'<span class="badge warn">none yet</span>':
     '<span class="badge warn">lost '+Math.round(n.age/1000)+' s ago</span>';
@@ -862,9 +660,6 @@ function connect(){
 }
 async function act(url,data){ const r=await post(url,data); if(r.ok) show(await r.json()); }
 function setOut(){ act('/api/dmx/output',{on:$('on').checked?'1':'0'}); }
-function setStart(){ const v=parseInt($('start').value); if(!(v>=1&&v<=497)){msg('Use a channel from 1 to 497.',false);return;} act('/api/dmx/start',{ch:v}); }
-function all_(v){ act('/api/dmx/all',{v}); }
-function walk(){ act('/api/dmx/walk',{on:st&&st.walk?'0':'1',ms:2000}); }
 connect();
 </script></body></html>)rawliteral";
 
@@ -920,6 +715,52 @@ async function restoreBackup(f,ui){
 
 
 // Shared fader strips: DMX Test page and scene editor.
+// Tab bar on every page (admins), operator sign-out bar, and the optional
+// pinned Wi-Fi line (per browser). Loaded with defer by every page.
+const char NAV_JS[] PROGMEM = R"rawliteral(
+// ESP32-DMX-Deck tab bar. SPDX-License-Identifier: GPL-3.0-or-later
+(function(){
+  const TABS=[['/','Scenes','Scenes'],['/settings','Settings','Settings'],['/network','Network','Wi-Fi'],
+              ['/firmware','Firmware','Update'],['/users','Users','Users'],['/dmx','Diagnostics','Diag']];
+  const here=location.pathname=='/scenes'?'/':location.pathname;
+  if(here=='/login'||here=='/setup') return;
+  const bar=document.createElement('nav'); bar.className='tabbar'; bar.id='tabbar';
+  document.body.prepend(bar);
+  let pinT=null;
+  const esc=t=>{const d=document.createElement('div');d.textContent=t;return d.innerHTML;};
+  window.navSignOut=async()=>{ try{ await fetch('/api/logout',{method:'POST'}); }catch(e){} location.href='/login'; };
+  window.navPinned=()=>{ try{ return localStorage.getItem('pinWifi')=='1'; }catch(e){ return false; } };
+  window.navSetPin=on=>{ try{ localStorage.setItem('pinWifi',on?'1':'0'); }catch(e){} pin(); };
+  async function tick(){
+    const l=document.getElementById('pinLine'); if(!l) return;
+    try{
+      const s=await (await fetch('/api/status')).json();
+      const ap=s.mode=='hotspot'&&!s.linked;
+      const q=s.rssi>=-67?'ok':s.rssi>=-75?'mid':'bad';
+      l.innerHTML=ap?`<b>Hotspot</b> ${esc(s.hotspot)} · ${esc(s.ip)}`:
+        s.linked?`<span class="dot ${q}"></span><b>${esc(s.ssid)}</b> · ${s.rssi} dBm · ${esc(s.ip)}`:
+        '<span class="dot bad"></span>Connecting…';
+    }catch(e){ l.innerHTML='<span class="dot bad"></span>No answer'; }
+  }
+  function pin(){
+    const l=document.getElementById('pinLine');
+    clearInterval(pinT);
+    if(l){ const on=navPinned(); l.style.display=on?'':'none'; if(on){ tick(); pinT=setInterval(tick,3000); } }
+    document.dispatchEvent(new Event('pinchange'));
+  }
+  fetch('/api/me').then(r=>r.json()).then(m=>{
+    if(m.role=='admin'){
+      bar.innerHTML='<div class="tabs">'+TABS.map(t=>`<a href="${t[0]}"${t[0]==here?' class="on"':''}>`+
+        `<span class="lg">${t[1]}</span><span class="sm">${t[2]}</span></a>`).join('')+'</div>'+
+        '<div class="pinline" id="pinLine" style="display:none"></div>';
+    } else if(m.role=='operator'){
+      bar.innerHTML='<div class="tabs op"><span>Signed in as operator</span><a href="#" onclick="navSignOut();return false">Sign out</a></div>';
+    } else bar.remove();
+    pin();
+  }).catch(()=>{});
+})();
+)rawliteral";
+
 const char FADERS_JS[] PROGMEM = R"rawliteral(
 // ESP32-DMX-Deck fader strips. SPDX-License-Identifier: GPL-3.0-or-later
 // Strips(box, layoutBar, onChange) -> {build(labels), set(i,v), values(), held(), lock(i,on), mark(i,cls,on)}
@@ -983,11 +824,6 @@ function Strips(box,bar,onChange){
 
 const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawliteral(
 <body><div class="container">
-  <div class="topbar">
-    <a class="touch-button secondary home-btn" href="/" title="Home" aria-label="Home">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></a>
-    <h1>Settings</h1>
-  </div>
   <div id="msg" class="status"></div>
   <div class="card-cols">
   <div class="card">
@@ -1189,12 +1025,7 @@ loadAccent();
 
 
 const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
-<body><div class="container">
-  <div class="topbar">
-    <a class="touch-button secondary home-btn" href="/" title="Home" aria-label="Home">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="white"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></a>
-    <h1>Scenes</h1>
-  </div>
+<body><div class="container wide">
   <div class="banner-slot">
   <div id="msg" class="status"></div>
   <div class="status warn-box" id="outWarn" style="display:none">DMX output is forced off on the DMX Test page, so nothing reaches the lights.
@@ -1207,19 +1038,33 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
   </div>
 
   <div class="card-cols scene-cols">
+  <div class="col leftcol">
   <div class="card deck-card">
   <div id="list" class="deck"></div>
-  <div class="deck-bar">
-    <span class="hint" style="color:#cfd5dd">Tap a scene to recall it, like on the deck.</span>
-    <div class="row" id="editSw" style="display:none;gap:8px;color:#fff;flex:none">
-      <span>Edit scenes</span>
-      <label class="toggle-switch"><input type="checkbox" id="editMode" onchange="editModeChanged()"><span class="toggle-slider"></span></label>
+  <p class="hint deck-hint">Tap a key to use it, like on the deck.</p>
+  </div>
+
+  <div class="seg modeseg" id="modeSeg" style="display:none">
+    <button data-m="live" onclick="setMode('live')">Live</button><button data-m="edit" onclick="setMode('edit')">Edit a scene</button>
+  </div>
+
+  <div class="card" id="liveCard">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Live <span class="h2note" id="liveState"></span></h2>
+    <p class="hint" id="liveHint">What's on stage now. Moving a fader changes the light straight away; recalling a scene fades over it.</p>
+    <div class="seg" id="layoutL" style="margin:10px 0 14px">
+      <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>
     </div>
+    <div id="liveFaders" class="strips rows"></div>
+    <button class="touch-button secondary" id="saveAsBtn" onclick="saveAs()" style="margin-top:14px">Save as a scene…</button>
   </div>
   </div>
 
-  <div class="card" id="editor" style="display:none">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1"><span id="edTitle"></span> <span id="dirty" class="dirty" title="Unsaved changes" style="display:none">●</span></h2>
+  <div class="card" id="editor">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Edit <span id="dirty" class="dirty" title="Unsaved changes" style="display:none">●</span></h2>
+    <div class="form-group">
+      <label for="edPick">Scene</label>
+      <select id="edPick" onchange="pickScene()"></select>
+    </div>
     <div class="row" style="align-items:flex-start;gap:14px">
       <div class="key" id="keyPrev"></div>
       <div class="form-group" style="flex:1">
@@ -1236,7 +1081,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
     </div>
     <div id="faders" class="strips rows"></div>
     <div class="btn-row" style="margin-top:14px">
-      <button class="touch-button secondary" onclick="capture()">Capture Ext Mixer</button>
+      <button class="touch-button secondary" onclick="capture()">Update from stage</button>
       <select id="copyFrom" onchange="copyFrom()" style="flex:1;min-width:140px"></select>
     </div>
     <p class="ed-note" id="edNote"></p>
@@ -1251,7 +1096,7 @@ const char SCENES_PAGE[] PROGMEM = PAGE_HEAD("Scenes - " APP_NAME) R"rawliteral(
     </label>
     <div class="btn-row">
       <button class="touch-button" onclick="save()">Save</button>
-      <button class="touch-button secondary" onclick="closeEditor(true)">Cancel</button>
+      <button class="touch-button secondary" onclick="cancelEdit()">Cancel</button>
     </div>
   </div>
   </div>
@@ -1262,8 +1107,25 @@ const $=id=>document.getElementById(id);
 const esc=t=>{const d=document.createElement('div');d.textContent=t;return d.innerHTML;};
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';$('ghost').style.display='none';window.scrollTo(0,0);}
 async function post(url,data){return fetch(url,{method:'POST',body:new URLSearchParams(data)});}
-let data=null, ed=null, ws=null, pending={}, snapshot=null;
+let data=null, ed=null, ws=null, pending={}, snapshot=null, carry=false, mode='live';
 const strips=Strips($('faders'),$('layout'),(i,v)=>{ markDirty(); if($('prev').checked) pending[data.settings.first+i]=v; });
+// Live faders: what's on stage; moves go straight out (newest value per channel every 40 ms).
+const live=Strips($('liveFaders'),$('layoutL'),(i,v)=>{ livePending[data.settings.first+i]=v; liveTouched[i]=Date.now(); });
+let livePending={}, liveTouched=[], liveBuilt='';
+// Phone: Live and Edit share the space below the deck. Wide screens show both.
+const WIDE=()=>window.innerWidth>=1000;
+function setMode(m){
+  mode=m;
+  document.querySelectorAll('#modeSeg button').forEach(b=>b.className=b.dataset.m==m?'on':'');
+  layoutModes();
+}
+function layoutModes(){
+  const canEdit=data&&data.scenes.some(s=>s.edit)&&!(data.locked&&data.role!='admin');
+  $('modeSeg').style.display=canEdit&&!WIDE()?'':'none';
+  $('liveCard').style.display=WIDE()||!canEdit||mode=='live'?'':'none';
+  $('editor').style.display=canEdit&&(WIDE()||mode=='edit')?'':'none';
+}
+window.addEventListener('resize',layoutModes);
 
 function keyHtml(name,active){ return `<div class="key${active?' active':''}">${esc(name)}</div>`; }
 function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed(1)+' s)':'fade '+f.toFixed(1)+' s'; }
@@ -1292,11 +1154,9 @@ function render(){
   $('ghost').style.display=['outWarn','conBox','heldBox','lockBox','msg'].some(id=>getComputedStyle($(id)).display!='none')?'none':'block';
   $('outOnBtn').style.display=data.role=='admin'?'':'none';   // temporary until automatic switching (2d)
   $('outOnHint').style.display=data.role=='admin'?'none':'';
-  const editable=data.scenes.some(s=>s.edit)&&!lockedOut;
-  if(!editable&&$('editMode').checked){ $('editMode').checked=false; if(ed) closeEditor(true); }
-  $('editSw').style.display=editable?'':'none';
-  const editing=editable&&$('editMode').checked;
-  $('list').className='deck'+(editing?' editing':'')+(con&&!editing?' console':'');
+  const editing=false;
+  $('list').className='deck'+(con?' console':'');
+  renderLive(con,lockedOut); layoutModes(); fillPick();
   $('list').innerHTML=LAYOUT.map((k,i)=>{
     const fc=face(i,k);
     // Locked: the device's key faces stay normal for admins; operators see them greyed.
@@ -1304,7 +1164,7 @@ function render(){
       fc.style=k[0]=='s'?'background:#101010;color:#5a5a5a;border-color:#2a2f36':'background:#1f2a38;color:#4a4f57;border-color:#1f2a38';
     if(k[0]=='s'){
       const s=data.scenes[+k.slice(1)-1];
-      const cls=['dkey',editing?(s.edit?'can':'no'):'',ed&&ed.n==s.n?'cur':''].join(' ');
+      const cls='dkey';
       const title=editing?(s.edit?'Edit':s.n==1?'Fixed':'Admin only'):'Recall';
       return `<button class="${cls}" style="${editing?'':fc.style}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
     }
@@ -1322,14 +1182,6 @@ function render(){
     return `<button class="dkey other" style="${fc.style}" disabled>${fc.html}</button>`;
   }).join('');
 }
-// Switching Edit scenes off closes the editor (asking first if there are unsaved changes).
-function editModeChanged(){
-  if(!$('editMode').checked && ed){
-    if($('dirty').style.display!='none' && !confirm('Discard your unsaved changes to this scene?')){ $('editMode').checked=true; return; }
-    closeEditor(true);
-  }
-  render();
-}
 async function outputOn(){ const r=await post('/api/dmx/output',{on:'1'}); if(r.ok){ data.forced=false; render(); } }
 // Hand-back from the console: the whole deck goes dark and back, like the real one.
 function blinkKeys(){
@@ -1342,14 +1194,13 @@ function blinkKeys(){
   };
   step();
 }
-function deckKey(cmd){ if($('editMode').checked) return; if(ws&&ws.readyState===1) ws.send(cmd); }
-function fnKey(cmd){ if($('editMode').checked||data.mode=='console'||(data.locked&&data.role!='admin')) return; if(ws&&ws.readyState===1) ws.send(cmd); }
+function deckKey(cmd){ if(ws&&ws.readyState===1) ws.send(cmd); }
+function fnKey(cmd){ if(data.mode=='console'||(data.locked&&data.role!='admin')) return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function lockKey(){
   if(!data.locked&&!confirm('Lock the deck? Scenes, Master and Fade stop responding on the deck and for operators here, until it is unlocked.')) return;
   if(ws&&ws.readyState===1) ws.send('l='+(data.locked?0:1));
 }
 function keyTap(n){
-  if($('editMode').checked){ if(data.scenes[n-1].edit) openEditor(n); return; }   // editing works in Console mode too
   if(data.mode=='console'||(data.locked&&data.role!='admin')) return;
   recall(n);
 }
@@ -1364,12 +1215,52 @@ async function recall(n){
 let noteT=null;
 function note(t){ $('edNote').textContent=t; clearTimeout(noteT); noteT=setTimeout(()=>$('edNote').textContent='',3000); }
 
+// ---- live faders ----
+function renderLive(con,lockedOut){
+  const key=JSON.stringify(labels());
+  if(key!==liveBuilt){ live.build(labels()); liveBuilt=key; }
+  for(let i=0;i<16;i++){ live.lock(i,con||lockedOut); }
+  $('liveState').textContent=con?'· console':lockedOut?'· locked':'';
+  $('liveHint').textContent=con?'The console is in control: these show what it is sending.':
+    lockedOut?'Locked: the faders show the stage but can\'t be moved.':
+    'What\'s on stage now. Moving a fader changes the light straight away; recalling a scene fades over it.';
+  $('saveAsBtn').style.display=data.scenes.some(s=>s.edit)&&!lockedOut?'':'none';
+  showStage();
+}
+function showStage(){
+  if(!data||!data.stage) return;
+  const now=Date.now();
+  data.stage.forEach((v,i)=>{ const ch=data.settings.first+i;
+    if(live.held()!==i&&!(ch in livePending)&&!(now-(liveTouched[i]||0)<600)) live.set(i,v); });
+}
+// "Save as a scene": the live levels go into the editor; pick the scene to save them into.
+function saveAs(){
+  carry=true; setMode('edit');
+  if(ed){ setLevels(data.stage); }
+  note('Loaded the live levels. Pick the scene to save them into, then Save.');
+  if(!WIDE()) window.scrollTo({top:$('editor').offsetTop-70,behavior:'smooth'});
+}
+
 // ---- editor ----
+function fillPick(){
+  const opts=data.scenes.filter(x=>x.edit).map(x=>`<option value="${x.n}">${x.n}. ${esc(x.name)}</option>`).join('');
+  if($('edPick').dataset.o!==opts){ $('edPick').innerHTML=opts; $('edPick').dataset.o=opts; }
+  if(!ed&&opts){ const a=data.scenes.find(x=>x.n==data.active&&x.edit); openEditor(a?a.n:+$('edPick').options[0].value); }
+  if(ed) $('edPick').value=ed.n;
+}
+function pickScene(){
+  const n=+$('edPick').value;
+  if(ed&&n!==ed.n&&!carry&&$('dirty').style.display!='none'&&!confirm('Discard your unsaved changes to scene '+ed.n+'?')){ $('edPick').value=ed.n; return; }
+  const keep=carry?strips.values():null;
+  openEditor(n);
+  if(keep){ setLevels(keep); carry=false; }
+}
+function cancelEdit(){ if(ed){ const n=ed.n; closeEditor(true); openEditor(n); } }
 function labels(){ return data.settings.names.map((nm,i)=>({ch:data.settings.first+i,name:nm})); }
 function openEditor(n){
   if(ed) closeEditor(true);
   const s=data.scenes[n-1]; ed={n};
-  $('edTitle').textContent='Edit scene '+n;
+  $('edPick').value=n;
   $('name').value=s.name; $('fadeT').value=s.fade==null?'':s.fade;
   $('fadeHint').textContent='Blank = default ('+data.settings.fade.toFixed(1)+' s).';
   $('fadeT').placeholder=data.settings.fade.toFixed(1);
@@ -1377,15 +1268,12 @@ function openEditor(n){
   $('copyFrom').innerHTML='<option value="">Copy levels from…</option>'+
     data.scenes.filter(x=>x.n!=n).map(x=>`<option value="${x.n}">${x.n}. ${esc(x.name)}</option>`).join('');
   $('prev').checked=false; snapshot=null; pending={};
-  $('editor').style.display='block';
-  render();
   strips.build(labels()); s.levels.forEach((v,i)=>strips.set(i,v));
   updateKey(); $('dirty').style.display='none';
-  $('editor').scrollIntoView({behavior:'smooth'});
 }
 function closeEditor(restore){
   if(restore && snapshot) sendLevels(snapshot);     // put the stage back after a preview
-  ed=null; snapshot=null; $('prev').checked=false; $('editor').style.display='none'; if(data) render();
+  ed=null; snapshot=null; $('prev').checked=false;
 }
 function markDirty(){ if(ed) $('dirty').style.display=''; }
 function updateKey(){ $('keyPrev').textContent=$('name').value||' '; }
@@ -1393,7 +1281,7 @@ $('name').oninput=()=>{ updateKey(); markDirty(); };
 $('fadeT').oninput=markDirty;
 function setLevels(lv){ lv.forEach((v,i)=>strips.set(i,v)); markDirty(); if($('prev').checked) sendLevels(lv); }
 function sendLevels(lv){ lv.forEach((v,i)=>pending[data.settings.first+i]=v); }
-function capture(){ setLevels(data.stage); note('Captured the levels on stage now.'); }
+function capture(){ setLevels(data.stage); note('Copied the levels on stage now (master included).'); }
 function copyFrom(){ const n=+$('copyFrom').value; if(!n) return; setLevels(data.scenes[n-1].levels); $('copyFrom').value=''; }
 async function setPreview(){
   if($('prev').checked){
@@ -1407,14 +1295,15 @@ async function save(){
   if(data.role=='admin') d.op=$('opEdit').checked?'1':'0';
   const r=await post('/api/scenes/save',d);
   if(!r.ok){ note(await r.text()); return; }
-  data=await r.json(); render(); snapshot=null; closeEditor(false);
-  msg('Scene '+d.n+' saved.',true);
+  data=await r.json(); snapshot=null; closeEditor(false); render(); openEditor(d.n);
+  note('Scene '+d.n+' saved.');
 }
 
 // Preview levels go out over the live connection every 40 ms.
 setInterval(()=>{
   if(!ws||ws.readyState!==1) return;
   for(const ch in pending){ ws.send(ch+'='+pending[ch]); delete pending[ch]; }
+  for(const ch in livePending){ ws.send(ch+'='+livePending[ch]); delete livePending[ch]; }
 },40);
 // Live connection: recalls from any device (and later the deck) show at once.
 function connect(){
@@ -1423,7 +1312,7 @@ function connect(){
   ws.onmessage=e=>{
     let s; try{ s=JSON.parse(e.data); }catch(x){ return; }
     if(!data) return;
-    data.stage=s.stage;
+    data.stage=s.stage; showStage();
     if(s.sv!==data.sv){ load(); return; }                  // a scene or setting was saved somewhere
     const blink=s.hb>data.hb;
     const dk=s.deck&&{on:s.deck.on,br:s.deck.br};
@@ -1442,5 +1331,6 @@ function connect(){
     setTimeout(connect,1500);
   };
 }
+setMode('live');
 load().then(connect);
 </script></body></html>)rawliteral";

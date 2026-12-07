@@ -68,10 +68,10 @@ WS_STATE = {"on": not CONSOLE, "forced": False, "mode": MODE, "held": False, "hb
             "deck": {"sup": True, "on": True, "st": "ready", "br": 60, "keys": 4, "presses": 12, "last": 2,
                      "keyMs": 41, "fullMs": 690, "jpg": 2150, "err": 0, "model": "Stream Deck MK.2",
                      "pid": "0080", "serial": "A00SA0000000", "fw": "1.01.000", "msg": ""}}
-PAGES = {"home": "/", "network": "/network", "firmware": "/firmware", "users": "/users", "dmx": "/dmx",
-         "settings": "/settings", "scenes": "/scenes", "login": "/login", "setup": "/setup"}
-FILES = {"/": "home.html", **{v: k + ".html" for k, v in PAGES.items() if v != "/"},
-         "/touch.css": "touch.css", "/faders.js": "faders.js", "/restore.js": "restore.js"}
+PAGES = {"network": "/network", "firmware": "/firmware", "users": "/users", "dmx": "/dmx",
+         "settings": "/settings", "scenes": "/", "login": "/login", "setup": "/setup"}
+FILES = {**{v: k + ".html" for k, v in PAGES.items()}, "/scenes": "scenes.html",
+         "/touch.css": "touch.css", "/faders.js": "faders.js", "/restore.js": "restore.js", "/nav.js": "nav.js"}
 
 
 def handle(route):
@@ -97,11 +97,17 @@ def main():
             ctx.route("http://dmx-deck.local/**", handle)
             for name in pages:
                 page = ctx.new_page()
+                if os.environ.get("PIN") == "1":
+                    page.add_init_script("localStorage.setItem('pinWifi','1')")
+                if os.environ.get("EDIT") == "1":
+                    page.add_init_script("window.__edit=1")
                 page.route_web_socket("**/ws", lambda ws: ws.send(json.dumps(WS_STATE)))
                 page.goto("http://dmx-deck.local" + PAGES[name])
                 if os.environ.get("EXTRA_CSS"):            # try out a style change without rebuilding
                     page.add_style_tag(content=os.environ["EXTRA_CSS"])
                 page.wait_for_timeout(700)
+                if os.environ.get("EDIT") == "1" and name == "scenes":
+                    page.evaluate("setMode('edit')"); page.wait_for_timeout(200)
                 out = SHOTS / f"{name}-{label}{os.environ.get('SUFFIX', '')}.png"
                 page.screenshot(path=str(out), full_page=True)
                 print(out)

@@ -91,11 +91,11 @@ static void redirectToPortal(AsyncWebServerRequest *r) {
 
 // ---- access control ---------------------------------------------------------
 
-enum class Need { Public, Status, Operator, Admin };
+enum class Need { Public, Operator, Admin };
 
 static Need needFor(const String &url) {
-  if (url == "/" || url == "/api/status") return Need::Status;
-  if (url == "/scenes" || url.startsWith("/api/scenes") || url == "/ws" || url == "/key.jpg") return Need::Operator;
+  if (url == "/api/status") return Need::Operator;
+  if (url == "/" || url == "/scenes" || url.startsWith("/api/scenes") || url == "/ws" || url == "/key.jpg") return Need::Operator;
   if (url == "/network" || url == "/firmware" || url == "/users" || url == "/dmx" || url == "/settings")
     return Need::Admin;
   if (url == "/theme.css" || url == "/restore.js") return Need::Public;
@@ -132,8 +132,7 @@ static void guard(AsyncWebServerRequest *r, ArMiddlewareNext next) {
     return;
   }
   const auth::Role role = auth::roleOf(r);
-  const bool ok = need == Need::Status   ? (role >= auth::Role::Operator || auth::statusPublic())
-                : need == Need::Operator ? role >= auth::Role::Operator
+  const bool ok = need == Need::Operator ? role >= auth::Role::Operator
                 :                          role == auth::Role::Admin;
   if (ok) { next(); return; }
   if (api) r->send(role == auth::Role::None ? 401 : 403, "text/plain",
@@ -145,7 +144,7 @@ static String meJson(AsyncWebServerRequest *r) {
   auth::Role role = auth::roleOf(r);
   String j = "{\"role\":\"" + String(auth::roleName(role)) + "\",";
   j += "\"adminSet\":" + String(auth::adminSet() ? "true" : "false") + ",";
-  j += "\"statusPublic\":" + String(auth::statusPublic() ? "true" : "false");
+  j += "\"statusPublic\":false";
   if (role == auth::Role::Admin) {
     j += ",\"operatorPassword\":" + String(auth::operatorPasswordSet() ? "true" : "false");
     j += ",\"sessions\":" + String(auth::sessionCount());
@@ -376,6 +375,7 @@ static void addBackupRoutes() {
 
 static void addSceneRoutes() {
   server.on("/restore.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", RESTORE_JS, true); });
+  server.on("/nav.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", NAV_JS, true); });
   server.on("/faders.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", FADERS_JS, true); });
   server.on("/scenes", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", SCENES_PAGE, false); });
   server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", SETTINGS_PAGE, false); });
@@ -498,10 +498,6 @@ static void addAuthRoutes() {
     String e = auth::setOperatorPassword(formArg(r, "pw"));
     if (e.length()) r->send(400, "text/plain", e); else r->send(200, "text/plain", "ok");
   });
-  server.on("/api/users/statuspublic", HTTP_POST, [](AsyncWebServerRequest *r) {
-    auth::setStatusPublic(formArg(r, "on") == "1");
-    r->send(200, "text/plain", "ok");
-  });
   server.on("/api/users/factoryreset", HTTP_POST, [](AsyncWebServerRequest *r) {
     if (formArg(r, "confirm") != "RESET") { r->send(400, "text/plain", "Type RESET to confirm."); return; }
     r->send(200, "text/plain", "ok");
@@ -555,7 +551,7 @@ void begin() {
       if (CAPTIVE_DIAG) Serial.printf("[%7.1fs] http: answered captive-portal API -> %s\r\n", millis() / 1000.0, j.c_str());
       return;
     }
-    sendProgmem(r, "text/html", HOME_PAGE, false);
+    sendProgmem(r, "text/html", SCENES_PAGE, false);
   });
   server.on("/network", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", NETWORK_PAGE, false); });
   server.on("/touch.css", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/css", TOUCH_CSS, true); });
