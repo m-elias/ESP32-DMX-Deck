@@ -840,9 +840,9 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <p class="hint" id="firstHint">Presets use this channel and the 15 after it.</p>
     </div>
     <div class="form-group">
-      <label for="mstep">Brighter / Dimmer step (%)</label>
+      <label for="mstep">Lights −/+ step (%)</label>
       <input type="number" id="mstep" min="1" max="50" step="1" inputmode="numeric">
-      <p class="hint">How much the Brighter and Dimmer keys change the whole stage per press. Brighter can go past 100 % (up to 400 %) until every lit channel is at full.</p>
+      <p class="hint">How much the Lights − and Lights + keys change the whole stage per press. Lights + can go past 100 % (up to 400 %) until every lit channel is at full.</p>
     </div>
     <p class="ed-note autonote"></p>
   </div>
@@ -1138,7 +1138,7 @@ function fadeText(f){ return f==null?'default fade ('+data.settings.fade.toFixed
 // The page mirrors the 15-key deck (5x3, same order). Deck brightness works with a deck connected;
 // Lock: admins tap it here; on the deck it's held 2 s.
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
-const OTHER={'m-':'Dimmer','m+':'Brighter','b-':'Buttons Dimmer','b+':'Buttons Brighter','fade':'Fade','lock':'Lock','ip':'Ready'};
+const OTHER={'m-':'Lights −','m+':'Lights +','b-':'Keys −','b+':'Keys +','fade':'Fade','lock':'Lock','ip':'Ready'};
 // Every key shows exactly what the deck shows: the device sends each key's
 // text and colours (data.faces), the same ones it draws on the real keys.
 function face(i,k){
@@ -1206,7 +1206,7 @@ function blinkKeys(){
 function deckKey(cmd){ if(ws&&ws.readyState===1) ws.send(cmd); }
 function fnKey(cmd){ if(data.mode=='console'||(data.locked&&data.role!='admin')) return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function lockKey(){
-  if(!data.locked&&!confirm('Lock the deck? Presets, Brighter, Dimmer and Fade stop responding on the deck and for operators here, until it is unlocked.')) return;
+  if(!data.locked&&!confirm('Lock the deck? Presets, Lights −/+ and Fade stop responding on the deck and for operators here, until it is unlocked.')) return;
   if(ws&&ws.readyState===1) ws.send('l='+(data.locked?0:1));
 }
 function keyTap(n){

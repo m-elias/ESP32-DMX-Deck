@@ -103,14 +103,14 @@ Face faceFor(int k, bool web) {
   f.bg = fnBg(web);
   switch (k) {
     case 8: case 9:
-      // "10%\nDimmer\n(80%)": the step first, the brightness now in brackets
-      if (k == 9 && presets::atMax()) snprintf(f.text, sizeof(f.text), "%d%%\nBrighter\n(max)", presets::masterStepPct());
-      else snprintf(f.text, sizeof(f.text), "%d%%\n%s\n(%d%%)", presets::masterStepPct(), k == 8 ? "Dimmer" : "Brighter", presets::master());
+      // "Lights -\n120%": what it changes, and the brightness now
+      if (k == 9 && presets::atMax()) strlcpy(f.text, "Lights +\nmax", sizeof(f.text));
+      else snprintf(f.text, sizeof(f.text), "Lights %c\n%d%%", k == 8 ? '-' : '+', presets::master());
       if (con || lk) f.fg = DIM;
       break;
     case 10: case 11:
-      // The deck's own backlight: "Buttons\nDimmer\n(50%)"
-      snprintf(f.text, sizeof(f.text), "Buttons\n%s\n(%d%%)", k == 10 ? "Dimmer" : "Brighter", (int)s_bright);
+      // The deck's own backlight: "Keys -\n50%"
+      snprintf(f.text, sizeof(f.text), "Keys %c\n%d%%", k == 10 ? '-' : '+', (int)s_bright);
       break;
     case 12: {
       char t[12];
