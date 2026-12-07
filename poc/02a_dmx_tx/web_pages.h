@@ -161,6 +161,8 @@ async function scan(){
   $('scanBtn').disabled=true;$('scanBtn').textContent='Scanning…';$('nets').innerHTML='';
   for(let i=0;i<20;i++){
     const r=await (await fetch('/api/scan')).json();
+    if(r.error){ msg(r.error,false); break; }
+    if(i==19) msg('The scan took too long. Try again.',false);
     if(r.networks){
       r.networks.sort((a,b)=>b.rssi-a.rssi);
       $('nets').innerHTML=r.networks.map(n=>
