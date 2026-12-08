@@ -679,7 +679,6 @@ async function restoreBackup(f,ui){
   const msg=ui.msg, note=ui.note||(()=>{});
   const post=async(url,data)=>{const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};};
   let b; try{ b=JSON.parse(await f.text()); }catch(e){ msg('That file isn\'t a backup (not readable).',false); return false; }
-  if(b&&!b.presets&&b.scenes) b.presets=b.scenes;          // backups from before the rename
   if(b.app!==")rawliteral" APP_NAME R"rawliteral(" || !Array.isArray(b.presets) || !b.settings){ msg('That file isn\'t a backup from this kind of device.',false); return false; }
   if(b.format>1){ msg('That backup is from newer firmware. Update this device first, then restore.',false); return false; }
   let pw=null;
@@ -697,7 +696,7 @@ async function restoreBackup(f,ui){
       if(!r.ok) throw r.text;
     }
     note('Restoring settings…');
-    const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks,bgrey:s.bgrey}; if(s.pwron!=null) d.pwron=s.pwron;
+    const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks}; if(s.pwron!=null) d.pwron=s.pwron;
     s.names.forEach((n,i)=>d['n'+i]=n);
     let r=await post('/api/settings/dmx',d); if(!r.ok) throw r.text;
     if(s.max){ const mx={}; s.max.forEach((m,i)=>mx['m'+i]=m); r=await post('/api/settings/limits',mx); if(!r.ok) throw r.text; }
@@ -710,7 +709,7 @@ async function restoreBackup(f,ui){
     r=await post('/api/settings/ui',{accent:b.accent||''}); if(!r.ok) throw r.text;
     if(b.deckMaxBright){ const dk={maxBright:b.deckMaxBright}; if(b.deckCorner!=null) dk.corner=b.deckCorner;
       r=await post('/api/settings/deck',dk); if(!r.ok) throw r.text; }
-    const sec={statpub:b.statusPublic?'1':'0'};
+    const sec={};
     if(b.secrets) Object.assign(sec,{admin:b.secrets.admin,oper:b.secrets.oper,host:b.host,ssid:b.secrets.ssid,pass:b.secrets.pass});
     r=await post('/api/restore/secrets',sec); if(!r.ok) throw r.text;
     note('');

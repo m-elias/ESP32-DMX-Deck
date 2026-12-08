@@ -36,14 +36,6 @@ bool output();                           // transmitting right now
 
 void    set(int ch, uint8_t v);          // ch 1-512
 uint8_t get(int ch);
-void    setAll(uint8_t v);               // every channel
-
-// Channel walk: each channel from `first` to `last` goes to full in turn for
-// stepMs, on top of the current levels (so a master/dimmer channel set by a
-// slider stays up). walkChannel() is the channel at full now (0 = no walk).
-void walkStart(int first, int last, uint32_t stepMs);
-void walkStop();
-int  walkChannel();
 
 // Called by the DMX task before every frame (~40 times a second), e.g. to
 // step a fade. Keep it short; it runs on the DMX task.
@@ -60,10 +52,6 @@ uint32_t inputBadFrames();               // frames with a non-zero start code (e
 uint32_t inputErrors();                  // framing/parity/overflow errors
 
 int   frameSlots();                      // channels sent per frame
-// DMX Test page: frame shape override (0 = automatic). Not saved.
-void  setTestFrame(int slots, int periodMs);
-int   testSlots();
-int   testPeriodMs();
 float framesPerSecond();
 
 }  // namespace dmx

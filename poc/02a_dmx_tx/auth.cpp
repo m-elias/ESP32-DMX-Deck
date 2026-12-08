@@ -39,7 +39,6 @@ static std::mutex  mtx;
 static Session  s_sess[MAX_SESSIONS];
 static bool     s_sessDirty = false;
 static String   s_adminHash, s_operHash;
-static bool     s_statusPublic = false;
 static int      s_fails = 0;
 static uint32_t s_lockUntil = 0;
 
@@ -158,7 +157,6 @@ void begin() {
   prefs.begin("auth", false);
   s_adminHash = prefs.getString("admin", "");
   s_operHash  = prefs.getString("oper", "");
-  s_statusPublic = prefs.getBool("statpub", false);
   if (prefs.getBytes("sess", s_sess, sizeof(s_sess)) != sizeof(s_sess)) memset(s_sess, 0, sizeof(s_sess));
   for (auto &s : s_sess) s.tok[32] = 0;
   configTime(0, 0, "pool.ntp.org", "time.google.com");   // for session expiry
@@ -219,7 +217,6 @@ void loop() {
 
 bool adminSet()            { std::lock_guard<std::mutex> lk(mtx); return s_adminHash.length(); }
 bool operatorPasswordSet() { std::lock_guard<std::mutex> lk(mtx); return s_operHash.length(); }
-bool statusPublic()        { return s_statusPublic; }
 bool approvalPending()     { return s_appr.state == 1; }
 
 void clearPasswords(const char *where) {
@@ -412,13 +409,6 @@ String setupFromBackup(const String &admin, const String &oper, AsyncWebServerRe
   std::lock_guard<std::mutex> lk(mtx);
   setCookie(res, newSession(Role::Admin));
   return String();
-}
-
-void setStatusPublic(bool on) {
-  std::lock_guard<std::mutex> lk(mtx);
-  s_statusPublic = on;
-  prefs.putBool("statpub", on);
-  logf("status visible without login: %s", on ? "on" : "off");
 }
 
 }  // namespace auth

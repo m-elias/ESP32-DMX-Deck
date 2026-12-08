@@ -72,7 +72,6 @@ bool fading();
 int  handbackMode();
 bool held();                      // showing the console's held look (no preset picked since)
 int  blinks();                    // deck/web key blinks at hand-back (0-3)
-int  blinkGrey();                 // blink brightness, % grey
 
 // DMX settings
 int    firstChannel();            // presets use firstChannel() .. +15
@@ -86,7 +85,7 @@ String saveSettings(int first, const String names[CHANNELS], uint16_t defaultFad
 String saveLimits(const uint8_t pct[CHANNELS]);
 String limitsJson();
 String saveFadeSettings(uint16_t fastDs, uint16_t slowDs, int masterStep);
-String saveConsoleSettings(int handback, int blinks, int blinkGrey, int powerOn = -1);
+String saveConsoleSettings(int handback, int blinks, int powerOn = -1);
 
 // Power-up: 0 = preset 1 (Off), 1 = the last preset and master (default).
 // The last preset is saved on each recall; master 2 s after it stops changing.

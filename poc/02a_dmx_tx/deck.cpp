@@ -80,10 +80,6 @@ uint32_t s_clearedAt = 0;          // when the deck cleared the passwords (shown
 
 constexpr uint32_t FN_BG = 0x1F2A38, DIM = 0x4A4F57;
 
-// Above 50 % backlight the dark blue-grey of the function keys turns light
-// grey on the deck: darken it so it looks as it does at 50 %. (Not for the web.)
-static uint32_t fnBg(bool) { return FN_BG; }
-
 static void fmtDs(char *out, size_t n, uint16_t ds) {
   if (ds % 10) snprintf(out, n, "%u.%u s", ds / 10, ds % 10); else snprintf(out, n, "%u s", ds / 10);
 }
@@ -110,7 +106,7 @@ Face faceFor(int k, bool web) {
     else if (n == presets::active()) { f.bg = 0x2ECC71; f.fg = 0x000000; }
     return f;
   }
-  f.bg = fnBg(web);
+  f.bg = FN_BG;
   switch (k) {
     case 8: case 9:
       // "Lights -\n120%": what it changes, and the brightness now
@@ -141,7 +137,7 @@ Face faceFor(int k, bool web) {
       if (!web && s_clearedAt && millis() - s_clearedAt < 4000) { strlcpy(f.text, "Logins\ncleared", sizeof(f.text)); f.bg = 0x8E2B22; }
       else if (!web && auth::approvalPending()) {  // someone is waiting to sign in: flash, press to allow
         strlcpy(f.text, "Auth\nsign-in", sizeof(f.text));
-        f.bg = (millis() / 1000) % 2 ? fnBg(web) : 0x1E7A46;   // green 1 s of every 2 s
+        f.bg = (millis() / 1000) % 2 ? FN_BG : 0x1E7A46;   // green 1 s of every 2 s
       }
       else if (con)            { strlcpy(f.text, "Console", sizeof(f.text)); f.bg = 0xB35A00; }
       else if (presets::held()) { strlcpy(f.text, "HELD", sizeof(f.text)); f.bg = 0x8A6A00; }

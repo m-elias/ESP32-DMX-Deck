@@ -11,7 +11,6 @@
 #include "dmx.h"
 #include "presets.h"
 #include "deck.h"
-#include "keys.h"
 #include <Preferences.h>
 #include <mutex>
 #include <ESPAsyncWebServer.h>
@@ -95,7 +94,7 @@ enum class Need { Public, Operator, Admin };
 
 static Need needFor(const String &url) {
   if (url == "/api/status") return Need::Operator;
-  if (url == "/" || url == "/presets" || url.startsWith("/api/presets") || url == "/ws" || url == "/key.jpg") return Need::Operator;
+  if (url == "/" || url == "/presets" || url.startsWith("/api/presets") || url == "/ws") return Need::Operator;
   if (url == "/network" || url == "/firmware" || url == "/users" || url == "/dmx" || url == "/settings")
     return Need::Admin;
   if (url == "/theme.css" || url == "/restore.js") return Need::Public;
@@ -143,8 +142,7 @@ static void guard(AsyncWebServerRequest *r, ArMiddlewareNext next) {
 static String meJson(AsyncWebServerRequest *r) {
   auth::Role role = auth::roleOf(r);
   String j = "{\"role\":\"" + String(auth::roleName(role)) + "\",";
-  j += "\"adminSet\":" + String(auth::adminSet() ? "true" : "false") + ",";
-  j += "\"statusPublic\":false";
+  j += "\"adminSet\":" + String(auth::adminSet() ? "true" : "false");
   if (role == auth::Role::Admin) {
     j += ",\"operatorPassword\":" + String(auth::operatorPasswordSet() ? "true" : "false");
     j += ",\"sessions\":" + String(auth::sessionCount());
@@ -152,9 +150,7 @@ static String meJson(AsyncWebServerRequest *r) {
   return j + "}";
 }
 
-// ---- DMX test page (Stage 2a) ----------------------------------------------
-
-static int s_dmxStart = 1;               // first channel shown on the 16 sliders
+// ---- Diagnostics page and the live state pushed to the Lights page ----------
 
 static int intArg(AsyncWebServerRequest *r, const char *name, int def) {
   String v = formArg(r, name);
@@ -167,19 +163,17 @@ static String dmxJson() {
   j += ",\"mode\":\"" + String(dmx::modeName()) + "\",\"held\":" + String(presets::held() ? "true" : "false");
   j += ",\"locked\":" + String(deck::locked() ? "true" : "false");
   j += ",\"hb\":" + String(dmx::handbacks());
-  j += ",\"start\":" + String(s_dmxStart);
-  j += ",\"walk\":" + String(dmx::walkChannel());
-  j += ",\"slots\":" + String(dmx::frameSlots()) + ",\"tslots\":" + String(dmx::testSlots()) +
-       ",\"tper\":" + String(dmx::testPeriodMs());
+  j += ",\"slots\":" + String(dmx::frameSlots());
   j += ",\"fps\":" + String(dmx::framesPerSecond(), 1);
   j += ",\"levels\":[";
-  for (int i = 0; i < 16; i++) { if (i) j += ','; j += String(dmx::get(s_dmxStart + i)); }
+  const int first = presets::firstChannel();
+  for (int i = 0; i < 16; i++) { if (i) j += ','; j += String(dmx::get(first + i)); }
   // DMX input (listen): signal state and the same 16 channels as received
   const uint32_t age = dmx::inputAgeMs();
   j += "],\"in\":{\"fps\":" + String(dmx::inputFps(), 1) + ",\"slots\":" + String(dmx::inputSlots());
   j += ",\"age\":" + String(age == UINT32_MAX ? -1 : (long)min(age, (uint32_t)3600000));
   j += ",\"bad\":" + String(dmx::inputBadFrames()) + ",\"err\":" + String(dmx::inputErrors()) + ",\"levels\":[";
-  for (int i = 0; i < 16; i++) { if (i) j += ','; j += String(dmx::inputLevel(s_dmxStart + i)); }
+  for (int i = 0; i < 16; i++) { if (i) j += ','; j += String(dmx::inputLevel(first + i)); }
   j += "]}";
   // Presets page: active preset, preset-list version, and the preset channels on stage
   j += ",\"active\":" + String(presets::active()) + ",\"sv\":" + String(presets::version());
@@ -252,29 +246,9 @@ static void addDmxRoutes() {
   server.addHandler(&ws);
   // The test faders start at the presets' first channel; the DMX Test page
   // resets them to it each time it opens (a change there is just for that visit).
-  s_dmxStart = presets::firstChannel();
   server.on("/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", DMX_PAGE, false); });
   server.on("/api/dmx/output", HTTP_POST, [](AsyncWebServerRequest *r) {
     dmx::setOutput(formArg(r, "on") == "1"); sendJson(r, dmxJson());
-  });
-  server.on("/api/dmx/set", HTTP_POST, [](AsyncWebServerRequest *r) {
-    dmx::set(intArg(r, "ch", 0), (uint8_t)constrain(intArg(r, "v", 0), 0, 255));
-    r->send(200, "text/plain", "ok");
-  });
-  server.on("/api/dmx/all", HTTP_POST, [](AsyncWebServerRequest *r) {
-    dmx::setAll((uint8_t)constrain(intArg(r, "v", 0), 0, 255)); sendJson(r, dmxJson());
-  });
-  server.on("/api/dmx/frame", HTTP_POST, [](AsyncWebServerRequest *r) {
-    dmx::setTestFrame(intArg(r, "slots", 0), intArg(r, "period", 0)); sendJson(r, dmxJson());
-  });
-  server.on("/api/dmx/start", HTTP_POST, [](AsyncWebServerRequest *r) {
-    s_dmxStart = constrain(intArg(r, "ch", 1), 1, dmx::UNIVERSE - 15);
-    sendJson(r, dmxJson());
-  });
-  server.on("/api/dmx/walk", HTTP_POST, [](AsyncWebServerRequest *r) {
-    if (formArg(r, "on") == "1") dmx::walkStart(s_dmxStart, s_dmxStart + 15, intArg(r, "ms", 2000));
-    else dmx::walkStop();
-    sendJson(r, dmxJson());
   });
   // After the /api/dmx/... POST routes: a plain "/api/dmx" handler also matches "/api/dmx/...".
   server.on("/api/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, dmxJson()); });
@@ -346,7 +320,7 @@ static String backupJson(bool secrets) {
   String j = "{\"app\":\"" APP_NAME "\",\"format\":" + String(settings::SCHEMA);
   j += ",\"fw\":\"" FW_VERSION "\",\"host\":\"" + net::jsonEscape(net::hostname()) + "\"";
   j += ",\"settings\":" + presets::settingsJson();
-  j += ",\"accent\":\"" + s_accent + "\",\"statusPublic\":" + String(auth::statusPublic() ? "true" : "false");
+  j += ",\"accent\":\"" + s_accent + "\"";
   j += ",\"deckMaxBright\":" + String(deck::maxBrightness()) + ",\"deckCorner\":" + String(deck::keyCorner());
   j += ",\"presets\":[";
   for (int n = 1; n <= presets::COUNT; n++) {
@@ -378,7 +352,6 @@ static void addBackupRoutes() {
     String e;
     if (formArg(r, "admin").length()) e = auth::importHashes(formArg(r, "admin"), formArg(r, "oper"));
     if (e.length()) { r->send(400, "text/plain", e); return; }
-    if (formArg(r, "statpub").length()) auth::setStatusPublic(formArg(r, "statpub") == "1");
     if (formArg(r, "host").length() && !net::setHostname(formArg(r, "host"))) {
       r->send(400, "text/plain", "The backup's device name isn't valid."); return;
     }
@@ -428,22 +401,6 @@ static void addPresetRoutes() {
     const String e = presets::undo(auth::roleOf(r), "on the web");
     if (e.length()) r->send(400, "text/plain", e); else sendJson(r, presets::json(auth::roleOf(r)));
   });
-  // A preset's deck key as the MK.2 will show it (72x72 JPEG drawn on the device).
-  server.on("/key.jpg", HTTP_GET, [](AsyncWebServerRequest *r) {
-    int n = r->hasParam("n") ? r->getParam("n")->value().toInt() : 1;
-    bool active = r->hasParam("a") && r->getParam("a")->value() == "1";
-    static uint8_t jpg[8192];
-    static std::mutex jm;
-    std::lock_guard<std::mutex> lk(jm);
-    uint32_t us = 0;
-    size_t len = keys::render(presets::get(n).name, active ? keys::Look::Active : keys::Look::Inactive, jpg, sizeof(jpg), &us);
-    if (!len) { r->send(500, "text/plain", "Couldn't draw the key."); return; }
-    AsyncResponseStream *res = r->beginResponseStream("image/jpeg", len);
-    res->write(jpg, len);
-    res->addHeader("Cache-Control", "no-cache");
-    res->addHeader("X-Render-Us", String(us));
-    r->send(res);
-  });
   server.on("/api/settings/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, presets::settingsJson()); });
   server.on("/api/settings/dmx", HTTP_POST, [](AsyncWebServerRequest *r) {
     String names[presets::CHANNELS];
@@ -451,7 +408,7 @@ static void addPresetRoutes() {
     String fade = formArg(r, "fade");
     String e = presets::saveSettings(intArg(r, "first", 1), names, (uint16_t)lroundf(fade.toFloat() * 10));
     if (e.isEmpty() && formArg(r, "hback").length())
-      e = presets::saveConsoleSettings(intArg(r, "hback", 0), intArg(r, "blinks", 2), intArg(r, "bgrey", 40),
+      e = presets::saveConsoleSettings(intArg(r, "hback", 0), intArg(r, "blinks", 2),
                                         formArg(r, "pwron").length() ? intArg(r, "pwron", 1) : -1);
     if (e.isEmpty() && formArg(r, "fast").length())
       e = presets::saveFadeSettings((uint16_t)lroundf(formArg(r, "fast").toFloat() * 10),

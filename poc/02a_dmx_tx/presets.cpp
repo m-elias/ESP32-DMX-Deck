@@ -18,7 +18,7 @@ static String      s_chName[CHANNELS];
 static uint16_t    s_defaultFade = 30;      // 3.0 s
 static uint16_t    s_fastDs = 5, s_slowDs = 80;   // 0.5 s, 8 s
 static int         s_masterStep = 10;       // %
-static int         s_handback = 0, s_blinks = 2, s_blinkGrey = 40;
+static int         s_handback = 0, s_blinks = 2;
 static volatile bool s_held = false;
 static int         s_lastPreset = 1;           // last preset recalled before the console took over
 static int         s_powerOn = 1;             // 0 Off, 1 last preset + master
@@ -38,8 +38,6 @@ static void keepForUndo(int n) {
   s_undoAt = millis();
 }
 
-// Before levels went past full: one byte per channel. Converted on first boot.
-struct PresetV1 { char name[PRESET_NAME_MAX + 1]; uint8_t level[CHANNELS]; uint16_t fadeDs; uint8_t operatorEdit; };
 
 // ---- fade engine (runs on the DMX task, ~40 steps a second) ----
 static portMUX_TYPE fmux = portMUX_INITIALIZER_UNLOCKED;
@@ -144,16 +142,7 @@ void begin() {
     Preset &s = s_preset[n - 1];
     char key[4]; snprintf(key, sizeof(key), "s%d", n);
     const size_t len = prefs.getBytesLength(key);
-    PresetV1 old;
-    if (len == sizeof(s) && prefs.getBytes(key, &s, sizeof(s)) == sizeof(s)) {}
-    else if (len == sizeof(old) && prefs.getBytes(key, &old, sizeof(old)) == sizeof(old)) {
-      memset(&s, 0, sizeof(s));
-      memcpy(s.name, old.name, sizeof(s.name));
-      for (int i = 0; i < CHANNELS; i++) s.level[i] = old.level[i];
-      s.fadeDs = old.fadeDs; s.operatorEdit = old.operatorEdit;
-      prefs.putBytes(key, &s, sizeof(s));
-      logf("preset %d converted to the new format", n);
-    } else defaults(n, s);
+    if (!(len == sizeof(s) && prefs.getBytes(key, &s, sizeof(s)) == sizeof(s))) defaults(n, s);
     for (uint16_t &l : s.level) l = min(l, LEVEL_MAX);
     s.name[PRESET_NAME_MAX] = 0;
   }
@@ -165,7 +154,6 @@ void begin() {
   s_masterStep = prefs.getInt("mstep", 10);
   s_handback = prefs.getInt("hback", 0);
   s_blinks = prefs.getInt("blinks", 2);
-  s_blinkGrey = prefs.getInt("bgrey", 40);
   s_powerOn = prefs.getInt("pwron", 1);
   s_savedPreset = constrain(prefs.getInt("last", 1), 1, COUNT);
   s_savedMaster = constrain(prefs.getInt("lastm", 100), 0, MASTER_MAX);
@@ -383,16 +371,14 @@ bool fading() { return f_fading; }
 int  handbackMode() { return s_handback; }
 bool held() { return s_held; }
 int  blinks() { return s_blinks; }
-int  blinkGrey() { return s_blinkGrey; }
 
-String saveConsoleSettings(int handback, int blinks, int blinkGrey, int powerOn) {
+String saveConsoleSettings(int handback, int blinks, int powerOn) {
   if (handback < 0 || handback > 2) return "Unknown hand-back choice.";
   if (blinks < 0 || blinks > 3) return "Blinks must be 0-3.";
-  if (blinkGrey < 5 || blinkGrey > 100) return "Blink brightness must be 5-100 %.";
   if (powerOn > 1) return "Unknown power-up choice.";
   if (powerOn >= 0 && powerOn != s_powerOn) { s_powerOn = powerOn; prefs.putInt("pwron", powerOn); }
-  s_handback = handback; s_blinks = blinks; s_blinkGrey = blinkGrey;
-  prefs.putInt("hback", handback); prefs.putInt("blinks", blinks); prefs.putInt("bgrey", blinkGrey);
+  s_handback = handback; s_blinks = blinks;
+  prefs.putInt("hback", handback); prefs.putInt("blinks", blinks);
   s_version++;
   return String();
 }
@@ -482,7 +468,7 @@ String settingsJson() {
   String j = "{\"first\":" + String(s_first) + ",\"fade\":" + String(s_defaultFade / 10.0, 1);
   j += ",\"fast\":" + String(s_fastDs / 10.0, 1) + ",\"slow\":" + String(s_slowDs / 10.0, 1);
   j += ",\"mstep\":" + String(s_masterStep) + ",\"hback\":" + String(s_handback) + ",\"pwron\":" + String(s_powerOn);
-  j += ",\"blinks\":" + String(s_blinks) + ",\"bgrey\":" + String(s_blinkGrey) + ",\"max\":" + limitsJson() + ",\"names\":[";
+  j += ",\"blinks\":" + String(s_blinks)  + ",\"max\":" + limitsJson() + ",\"names\":[";
   for (int i = 0; i < CHANNELS; i++) { if (i) j += ','; j += "\"" + net::jsonEscape(s_chName[i]) + "\""; }
   return j + "]}";
 }

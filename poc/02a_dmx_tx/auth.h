@@ -26,7 +26,6 @@ void loop();                       // approve button, approval timeouts, saving
 
 bool adminSet();                   // false until first-run setup is done
 bool operatorPasswordSet();
-bool statusPublic();
 
 // Role of the browser that sent this request (from its session cookie).
 Role roleOf(AsyncWebServerRequest *r);
@@ -61,7 +60,6 @@ int  sessionCount();
 // Admin settings. Return "" or an error message.
 String changeAdminPassword(const String &current, const String &next);
 String setOperatorPassword(const String &pw);   // "" clears it
-void   setStatusPublic(bool on);
 
 // Backup / restore: the stored password hashes ("salt$hash", never the
 // passwords themselves). Import returns "" or an error.

@@ -51,18 +51,7 @@ h2 {
     text-align: center;
 }
 
-/* Touch-friendly navigation */
-.nav-menu {
-    list-style: none;
-    padding: 0;
-    margin: 20px 0;
-}
-
-.nav-menu li {
-    margin: 10px 0;
-}
-
-.nav-menu a,
+/* Touch-friendly buttons */
 .touch-button {
     display: block;
     padding: 20px 25px;
@@ -81,7 +70,6 @@ h2 {
     justify-content: center;
 }
 
-.nav-menu a:active,
 .touch-button:active {
     background: var(--accent-dk);
     transform: scale(0.98);
@@ -318,7 +306,6 @@ th, td {
         padding: 15px;
     }
     
-    .nav-menu a,
     .touch-button {
         padding: 15px 20px;
         font-size: 18px;
@@ -327,7 +314,6 @@ th, td {
 
 /* Disable hover effects on touch devices */
 @media (hover: none) {
-    .nav-menu a:hover,
     .touch-button:hover {
         background: var(--accent);
     }
@@ -348,12 +334,7 @@ th, td {
 .row { display:flex; gap:10px; align-items:center; }
 .row input { flex:1; }
 .hint { color:#7f8c8d; font-size:15px; margin:6px 0 0; }
-.home-btn { display:inline-flex; width:auto; min-height:52px; padding:10px 22px; margin:10px 0; }
 /* Page header: compact Home button and the title on one line */
-.topbar { display:flex; align-items:center; gap:12px; margin:4px 0 14px; }
-.topbar .home-btn { width:52px; min-height:52px; padding:0; margin:0; flex:none; justify-content:center; }
-.topbar h1 { flex:1; margin:0; padding-right:64px; text-align:center; overflow-wrap:anywhere; }
-.status-item span:last-child { overflow-wrap:anywhere; min-width:0; }
 #msg { display:none; }
 .progress { height:14px; background:#ecf0f1; border-radius:7px; overflow:hidden; margin:10px 0 4px; }
 .progress .bar { height:100%; width:0; background:var(--accent); transition:width .2s; }
@@ -417,7 +398,6 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
 .dkey.other { color:#777; font-weight:normal; }
 .dkey.fn { flex-direction:column; color:#ddd; font-weight:normal; }
 .dkey small { display:block; font-weight:bold; color:inherit; font-size:1.15em; margin-top:.2em; }
-.dkey small.t3 { font-weight:normal; font-size:.95em; margin:0; }
 .deck.editing .dkey.fn { opacity:.35; }
 .dkey.other:disabled { cursor:default; }
 a.dkey.other { color:#bbb; }
@@ -496,16 +476,14 @@ input::placeholder { color:#6b778a; }
 input[type="text"], input[type="number"], input[type="password"], select { background:#1a2230; }
 .status-item, th, td, .net-list li { border-color:#36414f !important; }
 .touch-button, .stepper button, .seg button.on, .badge, .status.success, .status.error, .status.warn-box { color:var(--on-color); }
-.touch-button svg, .home-btn svg { fill:var(--on-color); }
+.touch-button svg { fill:var(--on-color); }
 .badge.ok { background:#1e8449; }
 .status.success { background:#1e8449; }
 .toggle-slider:before { background-color:#cfd5dd; }
 input:checked + .toggle-slider { background-color:#1e8449; }
-.nav-menu a { color:var(--on-color); }
-.nav-menu svg { fill:var(--on-color); }
 /* Contrast (WCAG AA, 4.5:1) for text on coloured surfaces */
-.touch-button, .stepper button, .seg button.on, .nav-menu a { background:var(--accent-btn); }
-.touch-button:active, .stepper button:active, .nav-menu a:active { background:var(--accent-btn-dk); }
+.touch-button, .stepper button, .seg button.on { background:var(--accent-btn); }
+.touch-button:active, .stepper button:active { background:var(--accent-btn-dk); }
 .touch-button.secondary { background:#4a5567; }
 .touch-button.danger, .status.error { background:#b03a2e; }
 .badge.ok, .status.success, input:checked + .toggle-slider { background:#1a7342; }
@@ -535,10 +513,6 @@ select { padding-right:48px; cursor:pointer;
 .card-cols > .col { flex:1 1 300px; display:flex; flex-direction:column; gap:15px; min-width:0; }
 .card-cols > .col > .card { margin:0; flex:1 1 auto; }
 /* Home: the navigation buttons sit in cards; Configuration gets two columns when wide */
-.nav-card .nav-menu { margin:0; }
-.card-cols > .nav-card.wide { flex:2 1 420px; }
-.nav-card.wide .nav-menu { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:10px; }
-.nav-card.wide .nav-menu li { margin:0; }
 /* Presets: the deck keeps a sensible size; the editor sits beside it when there is room */
 .preset-cols { justify-content:center; align-items:flex-start; }
 .card-cols > .deck-card { flex:0 1 620px; }
@@ -577,11 +551,7 @@ select { padding-right:48px; cursor:pointer;
 .dot.ok { background:#2ecc71; } .dot.mid { background:#f0a030; } .dot.bad { background:#e74c3c; }
 /* Presets page: deck + live faders on the left, editor on the right when wide */
 .container.wide { max-width:1240px; }
-.card-cols > .leftcol { flex:0 1 580px; }
 .preset-cols > #editor { flex:1 1 360px; }
-.leftcol > .modeseg { margin:0; }
-.deck-hint { text-align:center; margin:10px 0 0; }
-.h2note { font-size:.75em; font-weight:400; color:#93a0b3; }
 /* Tabs: on wide screens the labels read like the card titles */
 @media (min-width:900px) { .tabbar .tabs a { font-size:18px; font-weight:600; padding:12px 4px; } }
 /* Operator bar: same look as the tabs */
