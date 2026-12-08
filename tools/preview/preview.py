@@ -61,9 +61,9 @@ API = {
         {"ssid": "guest", "rssi": -60, "ch": 11, "aps": 2, "open": False}]},
 }
 WS_STATE = {"on": not CONSOLE, "forced": False, "mode": MODE, "held": False, "hb": 0, "start": 1, "walk": 0,
-            "slots": 24, "fps": 33.3, "levels": LEVELS,
+            "slots": 48, "fps": 33.3,
             "in": {"fps": 28.4 if CONSOLE else 0, "slots": 48 if CONSOLE else 0, "age": 20 if CONSOLE else -1,
-                   "bad": 1, "err": 0, "levels": LEVELS},
+                   "bad": 1, "err": 0},
             "active": 0 if CONSOLE else 3, "sv": 1, "master": 100, "fmode": "Normal", "fading": False,
             "stage": LEVELS, "faces": faces(), "locked": LOCKED,
             "deck": {"sup": True, "on": True, "st": "ready", "br": 60, "keys": 4, "presses": 12, "last": 2,

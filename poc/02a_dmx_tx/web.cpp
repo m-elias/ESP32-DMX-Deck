@@ -165,16 +165,11 @@ static String dmxJson() {
   j += ",\"hb\":" + String(dmx::handbacks());
   j += ",\"slots\":" + String(dmx::frameSlots());
   j += ",\"fps\":" + String(dmx::framesPerSecond(), 1);
-  j += ",\"levels\":[";
-  const int first = presets::firstChannel();
-  for (int i = 0; i < 16; i++) { if (i) j += ','; j += String(dmx::get(first + i)); }
-  // DMX input (listen): signal state and the same 16 channels as received
+  // DMX input (listen): the console signal
   const uint32_t age = dmx::inputAgeMs();
-  j += "],\"in\":{\"fps\":" + String(dmx::inputFps(), 1) + ",\"slots\":" + String(dmx::inputSlots());
+  j += ",\"in\":{\"fps\":" + String(dmx::inputFps(), 1) + ",\"slots\":" + String(dmx::inputSlots());
   j += ",\"age\":" + String(age == UINT32_MAX ? -1 : (long)min(age, (uint32_t)3600000));
-  j += ",\"bad\":" + String(dmx::inputBadFrames()) + ",\"err\":" + String(dmx::inputErrors()) + ",\"levels\":[";
-  for (int i = 0; i < 16; i++) { if (i) j += ','; j += String(dmx::inputLevel(first + i)); }
-  j += "]}";
+  j += ",\"bad\":" + String(dmx::inputBadFrames()) + ",\"err\":" + String(dmx::inputErrors()) + "}";
   // Presets page: active preset, preset-list version, and the preset channels on stage
   j += ",\"active\":" + String(presets::active()) + ",\"sv\":" + String(presets::version());
   j += ",\"master\":" + String(presets::master()) + ",\"fmode\":\"" + presets::fadeModeName() + "\"";
