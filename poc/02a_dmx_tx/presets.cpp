@@ -40,6 +40,12 @@ static volatile bool f_fading = false;
 constexpr uint32_t SOFT_MIN_MS = 500;
 constexpr float    SOFT_FROM = 3.0f;                  // "dark": below about 1 %
 static bool     f_soft[CHANNELS];
+static uint8_t  s_maxPct[CHANNELS];                  // per-channel maximum output, %
+static uint8_t capOut(int i, float v) {             // final output level for channel i
+  const float cap = s_maxPct[i] >= 100 ? 255.0f : s_maxPct[i] * 2.55f;
+  if (v > cap) v = cap; if (v < 0) v = 0;
+  return (uint8_t)lroundf(v);
+}
 // Where channel i is at time now (fmux held).
 static float fadeAt(int i, uint32_t now, bool &busy) {
   const uint32_t el = now - f_start;
@@ -103,7 +109,7 @@ static void frameHook(uint32_t now) {
   m = m_now;
   portEXIT_CRITICAL(&fmux);
   if (!write) return;
-  for (int i = 0; i < CHANNELS; i++) dmx::set(s_first + i, (uint8_t)min(255L, lroundf(lv[i] * m / 100.0f)));
+  for (int i = 0; i < CHANNELS; i++) dmx::set(s_first + i, capOut(i, lv[i] * m / 100.0f));
 }
 
 static void logf(const char *fmt, ...) {
@@ -154,6 +160,9 @@ void begin() {
   s_active = 1;                              // start-up: everything at 0 = preset 1 (Off)
   dmx::setFrameHook(frameHook);
   dmx::setModeHook(modeHook);
+  memset(s_maxPct, 100, sizeof(s_maxPct));
+  if (prefs.getBytesLength("chmax") == sizeof(s_maxPct)) prefs.getBytes("chmax", s_maxPct, sizeof(s_maxPct));
+  for (uint8_t &m : s_maxPct) m = constrain(m, 10, 100);
   String names = prefs.getString("chnames", "");
   int from = 0;
   for (int i = 0; i < CHANNELS; i++) {
@@ -305,7 +314,7 @@ void liveSet(int i, uint8_t v) {
   }
   f_to[i] = v * 100.0f / m_now;
   portEXIT_CRITICAL(&fmux);
-  dmx::set(s_first + i, v);
+  dmx::set(s_first + i, capOut(i, v));
   s_manual = true; s_held = false;
 }
 
@@ -411,11 +420,29 @@ template <typename T> static String levelsJson(const T *lv) {
   return j + "]";
 }
 
+String saveLimits(const uint8_t pct[CHANNELS]) {
+  for (int i = 0; i < CHANNELS; i++) if (pct[i] < 10 || pct[i] > 100) return "Maximums must be 10-100 %.";
+  memcpy(s_maxPct, pct, sizeof(s_maxPct));
+  prefs.putBytes("chmax", s_maxPct, sizeof(s_maxPct));
+  // Apply to what's on stage now, not just the next fade.
+  portENTER_CRITICAL(&fmux); const bool eng = f_engaged; float lv[CHANNELS]; memcpy(lv, f_to, sizeof(lv)); const float m = m_now; const bool fading = f_fading; portEXIT_CRITICAL(&fmux);
+  if (eng && !fading && dmx::mode() != dmx::Mode::Console)
+    for (int i = 0; i < CHANNELS; i++) dmx::set(s_first + i, capOut(i, lv[i] * m / 100.0f));
+  s_version++;
+  logf("channel maximums saved");
+  return "";
+}
+String limitsJson() {
+  String j = "[";
+  for (int i = 0; i < CHANNELS; i++) { if (i) j += ","; j += String(s_maxPct[i]); }
+  return j + "]";
+}
+
 String settingsJson() {
   String j = "{\"first\":" + String(s_first) + ",\"fade\":" + String(s_defaultFade / 10.0, 1);
   j += ",\"fast\":" + String(s_fastDs / 10.0, 1) + ",\"slow\":" + String(s_slowDs / 10.0, 1);
   j += ",\"mstep\":" + String(s_masterStep) + ",\"hback\":" + String(s_handback) + ",\"pwron\":" + String(s_powerOn);
-  j += ",\"blinks\":" + String(s_blinks) + ",\"bgrey\":" + String(s_blinkGrey) + ",\"names\":[";
+  j += ",\"blinks\":" + String(s_blinks) + ",\"bgrey\":" + String(s_blinkGrey) + ",\"max\":" + limitsJson() + ",\"names\":[";
   for (int i = 0; i < CHANNELS; i++) { if (i) j += ','; j += "\"" + net::jsonEscape(s_chName[i]) + "\""; }
   return j + "]}";
 }

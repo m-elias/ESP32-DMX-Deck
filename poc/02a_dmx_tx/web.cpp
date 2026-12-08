@@ -303,6 +303,13 @@ static void addAppearanceRoutes() {
     res->addHeader("Cache-Control", "no-cache");
     r->send(res);
   });
+  server.on("/api/settings/limits", HTTP_POST, [](AsyncWebServerRequest *r) {
+    uint8_t mx[presets::CHANNELS];
+    for (int i = 0; i < presets::CHANNELS; i++) mx[i] = (uint8_t)constrain(intArg(r, ("m" + String(i)).c_str(), 100), 0, 255);
+    const String err = presets::saveLimits(mx);
+    if (err.length()) { r->send(400, "text/plain", err); return; }
+    sendJson(r, presets::limitsJson());
+  });
   server.on("/api/settings/deck", HTTP_GET, [](AsyncWebServerRequest *r) {
     sendJson(r, "{\"maxBright\":" + String(deck::maxBrightness()) + ",\"corner\":" + String(deck::keyCorner()) + "}");
   });

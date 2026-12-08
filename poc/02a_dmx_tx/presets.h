@@ -75,6 +75,10 @@ uint16_t defaultFadeDs();
 uint16_t fastDs();
 uint16_t slowDs();
 String saveSettings(int first, const String names[CHANNELS], uint16_t defaultFadeDs);
+// Per-channel maximum output (10-100 %): nothing on that channel goes higher,
+// whatever the preset, live fader or Lights + says.
+String saveLimits(const uint8_t pct[CHANNELS]);
+String limitsJson();
 String saveFadeSettings(uint16_t fastDs, uint16_t slowDs, int masterStep);
 String saveConsoleSettings(int handback, int blinks, int blinkGrey, int powerOn = -1);
 

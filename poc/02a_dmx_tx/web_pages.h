@@ -700,6 +700,7 @@ async function restoreBackup(f,ui){
     const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks,bgrey:s.bgrey}; if(s.pwron!=null) d.pwron=s.pwron;
     s.names.forEach((n,i)=>d['n'+i]=n);
     let r=await post('/api/settings/dmx',d); if(!r.ok) throw r.text;
+    if(s.max){ const mx={}; s.max.forEach((m,i)=>mx['m'+i]=m); r=await post('/api/settings/limits',mx); if(!r.ok) throw r.text; }
     for(const sc of b.presets){
       if(sc.n<2) continue;                                  // preset 1 (Off) is fixed
       note('Restoring preset '+sc.n+'…');
@@ -908,6 +909,12 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <div class="names" id="names"></div>
     <button class="touch-button" onclick="save()">Save channel names</button>
   </div>
+  <div class="card" id="maxcard">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Channel maximums</h2>
+    <p class="hint">The most a channel ever gets, whatever a preset, live fader or Lights + says. For a fixture that's too bright, or to make a lamp last longer. 100 = no limit.</p>
+    <div class="names" id="maxes"></div>
+    <p class="ed-note" id="maxNote"></p>
+  </div>
   <div class="card-cols">
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Appearance</h2>
@@ -960,6 +967,7 @@ function show(s){
   $('names').innerHTML=s.names.map((n,i)=>`<div class="form-group"><label for="n${i}">Ch ${i+1} <small>(DMX ${s.first+i})</small></label>`+
     `<input type="text" id="n${i}" maxlength="12" autocomplete="off"></div>`).join('');
   s.names.forEach((n,i)=>$('n'+i).value=n);
+  showMax(s);
 }
 async function load(){ try{ show(await (await fetch('/api/settings/dmx')).json()); }catch(e){} }
 // Presets, Fades and Console hand-off save themselves a moment after a change.
@@ -1010,6 +1018,25 @@ function pickAccent(){ $('accentHex').value=$('accent').value; previewAccent(); 
 function typeAccent(){
   let v=$('accentHex').value.trim(); if(v&&v[0]!='#') v='#'+v;
   if(/^#[0-9a-f]{6}$/i.test(v)){ $('accent').value=v.toLowerCase(); previewAccent(); }
+}
+// ---- channel maximums ----
+function showMax(s){
+  if(document.querySelector('#maxcard :focus')) return;
+  $('maxes').innerHTML=s.max.map((m,i)=>`<div class="form-group"><label for="mx${i}">${s.names[i]?s.names[i].replace(/</g,'&lt;'):'Ch '+(i+1)}</label>`+
+    `<input type="number" class="stepped" id="mx${i}" min="10" max="100" step="5" inputmode="numeric" value="${m}"></div>`).join('');
+  for(let i=0;i<16;i++){ $('mx'+i).addEventListener('input',saveMax); $('mx'+i).addEventListener('change',saveMax); }
+}
+let maxT=null;
+function saveMax(){
+  clearTimeout(maxT);
+  maxT=setTimeout(async()=>{
+    const d={}; for(let i=0;i<16;i++){ const v=$('mx'+i).value; if(v==='') return; d['m'+i]=v; }
+    try{ const r=await fetch('/api/settings/limits',{method:'POST',body:new URLSearchParams(d)});
+      if(!r.ok){ $('maxNote').textContent=await r.text(); return; }
+      (await r.json()).forEach((m,i)=>{ if(document.activeElement!==$('mx'+i)) $('mx'+i).value=m; });
+      $('maxNote').textContent='Saved.'; setTimeout(()=>$('maxNote').textContent='',2500);
+    }catch(e){ $('maxNote').textContent='Not saved: no answer from the device.'; }
+  },700);
 }
 async function loadDeck(){ try{ const d=await (await fetch('/api/settings/deck')).json(); $('maxBright').value=d.maxBright; $('corner').value=d.corner; }catch(e){} }
 let deckT=null;
