@@ -51,7 +51,7 @@ API = {
     "/api/settings/recovery": {"deckReset": False},
     "/api/presets": {"role": ROLE, "output": not CONSOLE, "forced": False, "active": 0 if CONSOLE else 3, "sv": 1,
                     "master": 100, "fmode": "Normal", "mode": MODE, "held": False, "hb": 0,
-                    "settings": SETTINGS, "stage": LEVELS, "raw": RAW, "presets": PRESETS, "faces": faces(), "locked": LOCKED},
+                    "settings": SETTINGS, "stage": LEVELS, "raw": RAW, "undo": 3, "presets": PRESETS, "faces": faces(), "locked": LOCKED},
     "/api/fw": {"version": "preview", "built": "Dec 2 2026 20:00:00", "chip": "ESP32-D0WD", "pendingVerify": False,
                 "running": {"label": "app0", "version": "preview", "state": "valid"},
                 "other": {"label": "app1", "size": 6553600, "hasImage": True, "version": "v0.7.1",

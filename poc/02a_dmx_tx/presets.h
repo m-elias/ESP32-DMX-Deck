@@ -43,6 +43,12 @@ void recall(int n);               // crossfade to preset n
 // Save what's on stage now (master included) into preset n, which must be the
 // active one; master goes back to 100 % with no visible change.
 void saveFromStage(int n, const char *where);
+// Undo: the version of a preset from before its last save (one level).
+int    undoPreset();              // 0 = nothing to undo
+String undo(auth::Role role, const char *where);
+// Deck: holding the just-saved key again within 30 s with nothing changed undoes.
+bool   undoByHold(int n);
+bool   undoReady(int n);          // holding preset n now would undo (for the key text)
 // A live fader on the web page (channel index 0-15, output level 0-255).
 void liveSet(int i, uint8_t v);
 bool manual();                    // the stage was changed by hand since the last recall

@@ -423,6 +423,11 @@ static void addPresetRoutes() {
     if (e.isEmpty() && formArg(r, "activate") == "1") presets::setActive(intArg(r, "n", 0));
     if (e.length()) r->send(400, "text/plain", e); else sendJson(r, presets::json(auth::roleOf(r)));
   });
+  server.on("/api/presets/undo", HTTP_POST, [](AsyncWebServerRequest *r) {
+    if (deck::locked() && auth::roleOf(r) != auth::Role::Admin) { r->send(423, "text/plain", "The deck is locked."); return; }
+    const String e = presets::undo(auth::roleOf(r), "on the web");
+    if (e.length()) r->send(400, "text/plain", e); else sendJson(r, presets::json(auth::roleOf(r)));
+  });
   // A preset's deck key as the MK.2 will show it (72x72 JPEG drawn on the device).
   server.on("/key.jpg", HTTP_GET, [](AsyncWebServerRequest *r) {
     int n = r->hasParam("n") ? r->getParam("n")->value().toInt() : 1;

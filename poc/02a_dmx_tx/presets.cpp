@@ -25,6 +25,18 @@ static int         s_powerOn = 1;             // 0 Off, 1 last preset + master
 static int         s_savedPreset = 1, s_savedMaster = 100;   // as stored, to skip needless writes
 static volatile uint32_t s_masterChangedAt = 0;
 static volatile bool s_manual = false;
+// Undo (one level) and "has anything changed on stage since the save"
+static Preset   s_undoPrev;
+static int      s_undoN = 0;
+static uint32_t s_undoAt = 0;                 // when the last save happened
+static volatile uint32_t s_stageChanges = 0;  // bumped by recalls, Lights -/+, live faders
+static uint32_t s_undoStage = 0;              // ...as it was at the last save
+// Before saving preset n: keep its old version. Saving the same preset again
+// within 30 s (adjust, save, adjust, save) keeps the version from before the first.
+static void keepForUndo(int n) {
+  if (!(s_undoN == n && millis() - s_undoAt < 30000)) { s_undoPrev = s_preset[n - 1]; s_undoN = n; }
+  s_undoAt = millis();
+}
 
 // Before levels went past full: one byte per channel. Converted on first boot.
 struct PresetV1 { char name[PRESET_NAME_MAX + 1]; uint8_t level[CHANNELS]; uint16_t fadeDs; uint8_t operatorEdit; };
@@ -219,6 +231,7 @@ String save(int n, const String &name, const uint16_t *levels, uint16_t fadeDs,
   if (nm.length() > PRESET_NAME_MAX) return "Preset names can be up to " + String(PRESET_NAME_MAX) + " characters.";
   if (fadeDs != FADE_DEFAULT && fadeDs > 600) return "Fade time can be up to 60 s.";
   std::lock_guard<std::mutex> lk(mtx);
+  keepForUndo(n); s_undoStage = s_stageChanges;
   Preset &s = s_preset[n - 1];
   strlcpy(s.name, nm.c_str(), sizeof(s.name));
   for (int i = 0; i < CHANNELS; i++) s.level[i] = min(levels[i], LEVEL_MAX);
@@ -247,7 +260,7 @@ void recall(int n) {
   f_start = millis(); f_dur = ds * 100UL; f_fading = true; f_engaged = true;
   s_master = 100; m_now = 100; m_ramping = false;
   portEXIT_CRITICAL(&fmux);
-  s_active = n; s_manual = false;
+  s_active = n; s_manual = false; s_stageChanges++;
   s_masterChangedAt = 0;
   rememberPreset(n);
   logf("recall preset %d \"%s\", fade %.1f s (%s)%s", n, s.name, ds / 10.0, fadeModeName(),
@@ -265,6 +278,7 @@ void saveFromStage(int n, const char *where) {
   portEXIT_CRITICAL(&fmux);
   {
     std::lock_guard<std::mutex> lk(mtx);
+    keepForUndo(n);
     Preset &s = s_preset[n - 1];
     memcpy(s.level, lv, sizeof(lv));
     char key[4]; snprintf(key, sizeof(key), "s%d", n);
@@ -275,6 +289,7 @@ void saveFromStage(int n, const char *where) {
   f_fading = false; f_engaged = true; s_master = 100; m_now = 100; m_ramping = false;
   portEXIT_CRITICAL(&fmux);
   s_masterChangedAt = 0; rememberPreset(n); s_manual = false;
+  s_undoStage = ++s_stageChanges;
   s_version++;
   logf("preset %d \"%s\" saved from the stage %s", n, s_preset[n - 1].name, where);
 }
@@ -314,8 +329,32 @@ void liveSet(int i, uint8_t v) {
   }
   f_to[i] = v * 100.0f / m_now;
   portEXIT_CRITICAL(&fmux);
-  dmx::set(s_first + i, capOut(i, v));
+  dmx::set(s_first + i, capOut(i, v)); s_stageChanges++;
   s_manual = true; s_held = false;
+}
+
+int undoPreset() { return s_undoN; }
+String undo(auth::Role role, const char *where) {
+  const int n = s_undoN;
+  if (!n) return "Nothing to undo.";
+  if (!canEdit(n, role)) return "Only the admin can edit this preset.";
+  {
+    std::lock_guard<std::mutex> lk(mtx);
+    s_preset[n - 1] = s_undoPrev;
+    char key[4]; snprintf(key, sizeof(key), "s%d", n);
+    prefs.putBytes(key, &s_preset[n - 1], sizeof(Preset));
+    s_undoN = 0;
+  }
+  logf("preset %d \"%s\": save undone %s", n, s_preset[n - 1].name, where);
+  // On stage now: show the restored version.
+  if (n == s_active && dmx::mode() != dmx::Mode::Console) recall(n);
+  s_version++;
+  return "";
+}
+bool undoReady(int n) { return s_undoN == n && millis() - s_undoAt < 30000 && s_stageChanges == s_undoStage; }
+bool undoByHold(int n) {
+  if (!undoReady(n)) return false;
+  return undo(auth::Role::Admin, "on the deck").isEmpty();
 }
 
 int master() { return s_master; }
@@ -326,6 +365,7 @@ void masterStep(int dir) {
   int m = constrain(s_master + (dir > 0 ? s_masterStep : -s_masterStep), 0, MASTER_MAX);
   if (dir > 0 && maxedLocked()) m = s_master;          // everything already at full
   if (m != s_master) {
+    s_stageChanges++;
     if (!f_engaged) {      // nothing recalled yet: take the stage as it is now as 100 %
       for (int i = 0; i < CHANNELS; i++) f_to[i] = dmx::get(s_first + i);
       f_engaged = true;
@@ -468,6 +508,7 @@ String json(auth::Role role) {
   j += ",\"mode\":\"" + String(dmx::modeName()) + "\",\"held\":" + String(s_held ? "true" : "false");
   j += ",\"hb\":" + String(dmx::handbacks());
   j += ",\"settings\":" + settingsJson();
+  j += ",\"undo\":" + String(s_undoN);
   j += ",\"stage\":" + levelsJson(stage) + ",\"raw\":" + rawJson() + ",\"manual\":" + String(s_manual ? "true" : "false");
   j += ",\"presets\":[";
   for (int n = 1; n <= COUNT; n++) {

@@ -105,7 +105,9 @@ Keys -   Keys +   Fade     Lock     Ready
 
 - **Presets:** recall with the preset's fade (the active one is green). Preset 1 is Off.
   Hold the active preset's key 2 s to save what's on stage into it (brightness
-  included); brightness goes back to 100 % with no visible change. Levels are
+  included); brightness goes back to 100 % with no visible change.
+  Within 30 s, with nothing changed on stage, holding it again undoes that save
+  ("Hold to undo"); the Lights page has "Undo save" until the next save. Levels are
   stored past full (up to 400 %), so a brightened preset keeps its balance.
 - **Soft start:** a channel coming up from dark eases in and takes at least
   0.5 s, even with a 0 s fade, so cold lamps warm gently. Lit channels and fades

@@ -36,7 +36,8 @@ static std::atomic<bool> s_redrawAll{false};
 static std::atomic<int>  s_presetHoldKey{-1};       // key being held (its recall waits for release)
 static std::atomic<bool> s_presetHolding{false};    // held long enough to show "Hold"
 static std::atomic<int>  s_savedKey{-1};
-static std::atomic<uint32_t> s_savedAt{0};       // key look changed: send all 15 again     // Lock key held, not yet 2 s (deck shows "Hold")
+static std::atomic<uint32_t> s_savedAt{0};
+static std::atomic<int>  s_undoneKey{-1};       // key look changed: send all 15 again     // Lock key held, not yet 2 s (deck shows "Hold")
 
 static void loadBrightness() {
   prefs.begin("deck", false);
@@ -94,8 +95,14 @@ Face faceFor(int k, bool web) {
   if (k < 8) {
     const int n = k + 1;
     strlcpy(f.text, presets::get(n).name, sizeof(f.text));
-    if (!web && s_presetHolding && s_presetHoldKey == k) { strlcpy(f.text, "Hold\nto save", sizeof(f.text)); f.bg = 0x2ECC71; f.fg = 0x000000; return f; }
+    if (!web && s_presetHolding && s_presetHoldKey == k) {
+      // Just saved and nothing changed since: holding again undoes the save.
+      const bool un = presets::undoReady(n);
+      strlcpy(f.text, un ? "Hold\nto undo" : "Hold\nto save", sizeof(f.text));
+      f.bg = un ? 0xE0A030 : 0x2ECC71; f.fg = 0x000000; return f;
+    }
     if (s_savedKey == k && millis() - s_savedAt < 1500) { strlcpy(f.text, "Saved", sizeof(f.text)); f.bg = 0x1E7A46; f.fg = 0xFFFFFF; return f; }
+    if (s_undoneKey == k && millis() - s_savedAt < 1500) { strlcpy(f.text, "Undone", sizeof(f.text)); f.bg = 0xB9770E; f.fg = 0xFFFFFF; return f; }
     if (con || lk) { f.bg = 0x101010; f.fg = 0x5A5A5A; }
     // Changed by hand since it was recalled: the same purple as "Manual" on
     // the Status key (holding it saves the changes into it).
@@ -657,8 +664,9 @@ static void deckTask(void *) {
       s_presetHolding = down && held >= 400;
       if (down && held >= 2000) {
         if (dmx::mode() != dmx::Mode::Console && !s_locked) {
-          presets::saveFromStage(hk + 1, "on the deck");
-          s_savedKey = hk; s_savedAt = millis();
+          if (presets::undoByHold(hk + 1)) { s_undoneKey = hk; s_savedKey = -1; }
+          else { presets::saveFromStage(hk + 1, "on the deck"); s_undoneKey = -1; s_savedKey = hk; }
+          s_savedAt = millis();
         }
         s_presetHoldKey = -1; s_presetHolding = false; presetAt = 0;
       } else if (!down) {

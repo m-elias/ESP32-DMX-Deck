@@ -1097,6 +1097,9 @@ const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral
       <button class="touch-button" id="saveBtn" onclick="save()" disabled>Save</button>
       <button class="touch-button secondary" id="revertBtn" onclick="revertEdit()" disabled>Revert</button>
     </div>
+    <div class="tb-row" id="tbUndo" style="display:none">
+      <button class="touch-button secondary" id="undoBtn" onclick="undoSave()">Undo save</button>
+    </div>
     <p class="ed-note" id="edNote"></p>
   </div>
 
@@ -1255,6 +1258,10 @@ function renderTools(){
   $('tbLive').style.display=mode=='live'?'':'none';
   $('tbEdit').style.display=mode=='edit'?'':'none';
   $('saveToBtn').textContent=picking?'Pick a preset on the deck…':'Save faders to a preset…';
+  // Undo the last save (one level), until the next save.
+  const u=data.undo&&data.presets[data.undo-1];
+  $('tbUndo').style.display=u&&u.edit&&!picking?'':'none';
+  if(u) $('undoBtn').textContent='Undo save of "'+u.name+'"';
   if(ed) $('edWhat').innerHTML='Editing <b>'+esc(data.presets[ed.n-1].name)+'</b>'+'<small>Tap another preset on the deck to switch.</small>';
 }
 function pickStart(){ if(picking){ pickEnd(); return; } picking=true; render(); }
@@ -1353,6 +1360,14 @@ function setPreview(){
   renderFaders();
 }
 function revertEdit(){ if(!ed||!isDirty()) return; const n=ed.n; stopEdit(); choose(n,true); render(); note('Back to the saved preset.'); }
+async function undoSave(){
+  const u=data.presets[data.undo-1]; if(!u) return;
+  if(ed&&ed.n==u.n&&isDirty()&&!confirm('Discard your unsaved changes to "'+u.name+'" and undo its last save?')) return;
+  const r=await post('/api/presets/undo',{});
+  if(!r.ok){ note(await r.text()); return; }
+  const n=ed&&ed.n; if(ed) stopEdit();
+  data=await r.json(); if(n) choose(n,true); render(); note('Undone: "'+data.presets[u.n-1].name+'" is back as it was before its last save.');
+}
 async function save(){
   if(!ed) return;
   const d={n:ed.n,name:$('name').value,levels:ed.vals.join(','),fade:$('fadeT').value};
