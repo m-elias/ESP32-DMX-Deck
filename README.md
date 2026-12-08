@@ -13,17 +13,24 @@ holding the console's last look by default.
 
 | Part | Notes |
 |---|---|
-| Adafruit ESP32-S3 Feather, 4 MB flash / 2 MB PSRAM (#5477) | The board to use: its USB-C port hosts the Stream Deck |
-| SparkFun ESP32 Thing Plus DMX to LED Shield (DEV-15110) | Isolated half-duplex RS-485, XLR-3 in/out (wired in parallel). Feather-compatible pinout |
-| Elgato Stream Deck MK.2 | 15 LCD keys, into the Feather's USB-C port (the deck's own USB-C cable works) |
+| [Adafruit ESP32-S3 Feather, 4 MB flash / 2 MB PSRAM (#5477)](https://www.adafruit.com/product/5477) | The board to use: its USB-C port hosts the Stream Deck |
+| [SparkFun ESP32 Thing Plus DMX to LED Shield (DEV-15110)](https://www.sparkfun.com/sparkfun-esp32-thing-plus-dmx-to-led-shield.html) | Isolated half-duplex RS-485, XLR-3 in/out (wired in parallel). Feather-compatible pinout |
+| [Elgato Stream Deck MK.2](https://www.elgato.com/us/en/p/stream-deck-mk2-black) | 15 LCD keys, into the Feather's USB-C port (the deck's own USB-C cable works) |
 | 5 V supply, **2 A or more** | Into the shield's 5 V screw terminal; powers the board and the deck. 1.2 A is not enough |
 
 Another ESP32-S3 board with a USB-C port that can act as a USB host should
 work too (pins are set in `dmx.cpp`).
 
 **Without a Stream Deck:** the firmware also builds for the original
-SparkFun ESP32 Thing Plus (micro-USB). Everything works except the deck:
+[SparkFun ESP32 Thing Plus (micro-USB, WRL-15663)](https://www.sparkfun.com/sparkfun-thing-plus-esp32-wroom-micro-b.html). Everything works except the deck:
 presets run from the web page.
+
+**Possible future upgrade, wired Ethernet** (not supported in the firmware yet):
+an [Adafruit Ethernet FeatherWing (W5500, #3201)](https://www.adafruit.com/product/3201)
+on top of the Feather, which then needs
+[Feather stacking headers (#2830)](https://www.adafruit.com/product/2830) (or any
+long-tail 0.1" female stacking headers, 16 + 12 pins) so it can sit on the shield
+and take the wing above it. The wing's RJ45 jack is too tall to go under the Feather.
 
 > ⚠️ Never connect a computer to the Feather's USB-C while the 5 V supply is
 > connected. Do the first flash with the supply disconnected; after that,
