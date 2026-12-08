@@ -1163,7 +1163,12 @@ let ed=null;                 // preset being edited: {n, orig:{...}, vals:[16]}
 let pending={}, snapshot=null, touched=[];
 // One set of faders: Live shows the stage, Edit shows the preset being edited.
 const strips=Strips($('faders'),$('layout'),(i,v)=>{
-  if(mode=='live'){ pending[data.settings.first+i]=v; touched[i]=Date.now(); return; }
+  if(mode=='live'){
+    // Live: the fader stops at the channel's maximum (Settings), like the output.
+    const cap=Math.round(((data.settings.max||[])[i]||100)*2.55);
+    if(v>cap){ v=cap; strips.set(i,cap); }
+    pending[data.settings.first+i]=v; touched[i]=Date.now(); return;
+  }
   ed.vals[i]=v; checkDirty();
   if($('prev').checked) pending[data.settings.first+i]=v;
 });
