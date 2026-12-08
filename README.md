@@ -107,6 +107,9 @@ Keys -   Keys +   Fade     Lock     Ready
   Hold the active preset's key 2 s to save what's on stage into it (brightness
   included); brightness goes back to 100 % with no visible change. Levels are
   stored past full (up to 400 %), so a brightened preset keeps its balance.
+- **Soft start:** a channel coming up from dark eases in and takes at least
+  0.5 s, even with a 0 s fade, so cold lamps warm gently. Lit channels and fades
+  down keep their exact times.
 - **Lights −/+:** scale the whole stage by the step setting and show the
   brightness now (e.g. 120%). Lights + can go past 100 % until every lit channel
   is at full (then it shows "max"). **Fade:** cycles Fast / Normal / Slow.

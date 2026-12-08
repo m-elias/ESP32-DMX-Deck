@@ -34,6 +34,24 @@ static portMUX_TYPE fmux = portMUX_INITIALIZER_UNLOCKED;
 static float    f_from[CHANNELS], f_to[CHANNELS];   // crossfade start/end (end = preset at 100%)
 static uint32_t f_start = 0, f_dur = 0;
 static volatile bool f_fading = false;
+// Soft start: a channel coming up from dark eases in (slow start, then catches
+// up) and takes at least SOFT_MIN_MS, so cold tungsten filaments warm gently.
+// Lit channels and fades down keep their exact timing.
+constexpr uint32_t SOFT_MIN_MS = 500;
+constexpr float    SOFT_FROM = 3.0f;                  // "dark": below about 1 %
+static bool     f_soft[CHANNELS];
+// Where channel i is at time now (fmux held).
+static float fadeAt(int i, uint32_t now, bool &busy) {
+  const uint32_t el = now - f_start;
+  if (f_soft[i]) {
+    const uint32_t dur = f_dur > SOFT_MIN_MS ? f_dur : SOFT_MIN_MS;
+    float t = (float)el / dur; if (t < 1) busy = true; else t = 1;
+    t = t * t * (3 - 2 * t);                           // ease in and out
+    return f_from[i] + (f_to[i] - f_from[i]) * t;
+  }
+  float t = f_dur ? (float)el / f_dur : 1.0f; if (t < 1) busy = true; else t = 1;
+  return f_from[i] + (f_to[i] - f_from[i]) * t;
+}
 static volatile bool f_engaged = false;   // the engine owns the preset channels (after a recall)
 static int      s_master = 100;             // target %
 static float    m_now = 100, m_from = 100;  // master ramps over 250 ms
@@ -69,9 +87,9 @@ static void frameHook(uint32_t now) {
   bool write = false;
   portENTER_CRITICAL(&fmux);
   if (f_fading) {
-    float t = f_dur ? (float)(now - f_start) / f_dur : 1.0f;
-    if (t >= 1) { t = 1; f_fading = false; }
-    for (int i = 0; i < CHANNELS; i++) lv[i] = f_from[i] + (f_to[i] - f_from[i]) * t;
+    bool busy = false;
+    for (int i = 0; i < CHANNELS; i++) lv[i] = fadeAt(i, now, busy);
+    if (!busy) f_fading = false;
     write = true;
   } else {
     for (int i = 0; i < CHANNELS; i++) lv[i] = f_to[i];
@@ -213,7 +231,10 @@ void recall(int n) {
                     : (s.fadeDs == FADE_DEFAULT ? s_defaultFade : s.fadeDs);
   portENTER_CRITICAL(&fmux);
   // From whatever is on stage now (master included) to the preset at 100%.
-  for (int i = 0; i < CHANNELS; i++) { f_from[i] = dmx::get(s_first + i); f_to[i] = s.level[i]; }
+  for (int i = 0; i < CHANNELS; i++) {
+    f_from[i] = dmx::get(s_first + i); f_to[i] = s.level[i];
+    f_soft[i] = f_from[i] < SOFT_FROM && f_to[i] > f_from[i];
+  }
   f_start = millis(); f_dur = ds * 100UL; f_fading = true; f_engaged = true;
   s_master = 100; m_now = 100; m_ramping = false;
   portEXIT_CRITICAL(&fmux);
@@ -271,8 +292,9 @@ void liveSet(int i, uint8_t v) {
   const uint32_t now = millis();
   portENTER_CRITICAL(&fmux);
   if (f_fading) {                      // stop a running fade where it is
-    float t = f_dur ? (float)(now - f_start) / f_dur : 1.0f; if (t > 1) t = 1;
-    for (int k = 0; k < CHANNELS; k++) f_to[k] = f_from[k] + (f_to[k] - f_from[k]) * t;
+    bool busy = false; float at[CHANNELS];
+    for (int k = 0; k < CHANNELS; k++) at[k] = fadeAt(k, now, busy);
+    memcpy(f_to, at, sizeof(at));
     f_fading = false;
   }
   if (!f_engaged) { for (int k = 0; k < CHANNELS; k++) f_to[k] = dmx::get(s_first + k); f_engaged = true; s_master = 100; m_now = 100; }
