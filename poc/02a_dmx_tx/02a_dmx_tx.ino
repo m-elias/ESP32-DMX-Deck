@@ -5,25 +5,25 @@
 //
 // Stage 3 test plan (Feather S3 on the shield, 5 V into the shield's
 // terminal, Stream Deck MK.2 in the S3's USB-C port; no computer on USB):
-//  1. Power up: ~2 s later the deck lights with the 15 keys (scenes, Master,
+//  1. Power up: ~2 s later the deck lights with the 15 keys (presets, Master,
 //     Deck, Fade, Lock, Status), right way up. DMX Test page > Stream Deck
 //     card: connected, model, serial, firmware, time for all 15 keys.
 //  2. Each key: "Keys held" shows its number while held; presses count up.
-//  3. Scene keys recall scenes (green on the deck and the Scenes page).
+//  3. Preset keys recall presets (green on the deck and the Presets page).
 //     Master -/+ and Fade change the key text on both.
-//  4. Deck -/+ (on the deck or the Scenes page) change the brightness;
+//  4. Deck -/+ (on the deck or the Presets page) change the brightness;
 //     it's kept after a restart.
-//  5. Console on: scene keys grey out, Status shows CONSOLE; presses do
-//     nothing. Console off: HELD, scene keys blink.
+//  5. Console on: preset keys grey out, Status shows CONSOLE; presses do
+//     nothing. Console off: HELD, preset keys blink.
 //  6. Unplug and replug the deck: "not connected", then back with all keys.
 //  7. Wi-Fi off (router unplugged): the deck keeps working.
 //
 // Stage 2c/2d test plan (console on the DMX line; a light on it too if possible):
-//  1. Console off: Mode "Presets" ~33 frames/s; scenes work.
+//  1. Console off: Mode "Presets" ~33 frames/s; presets work.
 //  2. Console on: within ~0.1 s Mode "Console", the deck page greys, Status
 //     shows CONSOLE, input bars follow the console. No flicker on the light.
 //  3. Console off/unplugged: after 1 s back to Presets, holding the
-//     console's look (HELD), scene keys blink twice. Tap a scene: normal.
+//     console's look (HELD), preset keys blink twice. Tap a preset: normal.
 //  4. Restart the device with the console already on: it never sends
 //     (listens 1 s first, then Console).
 //  5. Repeat power/unplug cycles: at most one blip at each hand-over.
@@ -103,7 +103,7 @@
 #include "auth.h"
 #include "app_config.h"
 #include "dmx.h"
-#include "scenes.h"
+#include "presets.h"
 #include "deck.h"
 
 #ifndef FW_VERSION
@@ -142,7 +142,7 @@ void setup() {
   dmx::begin();                   // first: output off, line released
   ota::begin();
   auth::begin();
-  scenes::begin();
+  presets::begin();
   deck::begin();                  // ESP32-S3: Stream Deck over USB host
   net::begin();
   web::begin();
@@ -153,7 +153,7 @@ void loop() {
   ota::loop(web::started());
   auth::loop();
   web::loop();
-  scenes::loop();
+  presets::loop();
   updateLed();
 
 #ifdef OTA_TEST_CRASH

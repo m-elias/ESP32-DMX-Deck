@@ -5,8 +5,8 @@ UI changes before building or flashing.
 
 ```sh
 tools/preview/build.sh poc/02a_dmx_tx      # compile the pages out of the sketch
-python3 tools/preview/preview.py            # all pages, or e.g.: preview.py scenes settings
-MODE=console ROLE=operator python3 tools/preview/preview.py scenes
+python3 tools/preview/preview.py            # all pages, or e.g.: preview.py presets settings
+MODE=console ROLE=operator python3 tools/preview/preview.py presets
 ```
 
 Needs `g++`, Python with Playwright, and Chrome (`/usr/bin/google-chrome`).

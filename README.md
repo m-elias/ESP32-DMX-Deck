@@ -2,7 +2,7 @@
 
 A volunteer-friendly DMX lighting preset controller. An ESP32 with an
 isolated DMX shield sits in the DMX line next to an existing lighting
-console. An Elgato Stream Deck MK.2 gives one-touch scene keys, and a
+console. An Elgato Stream Deck MK.2 gives one-touch preset keys, and a
 phone-friendly web page mirrors the deck and handles setup.
 
 When the console is switched on, the box detects its DMX at once and steps
@@ -23,7 +23,7 @@ work too (pins are set in `dmx.cpp`).
 
 **Without a Stream Deck:** the firmware also builds for the original
 SparkFun ESP32 Thing Plus (micro-USB). Everything works except the deck:
-scenes run from the web page.
+presets run from the web page.
 
 > ⚠️ Never connect a computer to the Feather's USB-C while the 5 V supply is
 > connected. Do the first flash with the supply disconnected; after that,
@@ -95,37 +95,46 @@ strongest, and moves to a clearly stronger one if its signal gets weak.
 
 ## Using it
 
-**Stream Deck and Scenes page** (same 15 keys, kept in step):
+**Stream Deck and Lights page** (same 15 keys, kept in step):
 
 ```
-Scene 1  Scene 2  Scene 3  Scene 4  Scene 5
-Scene 6  Scene 7  Scene 8  Master-  Master+
-Deck -   Deck +   Fade     Lock     Status
+Preset 1 Preset 2 Preset 3 Preset 4 Preset 5
+Preset 6 Preset 7 Preset 8 Lights-  Lights+
+Keys -   Keys +   Fade     Lock     Ready
 ```
 
-- **Scenes:** recall with the scene's fade (the active one is green). Scene 1 is Off.
-- **Master −/+:** scales the whole stage. **Fade:** cycles Fast / Normal / Slow.
-- **Deck −/+:** backlight, up to the maximum set in Settings (default 50 %).
-- **Lock:** hold 2 s to lock or unlock. Locked: scenes, Master and Fade do
+- **Presets:** recall with the preset's fade (the active one is green). Preset 1 is Off.
+  Hold the active preset's key 2 s to save what's on stage into it (brightness
+  included); brightness goes back to 100 % with no visible change. Levels are
+  stored past full (up to 400 %), so a brightened preset keeps its balance.
+- **Lights −/+:** scale the whole stage by the step setting and show the
+  brightness now (e.g. 120%). Lights + can go past 100 % until every lit channel
+  is at full (then it shows "max"). **Fade:** cycles Fast / Normal / Slow.
+- **Keys −/+:** the deck's own backlight, up to the maximum set
+  in Settings (default 50 %).
+- **Lock:** hold 2 s to lock or unlock. Locked: presets, Lights −/+ and Fade do
   nothing on the deck and for operators on the web. Admins can unlock from
-  the Scenes page. Survives a restart.
-- **Status:** shows Console / HELD; flashes **Auth sign-in** while someone
+  the Lights page. Survives a restart.
+- **Status key:** Ready, Manual (live faders moved), Console or HELD; flashes **Auth sign-in** while someone
   waits to sign in (press it to let them in).
 - When the console stops sending, the deck blinks its backlight as it takes over.
 
-**Settings** (admin): scenes' first DMX channel, fades, power-up (last scene or Off), console hand-off,
+**Settings** (admin): presets' first DMX channel, fades, power-up (last preset or Off), console hand-off,
 channel names, accent colour, Stream Deck brightness limit, factory reset.
 
-**DMX Test** (admin): output status, console signal, 16 faders, channel
-walk, Stream Deck status and USB log.
+**Lights page:** the deck's 15 keys, live faders and the preset editor.
+Admins get a tab bar: Lights, Settings, Network, Firmware, Users, Diagnostics.
+
+**Diagnostics** (admin): DMX output and console signal, firmware and memory,
+Stream Deck status and USB log.
 
 ## Sign-in
 
 | Role | How to sign in | Can do |
 |------|----------------|--------|
 | Admin | Admin password | Everything |
-| Operator | Operator password (optional), or **Ask at the booth** and press **Auth sign-in** on the deck within 20 s | Scenes page; edit the scenes an admin allows |
-| Not signed in | — | Sign-in page only, or read-only status if the admin turns that on |
+| Operator | Operator password (optional), or **Ask at the booth** and press **Auth sign-in** on the deck within 20 s | Lights page; edit the presets an admin allows |
+| Not signed in | — | Sign-in page only |
 
 - Sign-ins are remembered per browser for 30 days from last use (16 at most).
 - Five wrong passwords pause sign-in for 30 s.
@@ -133,8 +142,8 @@ walk, Stream Deck status and USB log.
 
 **Forgotten admin password:** re-flash over USB and restore a backup. Or,
 if an admin turned on **Settings › Stream Deck › Allow password reset from
-the deck**: hold **Lock + Status** while switching the device on, for about
-15 s. That clears the passwords; Wi-Fi, scenes and settings stay.
+the deck**: hold **Lock + Ready** (the Status key) while switching the device on, for about
+15 s. That clears the passwords; Wi-Fi, presets and settings stay.
 (The board's BOOT button does the same if you can reach it: hold 10–30 s
 to clear passwords, 30 s for a factory reset.)
 
@@ -145,7 +154,7 @@ to clear passwords, 30 s for a factory reset.)
 - **Install an update:** choose the `-ota.bin` file. The device restarts into
   it and confirms it after 30 s of normal running; if it crashes before
   then, it goes back to the previous version. **Switch back** is also there.
-- **Backup & restore:** one JSON file with scenes, channel names and
+- **Backup & restore:** one JSON file with presets, channel names and
   settings; optionally Wi-Fi, device name and passwords (the passwords are
   stored scrambled, but the Wi-Fi password is plain text).
 
@@ -161,7 +170,7 @@ firmware doesn't know is ignored; a setting it has never saved uses its default.
 
 0. Toolchain ✅
 1. Web UI, Wi-Fi, updates over Wi-Fi, settings, sign-in ✅
-2. DMX send/listen, automatic console hand-off, scenes and fades ✅
+2. DMX send/listen, automatic console hand-off, presets and fades ✅
 3. Stream Deck over USB host on the ESP32-S3 ✅
 4. Lock key, venue testing ← **now**
 5. Soak test, enclosure

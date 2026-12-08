@@ -343,7 +343,14 @@ String scanJson() {
   if (s_roamScan) return "{\"scanning\":true}";   // roaming check in progress; results next time
   int n = WiFi.scanComplete();
   if (n == WIFI_SCAN_FAILED) {             // not started yet
-    WiFi.scanNetworks(true);
+    // In hotspot mode the radio may be busy trying the saved network, and it
+    // can't scan while joining: stop that attempt (the hotspot stays up; the
+    // background retry starts again later).
+    if (s_hotspotUp && !WiFi.isConnected()) WiFi.disconnect(false);
+    if (WiFi.scanNetworks(true) == WIFI_SCAN_FAILED) {
+      logf("scan refused by the radio");
+      return "{\"error\":\"The device couldn't scan just now. Try again in a few seconds.\"}";
+    }
     return "{\"scanning\":true}";
   }
   if (n == WIFI_SCAN_RUNNING) return "{\"scanning\":true}";

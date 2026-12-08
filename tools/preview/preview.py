@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Screenshot the firmware's web pages with made-up device data.
 
-usage: preview.py [page ...]   (page = home network firmware users dmx settings scenes login setup)
+usage: preview.py [page ...]   (page = home network firmware users dmx settings presets login setup)
 Writes shots/<page>-desktop.png and shots/<page>-phone.png.
 Options via env: MODE=console|presets  ROLE=admin|operator
 """
@@ -17,26 +17,27 @@ ROLE = os.environ.get("ROLE", "admin")
 NAMES = ["Stage 1L", "Stage 2L", "Pulpit 3L", "Stage 4L", "Stage 5L", "Rear L", "Ceiling N", "Ceiling NE",
          "Ceiling SE", "Ceiling S", "Stage 1R", "Stage 2R", "Pulpit 3R", "Stage 4R", "Stage 5R", "Rear R"]
 LEVELS = [216, 156, 139, 98, 76, 58, 38, 15, 0, 41, 66, 105, 144, 166, 202, 228]
+RAW = [259, 187, 167, 118, 91, 70, 46, 18, 0, 49, 79, 126, 173, 199, 242, 274]   # stage at 120 %
 SETTINGS = {"first": 1, "fade": 1.5, "fast": 0.5, "slow": 4.0, "mstep": 10, "hback": 0, "blinks": 2,
             "bgrey": 40, "names": NAMES}
-SCENE_NAMES = ["Off", "Sunday band", "Full Stage", "Pulpit only", "Pulpit w/ceil", "Scene 6", "Scene 7", "Scene 8"]
-SCENES = [{"n": i + 1, "name": nm, "levels": [0] * 16 if i == 0 else LEVELS, "fade": None,
-           "op": i >= 2, "edit": i > 0 and (ROLE == "admin" or i >= 2)} for i, nm in enumerate(SCENE_NAMES)]
+PRESET_NAMES = ["Off", "Sunday band", "Full Stage", "Pulpit only", "Pulpit w/ceil", "Preset 6", "Preset 7", "Preset 8"]
+PRESETS = [{"n": i + 1, "name": nm, "levels": [0] * 16 if i == 0 else (RAW if i == 2 else LEVELS), "fade": None,
+           "op": i >= 2, "edit": i > 0 and (ROLE == "admin" or i >= 2)} for i, nm in enumerate(PRESET_NAMES)]
 CONSOLE = MODE == "console"
 LOCKED = os.environ.get("LOCKED") == "1"
 
 # The deck's key faces, as the device sends them (text, background, text colour).
 def faces():
     f = []
-    for i, nm in enumerate(SCENE_NAMES):
+    for i, nm in enumerate(PRESET_NAMES):
         if CONSOLE or LOCKED: f.append([nm, "#101010", "#5a5a5a"])
         elif i + 1 == 3: f.append([nm, "#2ecc71", "#000000"])
         else: f.append([nm, "#000000", "#ffffff"])
     dim = "#4a4f57" if CONSOLE or LOCKED else "#ffffff"
-    f += [["Master -\n100%", "#1f2a38", dim], ["Master +\n100%", "#1f2a38", dim],
-          ["Deck -\n60%", "#1f2a38", "#ffffff"], ["Deck +\n60%", "#1f2a38", "#ffffff"],
-          ["Fade\nScene", "#1f2a38", dim], ["Locked", "#9c2a1e", "#ffffff"] if LOCKED else ["Lock", "#1f2a38", "#ffffff"],
-          ["Console", "#b35a00", "#ffffff"] if CONSOLE else ["Status", "#1f2a38", "#ffffff"]]
+    f += [["Lights -\n120%", "#1f2a38", dim], ["Lights +\n120%", "#1f2a38", dim],
+          ["Keys -\n50%", "#1f2a38", "#ffffff"], ["Keys +\n50%", "#1f2a38", "#ffffff"],
+          ["Fade\nPreset", "#1f2a38", dim], ["Locked", "#9c2a1e", "#ffffff"] if LOCKED else ["Lock", "#1f2a38", "#ffffff"],
+          ["Console", "#b35a00", "#ffffff"] if CONSOLE else ["Ready", "#1f2a38", "#ffffff"]]
     return f
 
 API = {
@@ -48,9 +49,9 @@ API = {
     "/api/settings/ui": {"accent": "#4a8fcc", "default": "#4a8fcc"},
     "/api/settings/deck": {"maxBright": 50},
     "/api/settings/recovery": {"deckReset": False},
-    "/api/scenes": {"role": ROLE, "output": not CONSOLE, "forced": False, "active": 0 if CONSOLE else 3, "sv": 1,
+    "/api/presets": {"role": ROLE, "output": not CONSOLE, "forced": False, "active": 0 if CONSOLE else 3, "sv": 1,
                     "master": 100, "fmode": "Normal", "mode": MODE, "held": False, "hb": 0,
-                    "settings": SETTINGS, "stage": LEVELS, "scenes": SCENES, "faces": faces(), "locked": LOCKED},
+                    "settings": SETTINGS, "stage": LEVELS, "raw": RAW, "presets": PRESETS, "faces": faces(), "locked": LOCKED},
     "/api/fw": {"version": "preview", "built": "Dec 2 2026 20:00:00", "chip": "ESP32-D0WD", "pendingVerify": False,
                 "running": {"label": "app0", "version": "preview", "state": "valid"},
                 "other": {"label": "app1", "size": 6553600, "hasImage": True, "version": "v0.7.1",
@@ -68,10 +69,10 @@ WS_STATE = {"on": not CONSOLE, "forced": False, "mode": MODE, "held": False, "hb
             "deck": {"sup": True, "on": True, "st": "ready", "br": 60, "keys": 4, "presses": 12, "last": 2,
                      "keyMs": 41, "fullMs": 690, "jpg": 2150, "err": 0, "model": "Stream Deck MK.2",
                      "pid": "0080", "serial": "A00SA0000000", "fw": "1.01.000", "msg": ""}}
-PAGES = {"home": "/", "network": "/network", "firmware": "/firmware", "users": "/users", "dmx": "/dmx",
-         "settings": "/settings", "scenes": "/scenes", "login": "/login", "setup": "/setup"}
-FILES = {"/": "home.html", **{v: k + ".html" for k, v in PAGES.items() if v != "/"},
-         "/touch.css": "touch.css", "/faders.js": "faders.js", "/restore.js": "restore.js"}
+PAGES = {"network": "/network", "firmware": "/firmware", "users": "/users", "dmx": "/dmx",
+         "settings": "/settings", "presets": "/", "login": "/login", "setup": "/setup"}
+FILES = {**{v: k + ".html" for k, v in PAGES.items()}, "/presets": "presets.html",
+         "/touch.css": "touch.css", "/faders.js": "faders.js", "/restore.js": "restore.js", "/nav.js": "nav.js"}
 
 
 def handle(route):
@@ -97,11 +98,17 @@ def main():
             ctx.route("http://dmx-deck.local/**", handle)
             for name in pages:
                 page = ctx.new_page()
+                if os.environ.get("PIN") == "1":
+                    page.add_init_script("localStorage.setItem('pinWifi','1')")
+                if os.environ.get("EDIT") == "1":
+                    page.add_init_script("window.__edit=1")
                 page.route_web_socket("**/ws", lambda ws: ws.send(json.dumps(WS_STATE)))
                 page.goto("http://dmx-deck.local" + PAGES[name])
                 if os.environ.get("EXTRA_CSS"):            # try out a style change without rebuilding
                     page.add_style_tag(content=os.environ["EXTRA_CSS"])
                 page.wait_for_timeout(700)
+                if os.environ.get("EDIT") == "1" and name == "presets":
+                    page.evaluate("setMode('edit')"); page.wait_for_timeout(200)
                 out = SHOTS / f"{name}-{label}{os.environ.get('SUFFIX', '')}.png"
                 page.screenshot(path=str(out), full_page=True)
                 print(out)

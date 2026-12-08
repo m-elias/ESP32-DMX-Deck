@@ -1,0 +1,90 @@
+// ESP32-DMX-Deck — presets and DMX channel settings
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// 8 presets of 16 channel levels. Preset 1 is Off (all zero, fixed).
+// Presets use 16 consecutive DMX channels from the "first channel" setting.
+// Recall crossfades from the current levels to the preset over its fade time
+// (Fade key: Fast / Normal / Slow). Master scales the whole stage and resets
+// to 100% on a preset change.
+#pragma once
+#include <Arduino.h>
+#include "auth.h"
+
+namespace presets {
+
+constexpr int COUNT    = 8;
+constexpr int CHANNELS = 16;
+constexpr int PRESET_NAME_MAX = 14;      // fits 2 lines on a 72 px deck key
+constexpr int CHNAME_MAX = 12;
+constexpr uint16_t FADE_DEFAULT = 0xFFFF;   // preset uses the default fade time
+// Levels are stored past full (up to 400 %, 1020) so brightening a preset and
+// saving it keeps its balance; the output itself stops at 255.
+constexpr uint16_t LEVEL_MAX = 1020;
+constexpr int MASTER_MAX = 400;             // Brighter can go to 400 %
+
+struct Preset {
+  char     name[PRESET_NAME_MAX + 1];
+  uint16_t level[CHANNELS];       // 0-1020 (255 = full; more = brighter than full, output capped)
+  uint16_t fadeDs;                // tenths of a second, or FADE_DEFAULT
+  uint8_t  operatorEdit;          // 1 = operators may edit
+};
+
+void begin();
+
+const Preset &get(int n);          // n = 1..COUNT
+bool canEdit(int n, auth::Role role);
+
+// Save a preset. operatorEdit < 0 = leave unchanged (operators can't change it).
+// Returns "" or a message for the user.
+String save(int n, const String &name, const uint16_t *levels, uint16_t fadeDs,
+            int operatorEdit, auth::Role role);
+
+void recall(int n);               // crossfade to preset n
+// Save what's on stage now (master included) into preset n, which must be the
+// active one; master goes back to 100 % with no visible change.
+void saveFromStage(int n, const char *where);
+// A live fader on the web page (channel index 0-15, output level 0-255).
+void liveSet(int i, uint8_t v);
+bool manual();                    // the stage was changed by hand since the last recall
+bool atMax();                     // Brighter can't go further (every lit channel is at full)
+int  active();                    // last recalled preset, 0 = none
+void setActive(int n);            // e.g. a preset saved while previewed on stage
+uint32_t version();               // changes whenever a preset or setting is saved
+
+// Master level (0-100 %), stepped by the master step setting.
+int  master();
+int  masterStepPct();             // Brighter / Dimmer step setting (%)
+void masterStep(int dir);         // +1 / -1
+// Fade speed: 0 Fast, 1 Normal (preset's own time or default), 2 Slow.
+int  fadeMode();
+const char *fadeModeName();
+void cycleFadeMode();
+bool fading();
+
+// Console hand-off. What goes on stage when the console stops sending:
+// 0 = hold its last look (default), 1 = preset 1 (Off), 2 = the last preset.
+int  handbackMode();
+bool held();                      // showing the console's held look (no preset picked since)
+int  blinks();                    // deck/web key blinks at hand-back (0-3)
+int  blinkGrey();                 // blink brightness, % grey
+
+// DMX settings
+int    firstChannel();            // presets use firstChannel() .. +15
+String channelName(int i);        // i = 0..15, "" = unnamed
+uint16_t defaultFadeDs();
+uint16_t fastDs();
+uint16_t slowDs();
+String saveSettings(int first, const String names[CHANNELS], uint16_t defaultFadeDs);
+String saveFadeSettings(uint16_t fastDs, uint16_t slowDs, int masterStep);
+String saveConsoleSettings(int handback, int blinks, int blinkGrey, int powerOn = -1);
+
+// Power-up: 0 = preset 1 (Off), 1 = the last preset and master (default).
+// The last preset is saved on each recall; master 2 s after it stops changing.
+int  powerOnMode();
+void loop();                      // call from loop(): saves master when it settles
+
+String json(auth::Role role);
+String rawJson();                 // stage before the output cap, for "Update from stage"     // preset list for the web page
+String settingsJson();            // first channel, names, default fade
+
+}  // namespace presets

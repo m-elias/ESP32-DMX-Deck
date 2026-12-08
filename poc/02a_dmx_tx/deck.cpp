@@ -13,11 +13,11 @@
 //   usb-lib    USB Host Library events
 //   usb-client client events: a device arrived or left -> queue
 //   deck       opens the deck, reads its keys, draws and sends key images,
-//              and acts on presses (same actions as the Scenes page)
+//              and acts on presses (same actions as the Presets page)
 #include "deck.h"
 #include <Preferences.h>
 #include <atomic>
-#include "scenes.h"
+#include "presets.h"
 #include "dmx.h"
 #include "auth.h"
 #include "keys.h"
@@ -31,7 +31,12 @@ static std::atomic<bool> s_brightDirty{true};
 static std::atomic<bool> s_resetAllowed{false};
 static std::atomic<bool> s_locked{false};
 static std::atomic<bool> s_lockHolding{false};
-static std::atomic<bool> s_redrawAll{false};       // key look changed: send all 15 again     // Lock key held, not yet 2 s (deck shows "Hold")
+static std::atomic<bool> s_redrawAll{false};
+// Active preset key held: 2 s saves the stage (master included) into the preset.
+static std::atomic<int>  s_presetHoldKey{-1};       // key being held (its recall waits for release)
+static std::atomic<bool> s_presetHolding{false};    // held long enough to show "Hold"
+static std::atomic<int>  s_savedKey{-1};
+static std::atomic<uint32_t> s_savedAt{0};       // key look changed: send all 15 again     // Lock key held, not yet 2 s (deck shows "Hold")
 
 static void loadBrightness() {
   prefs.begin("deck", false);
@@ -88,24 +93,32 @@ Face faceFor(int k, bool web) {
   const bool lk = s_locked && !web;     // the web page greys these itself, for operators only
   if (k < 8) {
     const int n = k + 1;
-    strlcpy(f.text, scenes::get(n).name, sizeof(f.text));
+    strlcpy(f.text, presets::get(n).name, sizeof(f.text));
+    if (!web && s_presetHolding && s_presetHoldKey == k) { strlcpy(f.text, "Hold\nto save", sizeof(f.text)); f.bg = 0x2ECC71; f.fg = 0x000000; return f; }
+    if (s_savedKey == k && millis() - s_savedAt < 1500) { strlcpy(f.text, "Saved", sizeof(f.text)); f.bg = 0x1E7A46; f.fg = 0xFFFFFF; return f; }
     if (con || lk) { f.bg = 0x101010; f.fg = 0x5A5A5A; }
-    else if (n == scenes::active()) { f.bg = 0x2ECC71; f.fg = 0x000000; }
+    // Changed by hand since it was recalled: the same purple as "Manual" on
+    // the Status key (holding it saves the changes into it).
+    else if (n == presets::active() && presets::manual()) { f.bg = 0x5B3F8C; f.fg = 0xFFFFFF; }
+    else if (n == presets::active()) { f.bg = 0x2ECC71; f.fg = 0x000000; }
     return f;
   }
   f.bg = fnBg(web);
   switch (k) {
     case 8: case 9:
-      snprintf(f.text, sizeof(f.text), "Master %c\n%d%%", k == 8 ? '-' : '+', scenes::master());
+      // "Lights -\n120%": what it changes, and the brightness now
+      if (k == 9 && presets::atMax()) strlcpy(f.text, "Lights +\nmax", sizeof(f.text));
+      else snprintf(f.text, sizeof(f.text), "Lights %c\n%d%%", k == 8 ? '-' : '+', presets::master());
       if (con || lk) f.fg = DIM;
       break;
     case 10: case 11:
-      snprintf(f.text, sizeof(f.text), "Deck %c\n%d%%", k == 10 ? '-' : '+', (int)s_bright);
+      // The deck's own backlight: "Keys -\n50%"
+      snprintf(f.text, sizeof(f.text), "Keys %c\n%d%%", k == 10 ? '-' : '+', (int)s_bright);
       break;
     case 12: {
       char t[12];
-      const int m = scenes::fadeMode();
-      if (m == 1) strlcpy(t, "Scene", sizeof(t)); else fmtDs(t, sizeof(t), m == 0 ? scenes::fastDs() : scenes::slowDs());
+      const int m = presets::fadeMode();
+      if (m == 1) strlcpy(t, "Preset", sizeof(t)); else fmtDs(t, sizeof(t), m == 0 ? presets::fastDs() : presets::slowDs());
       snprintf(f.text, sizeof(f.text), "Fade\n%s", t);
       if (con || lk) f.fg = DIM;
       break;
@@ -124,15 +137,16 @@ Face faceFor(int k, bool web) {
         f.bg = (millis() / 1000) % 2 ? fnBg(web) : 0x1E7A46;   // green 1 s of every 2 s
       }
       else if (con)            { strlcpy(f.text, "Console", sizeof(f.text)); f.bg = 0xB35A00; }
-      else if (scenes::held()) { strlcpy(f.text, "HELD", sizeof(f.text)); f.bg = 0x8A6A00; }
-      else                     { strlcpy(f.text, "Status", sizeof(f.text)); }
+      else if (presets::held()) { strlcpy(f.text, "HELD", sizeof(f.text)); f.bg = 0x8A6A00; }
+      else if (presets::manual()) { strlcpy(f.text, "Manual", sizeof(f.text)); f.bg = 0x5B3F8C; }
+      else                     { strlcpy(f.text, "Ready", sizeof(f.text)); }
       break;
   }
   return f;
 }
 
 // The 15 faces as JSON for the web pages: [["text","#bg","#fg"],...]. The
-// Scenes page draws its keys from these, so it always matches the deck.
+// Presets page draws its keys from these, so it always matches the deck.
 String facesJson() {
   String j = "[";
   char c[24];
@@ -169,7 +183,7 @@ String json() { return "{\"sup\":false}"; }
 #include <freertos/semphr.h>
 #include <mutex>
 #include "keys.h"
-#include "scenes.h"
+#include "presets.h"
 #include "dmx.h"
 
 namespace deck {
@@ -552,10 +566,15 @@ static void onKey(int k) {
   s_presses++; s_lastKey = k;
   const bool con = dmx::mode() == dmx::Mode::Console;
   if (s_locked && !(k == 10 || k == 11 || k == 14)) return;   // locked: only Deck -/+ and Status
-  if (k < 8) scenes::recall(k + 1);                    // ignored while the console is in control
-  else if (k == 8 || k == 9) { if (!con) scenes::masterStep(k == 9 ? 1 : -1); }
+  if (k < 8) {
+    // The active preset (not Off): wait for release, so holding it can save
+    // the stage into it instead. A short press recalls it as usual.
+    if (!con && k > 0 && k + 1 == presets::active()) { s_presetHoldKey = k; return; }
+    presets::recall(k + 1);                               // ignored while the console is in control
+  }
+  else if (k == 8 || k == 9) { if (!con) presets::masterStep(k == 9 ? 1 : -1); }
   else if (k == 10 || k == 11) brightnessStep(k == 11 ? 1 : -1);
-  else if (k == 12) { if (!con) scenes::cycleFadeMode(); }
+  else if (k == 12) { if (!con) presets::cycleFadeMode(); }
   else if (k == 14) auth::approve("on the deck");      // Status key: allow a waiting sign-in
   // 13 Lock: held 2 s, see the deck task
 }
@@ -627,6 +646,27 @@ static void deckTask(void *) {
     } else lockAt = 0;
     s_lockHolding = lockAt && !lockDone;
 
+    // Active preset key: short press = recall again; held 2 s = save what's on
+    // stage (master and any live changes) into it, with master back to 100 %.
+    static uint32_t presetAt = 0;
+    const int hk = s_presetHoldKey;
+    if (hk >= 0) {
+      if (!presetAt) presetAt = millis();
+      const bool down = s_keysDown & (1u << hk);
+      const uint32_t held = millis() - presetAt;
+      s_presetHolding = down && held >= 400;
+      if (down && held >= 2000) {
+        if (dmx::mode() != dmx::Mode::Console && !s_locked) {
+          presets::saveFromStage(hk + 1, "on the deck");
+          s_savedKey = hk; s_savedAt = millis();
+        }
+        s_presetHoldKey = -1; s_presetHolding = false; presetAt = 0;
+      } else if (!down) {
+        presets::recall(hk + 1);
+        s_presetHoldKey = -1; s_presetHolding = false; presetAt = 0;
+      }
+    }
+
     // Polling: ask for the key report over the control channel (HID GET_REPORT, input).
     static uint32_t pollAt = 0;
     if (s_pollKeys && millis() - pollAt >= 25) {
@@ -647,9 +687,9 @@ static void deckTask(void *) {
     // to black and back (one tiny command each way, so all keys at once). Going
     // dark adds no light to a dark room, and shows at any brightness setting.
     const uint32_t hb = dmx::handbacks();
-    if (hb != lastHb) { lastHb = hb; if (scenes::blinks() > 0) { blinkPhase = 0; phaseAt = 0; } }
+    if (hb != lastHb) { lastHb = hb; if (presets::blinks() > 0) { blinkPhase = 0; phaseAt = 0; } }
     if (blinkPhase >= 0 && (!phaseAt || millis() - phaseAt >= BLINK_MS)) {
-      if (phaseAt && ++blinkPhase >= scenes::blinks() * 2) { blinkPhase = -1; s_brightDirty = true; }
+      if (phaseAt && ++blinkPhase >= presets::blinks() * 2) { blinkPhase = -1; s_brightDirty = true; }
       else {
         uint8_t b[32] = { 0x03, 0x08, (uint8_t)(blinkPhase % 2 == 0 ? 0 : (int)s_bright) };
         setFeature(b, 32);

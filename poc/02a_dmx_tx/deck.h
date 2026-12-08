@@ -3,10 +3,10 @@
 //
 // The deck plugs into the S3's USB-C port (the board's USB is a host then;
 // power comes from the shield's 5 V terminal). The 15 keys mirror the
-// Scenes page, in the same order:
+// Presets page, in the same order:
 //
-//   Scene 1  Scene 2  Scene 3  Scene 4  Scene 5
-//   Scene 6  Scene 7  Scene 8  Master-  Master+
+//   Preset 1  Preset 2  Preset 3  Preset 4  Preset 5
+//   Preset 6  Preset 7  Preset 8  Master-  Master+
 //   Deck -   Deck +   Fade     Lock     Status
 //
 // Key images are drawn on the device (keys.cpp) and sent as JPEGs. All USB
@@ -42,7 +42,7 @@ bool resetAllowed();
 void setResetAllowed(bool on);
 
 // Lock: hold the deck's Lock key 2 s to lock or unlock (an admin can also
-// do it on the Scenes page). While locked, scene, Master and Fade keys do
+// do it on the Presets page). While locked, preset, Master and Fade keys do
 // nothing, on the deck and for operators on the web; Deck -/+ and Status
 // still work. Saved, so it survives a restart.
 bool locked();

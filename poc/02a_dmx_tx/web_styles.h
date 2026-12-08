@@ -403,7 +403,7 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
   align-items:center; justify-content:center; text-align:center; padding:4px; box-sizing:border-box;
   font:bold 15px/1.15 system-ui, sans-serif; overflow-wrap:anywhere; overflow:hidden; }
 .key.active { background:#2ecc71; color:#000; }
-/* Scenes page: a copy of the 15-key deck, scaled to the screen */
+/* Presets page: a copy of the 15-key deck, scaled to the screen */
 .deck-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin:0 auto 15px; max-width:640px; }
 .deck { container-type:inline-size; display:grid; grid-template-columns:repeat(5, 1fr); gap:clamp(6px, 2.2vw, 14px);
   max-width:640px; margin:0 auto 15px; padding:clamp(8px, 3vw, 20px); background:#1b1b1b; border-radius:18px;
@@ -417,6 +417,7 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
 .dkey.other { color:#777; font-weight:normal; }
 .dkey.fn { flex-direction:column; color:#ddd; font-weight:normal; }
 .dkey small { display:block; font-weight:bold; color:inherit; font-size:1.15em; margin-top:.2em; }
+.dkey small.t3 { font-weight:normal; font-size:.95em; margin:0; }
 .deck.editing .dkey.fn { opacity:.35; }
 .dkey.other:disabled { cursor:default; }
 a.dkey.other { color:#bbb; }
@@ -431,10 +432,10 @@ a.dkey.other { color:#bbb; }
 .key-btn { border:0; padding:0; background:none; cursor:pointer; border-radius:8px; touch-action:manipulation; }
 .key-btn:active .key { transform:scale(.93); }
 .key-btn:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
-.scene .touch-button:disabled { opacity:1; cursor:default; }   /* the "admin only" placeholder */
-.scene { display:flex; gap:14px; align-items:center; }
-.scene-info { flex:1; min-width:0; }
-.scene-info b { overflow-wrap:anywhere; }
+.preset .touch-button:disabled { opacity:1; cursor:default; }   /* the "admin only" placeholder */
+.preset { display:flex; gap:14px; align-items:center; }
+.preset-info { flex:1; min-width:0; }
+.preset-info b { overflow-wrap:anywhere; }
 .dirty { color:#e67e22; font-size:.8em; }
 .status.warn-box { display:block; background:#e67e22; color:#fff; }
 .names { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:0 12px; }
@@ -481,12 +482,18 @@ input::placeholder { color:#6b778a; }
 .seg { border-color:#3a4658; }
 .seg button { background:#121a26; color:#d5dbe2; }
 .seg button.on { background:var(--accent); color:#fff; }
+/* Unselected choices still look like buttons: a raised slate tile with dividers */
+.seg button { background:#3a4658; color:#e4e8ec; }
+.seg button + button { border-left:1px solid #26303f; }
+.seg button:not(.on):hover { background:#465468; }
+/* Nothing to do: clearly greyed, not just another grey button */
+.touch-button:disabled { opacity:.35; cursor:default; box-shadow:none; transform:none; }
 .toggle-slider { background-color:#4a5567; }
 .info { background:rgba(255,255,255,.08); }
 .deck { background:#0e0e0e; }
 .ed-note { color:#2ecc71; }
 .card { background:#26303f; }
-input[type="text"], input[type="number"], input[type="password"], select, .seg button { background:#1a2230; }
+input[type="text"], input[type="number"], input[type="password"], select { background:#1a2230; }
 .status-item, th, td, .net-list li { border-color:#36414f !important; }
 .touch-button, .stepper button, .seg button.on, .badge, .status.success, .status.error, .status.warn-box { color:var(--on-color); }
 .touch-button svg, .home-btn svg { fill:var(--on-color); }
@@ -532,8 +539,8 @@ select { padding-right:48px; cursor:pointer;
 .card-cols > .nav-card.wide { flex:2 1 420px; }
 .nav-card.wide .nav-menu { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:10px; }
 .nav-card.wide .nav-menu li { margin:0; }
-/* Scenes: the deck keeps a sensible size; the editor sits beside it when there is room */
-.scene-cols { justify-content:center; align-items:flex-start; }
+/* Presets: the deck keeps a sensible size; the editor sits beside it when there is room */
+.preset-cols { justify-content:center; align-items:flex-start; }
 .card-cols > .deck-card { flex:0 1 620px; }
 .card-cols > #editor { flex:1 1 380px; }
 /* A lone button in a card sits centred under the card's title */
@@ -551,6 +558,59 @@ select { padding-right:48px; cursor:pointer;
 .tiles .sig { white-space:normal; flex-wrap:wrap; justify-content:flex-start; }
 .tiles .status-item > *:last-child { margin-left:0; text-align:left; }   /* values sit under their label */
 .stepper { max-width:380px; }                 /* number fields don't need the full card width */
+/* Tab bar: one row, sticks to the top. Short labels on phones. */
+.tabbar { position:sticky; top:0; z-index:8; background:#16202e; border-bottom:1px solid #2c3a4e; }
+.tabbar .tabs { display:flex; max-width:1024px; margin:0 auto; border:1px solid #3a4658; border-radius:8px; overflow:hidden; }
+.tabbar { padding:8px 10px; }
+.tabbar .tabs a { flex:1 1 0; text-align:center; padding:11px 2px; color:#d5dbe2; background:#1a2230; text-decoration:none;
+  font-size:14px; white-space:nowrap; }
+.tabbar .tabs a + a { border-left:1px solid #3a4658; }
+.tabbar .tabs a.on { background:var(--accent-btn); color:var(--on-color); }
+.tabbar .tabs .lg { display:none; }
+@media (min-width:640px) { .tabbar .tabs .lg { display:inline; } .tabbar .tabs .sm { display:none; } .tabbar .tabs a { font-size:16px; } }
+.tabbar .tabs.op { border:0; justify-content:space-between; align-items:center; padding:8px 15px; color:#b8c2cc; font-size:14px; }
+.tabbar .tabs.op a { flex:none; padding:6px 0; border:0; color:#dde2e8; text-decoration:underline; }
+.pinline { max-width:1024px; margin:6px auto 0; padding:0 15px; font-size:13px; color:#b8c2cc; text-align:center;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pinline b { color:#dde2e8; font-weight:600; }
+.pinline .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:1px; }
+.dot.ok { background:#2ecc71; } .dot.mid { background:#f0a030; } .dot.bad { background:#e74c3c; }
+/* Presets page: deck + live faders on the left, editor on the right when wide */
+.container.wide { max-width:1240px; }
+.card-cols > .leftcol { flex:0 1 580px; }
+.preset-cols > #editor { flex:1 1 360px; }
+.leftcol > .modeseg { margin:0; }
+.deck-hint { text-align:center; margin:10px 0 0; }
+.h2note { font-size:.75em; font-weight:400; color:#93a0b3; }
+/* Tabs: on wide screens the labels read like the card titles */
+@media (min-width:900px) { .tabbar .tabs a { font-size:18px; font-weight:600; padding:12px 4px; } }
+/* Operator bar: same look as the tabs */
+.tabbar .tabs.op { border:1px solid #3a4658; padding:0; }
+.tabbar .tabs.op span { flex:1; padding:11px 14px; background:#1a2230; text-align:left; }
+.tabbar .tabs.op a { flex:none; padding:11px 18px; text-decoration:none; border-left:1px solid #3a4658; }
+/* Lights page */
+.banner-slot { margin:0 0 15px; height:42px; }   /* fixed: a banner can never move the cards */
+.banner-slot .status { height:42px; box-sizing:border-box; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.banner-slot .status { margin:0; padding:8px 14px; font-size:16px; line-height:1.4; border:1px solid transparent; }
+.banner-slot .status.ghost { visibility:hidden; display:block; }
+.banner-slot .status + .status { margin-top:8px; }
+.bn-btn { margin:-4px 0 -4px 10px; padding:2px 12px; border-radius:6px; border:1px solid currentColor; background:transparent; color:inherit; font-size:15px; cursor:pointer; }
+.status.pick-box { display:block; background:#b9770e; color:#fff; }
+#deckCard { max-width:640px; margin:0 auto 15px; }
+.toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px 16px; padding:14px; }
+.toolbar .modeseg { flex:0 1 360px; margin:0; }
+.toolbar .tb-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px; }
+.toolbar .touch-button { width:auto; margin:0; min-height:48px; padding:10px 18px; }
+.toolbar .tb-what { color:#dde2e8; text-align:center; }
+.toolbar .tb-what small { display:block; color:#93a0b3; font-size:.85em; }
+.toolbar .ed-note { flex-basis:100%; text-align:center; margin:0; min-height:0; }
+.toolbar .ed-note:empty { display:none; }
+/* Edit mode: amber accents so it never looks like Live */
+.toolbar.edit-mode, #fadersCard.edit-mode, #deckCard.edit-mode { box-shadow:inset 0 0 0 2px #e0a030; }
+.toolbar.edit-mode .modeseg button.on { background:#b9770e; }
+#fadersCard.edit-mode h2 { color:#f0c27b !important; }
+.opt-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px 24px; margin-top:16px;
+  padding-top:14px; border-top:1px solid #3a4658; align-items:start; }
 /* Page text a touch below pure white (deck keys stay white, like the real deck) */
 body, h1, h2 { color:#dde2e8; }
 )rawliteral";
