@@ -911,6 +911,13 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
   <div class="card" id="maxcard">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Channel maximums</h2>
     <p class="hint">The most a channel ever gets, whatever a preset, live fader or Lights + says. For a fixture that's too bright, or to make a lamp last longer. 100 = no limit.</p>
+    <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
+      <div class="form-group" style="margin:0;flex:0 1 200px">
+        <label for="mxAll">Set all to (%)</label>
+        <input type="number" id="mxAll" min="10" max="100" step="5" inputmode="numeric" placeholder="100">
+      </div>
+      <button class="touch-button secondary" style="width:auto;min-height:52px;margin:0" onclick="setAllMax()">Set all</button>
+    </div>
     <div class="names" id="maxes"></div>
     <p class="ed-note" id="maxNote"></p>
   </div>
@@ -1024,6 +1031,12 @@ function showMax(s){
   $('maxes').innerHTML=s.max.map((m,i)=>`<div class="form-group"><label for="mx${i}">${s.names[i]?s.names[i].replace(/</g,'&lt;'):'Ch '+(i+1)}</label>`+
     `<input type="number" class="stepped" id="mx${i}" min="10" max="100" step="5" inputmode="numeric" value="${m}"></div>`).join('');
   for(let i=0;i<16;i++){ $('mx'+i).addEventListener('input',saveMax); $('mx'+i).addEventListener('change',saveMax); }
+}
+function setAllMax(){
+  const v=+$('mxAll').value;
+  if(!(v>=10&&v<=100)){ $('maxNote').textContent='Use 10 to 100.'; return; }
+  for(let i=0;i<16;i++) $('mx'+i).value=v;
+  saveMax();
 }
 let maxT=null;
 function saveMax(){
