@@ -1169,6 +1169,8 @@ const strips=Strips($('faders'),$('layout'),(i,v)=>{
     if(v>cap){ v=cap; strips.set(i,cap); }
     pending[data.settings.first+i]=v; touched[i]=Date.now(); return;
   }
+  // Back at the top on a channel saved past full: it's the saved value again, not a change.
+  if(v>=255&&ed.orig.levels[i]>255){ v=ed.orig.levels[i]; strips.set(i,v); }
   ed.vals[i]=v; checkDirty();
   if($('prev').checked) pending[data.settings.first+i]=v;
 });
