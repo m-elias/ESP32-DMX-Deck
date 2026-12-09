@@ -83,6 +83,9 @@ def handle(route):
         name = FILES[path]
         ctype = "text/css" if name.endswith(".css") else "text/javascript" if name.endswith(".js") else "text/html"
         return route.fulfill(status=200, content_type=ctype, body=(OUT / name).read_text())
+    if path.startswith("/tab-"):
+        icon = HERE / "tab.png"
+        return route.fulfill(status=200, content_type="image/png", body=icon.read_bytes() if icon.exists() else b"")
     if path.startswith("/icon-") or path == "/favicon.ico":
         icon = HERE / "icon.png"
         return route.fulfill(status=200, content_type="image/png", body=icon.read_bytes() if icon.exists() else b"")
