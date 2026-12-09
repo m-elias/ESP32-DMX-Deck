@@ -214,7 +214,7 @@ load(); setInterval(load,2000);
 </script></body></html>)rawliteral";
 
 
-const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware / Backup - " APP_NAME) R"rawliteral(
+const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Update / Backup - " APP_NAME) R"rawliteral(
 <body><div class="container">
   <div id="msg" class="status"></div>
 
@@ -675,7 +675,7 @@ connect();
 
 
 const char RESTORE_JS[] PROGMEM = R"rawliteral(
-// Shared by the Firmware / Backup page and the first-run Setup page.
+// Shared by the Update / Backup page and the first-run Setup page.
 // Restores a backup file by replaying it through the normal settings APIs.
 // ui: {msg(text,ok), note(text), firstRun, setupPw} where setupPw() returns
 // a new admin password (first run, backup without passwords) or null.
@@ -725,7 +725,7 @@ async function restoreBackup(f,ui){
 )rawliteral";
 
 
-// Shared fader strips: DMX Test page and preset editor.
+// Shared fader strips: the Lights page faders and preset editor.
 // Tab bar on every page (admins), operator sign-out bar, and the optional
 // pinned Wi-Fi line (per browser). Loaded with defer by every page.
 const char NAV_JS[] PROGMEM = R"rawliteral(

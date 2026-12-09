@@ -66,7 +66,7 @@ scripts/build.sh poc/02a_dmx_tx feather-s3 v0.9.3
 
 Outputs in `build/`:
 
-- `*-ota.bin`: app only, for updating over Wi-Fi on the Firmware / Backup page. Keeps all settings.
+- `*-ota.bin`: app only, for updating over Wi-Fi on the Update / Backup page. Keeps all settings.
 - `*-usb.bin`: complete flash image (bootloader + partition table + app) to
   write at address `0x0` over USB. Resets all settings.
 
@@ -77,7 +77,7 @@ controller is left free to host the deck).
 ## First flash / full reset over USB
 
 > USB flashing the `-usb.bin` writes the whole flash, so it **resets all
-> settings**. For normal updates use the Firmware / Backup page.
+> settings**. For normal updates use the Update / Backup page.
 
 Use Chrome or Edge on a computer, with the 5 V supply disconnected:
 
@@ -135,7 +135,8 @@ Keys -   Keys +   Fade     Lock     Ready
 channel names, accent colour, Stream Deck brightness limit, factory reset.
 
 **Lights page:** the deck's 15 keys, live faders and the preset editor.
-Admins get a tab bar: Lights, Settings, Network, Firmware, Users, Diagnostics.
+Admins get a tab bar: Lights, Settings, Network, Update / Backup, Users, Diagnostics
+(Net, Update and Diag on phones).
 
 **Diagnostics** (admin): DMX output and console signal, firmware and memory,
 Stream Deck status and USB log.
@@ -161,7 +162,7 @@ to clear passwords, 30 s for a factory reset.)
 
 ## Updates and backups
 
-**Firmware / Backup** page:
+**Update / Backup** page:
 
 - **Install an update:** choose the `-ota.bin` file. The device restarts into
   it and confirms it after 30 s of normal running; if it crashes before

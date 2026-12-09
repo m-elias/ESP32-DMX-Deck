@@ -271,10 +271,6 @@ static void addDmxRoutes() {
   // The test faders start at the presets' first channel; the DMX Test page
   // resets them to it each time it opens (a change there is just for that visit).
   server.on("/diagnostics", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", DMX_PAGE, false); });
-  // Old page addresses (before the tabs were renamed), for bookmarks.
-  server.on("/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { redirect(r, "/diagnostics"); });
-  server.on("/firmware", HTTP_GET, [](AsyncWebServerRequest *r) { redirect(r, "/update"); });
-  server.on("/presets", HTTP_GET, [](AsyncWebServerRequest *r) { redirect(r, "/"); });
   server.on("/api/dmx/output", HTTP_POST, [](AsyncWebServerRequest *r) {
     dmx::setOutput(formArg(r, "on") == "1"); sendJson(r, dmxJson());
   });
