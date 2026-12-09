@@ -1,2 +1,0 @@
-thingplus
-feather-s3

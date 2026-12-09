@@ -512,6 +512,11 @@ select { padding-right:48px; cursor:pointer;
 /* A column of cards inside a row (e.g. two short cards beside a tall one) */
 .card-cols > .col { flex:1 1 300px; display:flex; flex-direction:column; gap:15px; min-width:0; }
 .card-cols > .col > .card { margin:0; flex:1 1 auto; }
+/* Cards keep their own height (no stretching to the tallest in the row). */
+.card-cols.top { align-items:flex-start; }
+.card-cols.top > .col > .card { flex:none; }
+/* Phones: the danger card (factory reset) goes last. */
+@media (max-width:639px) { .card-cols.top > .col { display:contents; } .card-cols.top > .col > .card { flex:1 1 100%; } .card-cols.top #device { order:9; } }
 /* Home: the navigation buttons sit in cards; Configuration gets two columns when wide */
 /* Presets: the deck keeps a sensible size; the editor sits beside it when there is room */
 .preset-cols { justify-content:center; align-items:flex-start; }

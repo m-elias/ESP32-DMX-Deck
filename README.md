@@ -9,6 +9,13 @@ When the console is switched on, the box detects its DMX at once and steps
 aside (listen-only). When the console goes quiet, the box takes over again,
 holding the console's last look by default.
 
+<p align="center">
+  <img src="docs/lights-desktop.png" alt="Lights page on a desktop" width="640">
+  <img src="docs/lights-phone.png" alt="Lights page on a phone" width="200">
+</p>
+
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
 ## Hardware
 
 | Part | Notes |
@@ -21,8 +28,10 @@ holding the console's last look by default.
 Any ESP32-S3 board with USB host capability will likely work, with pin
 changes in `dmx.cpp`.
 
-**Without a Stream Deck:** the firmware also builds for the original
-[SparkFun ESP32 Thing Plus (micro-USB, WRL-15663)](https://www.sparkfun.com/sparkfun-thing-plus-esp32-wroom-micro-b.html). Everything works except the deck:
+**Without a Stream Deck:** the `esp32` build runs on any original ESP32 board
+with 4 MB or more flash, wired to the shield like the
+[SparkFun ESP32 Thing Plus (micro-USB, WRL-15663)](https://www.sparkfun.com/sparkfun-thing-plus-esp32-wroom-micro-b.html)
+(DMX RX GPIO16, TX GPIO17, EN GPIO21; status LED GPIO13). Everything works except the deck:
 presets run from the web page.
 
 **Possible future upgrade, wired Ethernet** (not supported in the firmware yet):
@@ -46,12 +55,12 @@ and take the wing above it. The wing's RJ45 jack is too tall to go under the Fea
 ## Repository layout
 
 ```
-poc/          Sketches, one per development stage. The current firmware is
-              poc/02a_dmx_tx (01c_login has the reusable Wi-Fi / update /
-              sign-in core; project names are in app_config.h)
+dmx-deck/     The firmware (one Arduino sketch; project names are in app_config.h)
+build/        Build output from scripts/build.sh (not in git)
+docs/         Screenshots for this README
 tools/preview Screenshot the web pages with sample data (see its README)
 scripts/      build.sh, pinned core version, library list
-.github/      CI: builds every sketch, publishes releases on v* tags
+.github/      CI: builds both boards, publishes releases on v* tags
 ```
 
 ## Building
@@ -61,7 +70,7 @@ ESP32 core version in `scripts/core-version.txt` and the libraries in
 `scripts/libraries.txt`.
 
 ```
-scripts/build.sh poc/02a_dmx_tx feather-s3 v0.9.3
+scripts/build.sh feather-s3 v0.10.8
 ```
 
 Outputs in `build/`:
@@ -82,9 +91,9 @@ controller is left free to host the deck).
 Use Chrome or Edge on a computer, with the 5 V supply disconnected:
 
 1. **Feather S3:** hold **BOOT**, tap **RESET**, release BOOT to put it in download mode.
-   The Thing Plus switches by itself (its USB-serial chip does it), so skip this step there.
+   Most ESP32 boards with a USB-serial chip (e.g. the Thing Plus) switch by themselves, so skip this step there.
 2. Open [ESP Tool (esptool-js)](https://espressif.github.io/esptool-js/), click **Connect** and pick the board's port.
-   The log should say **ESP32-S3** (Feather) or **ESP32-D0WD** (Thing Plus).
+   The log should say **ESP32-S3** (Feather) or **ESP32** (e.g. ESP32-D0WD on the Thing Plus).
 3. Add the `*-usb.bin` file for that board at address `0x0` and click **Program**.
 4. When it finishes, press the board's **RESET** button (or unplug and replug USB) so it
    leaves download mode and starts the new firmware.
@@ -189,8 +198,8 @@ firmware doesn't know is ignored; a setting it has never saved uses its default.
 1. Web UI, Wi-Fi, updates over Wi-Fi, settings, sign-in ✅
 2. DMX send/listen, automatic console hand-off, presets and fades ✅
 3. Stream Deck over USB host on the ESP32-S3 ✅
-4. Lock key, venue testing ← **now**
-5. Soak test, enclosure
+4. Lock key, soft start, channel maximums, undo ✅
+5. Venue testing and soak test ← **now**, then v1.0
 
 ## Licence
 
