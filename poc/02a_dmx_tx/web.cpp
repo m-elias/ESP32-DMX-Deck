@@ -43,7 +43,33 @@ void loop() {
   if (s_factoryResetAt && (int32_t)(millis() - s_factoryResetAt) >= 0) settings::factoryReset();
 }
 
+// Changes with every new home-screen icon (see the icon section). Pages carry
+// it on their icon links in place of ICONVER0, so a browser that kept an old
+// icon (Firefox keeps them for good) fetches the new one.
+static uint32_t s_iconVer = 1;
+
 static void sendProgmem(AsyncWebServerRequest *req, const char *type, const char *data, bool cache) {
+  if (!strcmp(type, "text/html") && strstr(data, "ICONVER0")) {
+    // Same length in and out, so the page streams straight from flash.
+    struct Patch { const char *data; size_t len; size_t at[4]; int n; char ver[9]; };
+    auto p = std::make_shared<Patch>();
+    p->data = data; p->len = strlen(data); p->n = 0;
+    snprintf(p->ver, sizeof(p->ver), "%08lu", (unsigned long)(s_iconVer % 100000000UL));
+    for (const char *f = strstr(data, "ICONVER0"); f && p->n < 4; f = strstr(f + 8, "ICONVER0")) p->at[p->n++] = f - data;
+    AsyncWebServerResponse *r = req->beginResponse(type, p->len, [p](uint8_t *buf, size_t maxLen, size_t index) -> size_t {
+      const size_t n = std::min(maxLen, p->len - index);
+      memcpy(buf, p->data + index, n);
+      for (int t = 0; t < p->n; t++)
+        for (int k = 0; k < 8; k++) {
+          const size_t pos = p->at[t] + k;
+          if (pos >= index && pos < index + n) buf[pos - index] = p->ver[k];
+        }
+      return n;
+    });
+    r->addHeader("Cache-Control", cache ? "max-age=86400" : "no-store");
+    req->send(r);
+    return;
+  }
   AsyncWebServerResponse *r = req->beginResponse(200, type, (const uint8_t *)data, strlen_P(data));
   r->addHeader("Cache-Control", cache ? "max-age=86400" : "no-store");
   req->send(r);
@@ -311,7 +337,7 @@ static void addAppearanceRoutes() {
 
 // ---- home-screen icon and app manifest ------------------------------------------
 // The default icons are built in; Settings > Appearance can replace them with
-// one picture (the browser makes 192 and 180 px PNGs), kept in LittleFS. The
+// one picture (the browser makes a 512 px JPEG and a 180 px PNG), kept in LittleFS. The
 // icons are also offered as "maskable": phones cut them to their own shape
 // (circle, squircle...), so the picture should keep its subject in the middle
 // 80% (the Settings preview shows the shapes).
@@ -320,15 +346,19 @@ static bool s_fs = false;
 static String s_iconErr;
 static File s_iconFile;
 static AsyncWebServerRequest *s_iconReq = nullptr;   // the upload in progress
-// Changes with every new icon. It goes on the icon addresses in the manifest,
-// so a phone adding the page to its home screen fetches the new picture.
-static uint32_t s_iconVer = 1;
+// s_iconVer (declared at the top) goes on the icon addresses in the manifest
+// and the pages, so a phone adding the page to its home screen fetches the new
+// picture instead of one it kept from before.
 static void bumpIconVer() { s_iconVer++; uiPrefs.putUInt("iconv", s_iconVer); }
-static bool customIcon() { return s_fs && LittleFS.exists("/icon-192.png") && LittleFS.exists("/icon-180.png"); }
+// A custom icon is two files: icon-512.jpg (Android wants a large icon for
+// home-screen shortcuts; JPEG keeps it small) and icon-180.png (iPhones, and
+// the small icon links).
+static bool customIcon() { return s_fs && LittleFS.exists("/icon-512.jpg") && LittleFS.exists("/icon-180.png"); }
 
 static void sendIcon(AsyncWebServerRequest *r, const char *file, const uint8_t *def, size_t len) {
+  const bool jpg = String(file).endsWith(".jpg");
   AsyncWebServerResponse *res = customIcon()
-      ? r->beginResponse(LittleFS, file, "image/png")
+      ? r->beginResponse(LittleFS, file, jpg ? "image/jpeg" : "image/png")
       : r->beginResponse(200, "image/png", def, len);
   res->addHeader("Cache-Control", "no-cache");
   r->send(res);
@@ -339,8 +369,8 @@ static String manifestJson() {
   String j = "{\"name\":\"" APP_NAME "\",\"short_name\":\"" APP_NAME "\",\"start_url\":\"/\",\"display\":\"standalone\","
              "\"background_color\":\"#1e3c72\",\"theme_color\":\"#1e3c72\",\"icons\":[";
   if (customIcon())
-    j += "{\"src\":\"/icon-192.png?v=" + v + "\",\"sizes\":\"192x192\",\"type\":\"image/png\",\"purpose\":\"any\"},"
-         "{\"src\":\"/icon-192.png?v=" + v + "\",\"sizes\":\"192x192\",\"type\":\"image/png\",\"purpose\":\"maskable\"}";
+    j += "{\"src\":\"/icon-512.jpg?v=" + v + "\",\"sizes\":\"512x512\",\"type\":\"image/jpeg\",\"purpose\":\"any\"},"
+         "{\"src\":\"/icon-512.jpg?v=" + v + "\",\"sizes\":\"512x512\",\"type\":\"image/jpeg\",\"purpose\":\"maskable\"}";
   else
     j += "{\"src\":\"/icon-192.png?v=" + v + "\",\"sizes\":\"192x192\",\"type\":\"image/png\"},"
          "{\"src\":\"/icon-512.png?v=" + v + "\",\"sizes\":\"512x512\",\"type\":\"image/png\"},"
@@ -353,8 +383,11 @@ static void addIconRoutes() {
   s_iconVer = uiPrefs.getUInt("iconv", 1);
   if (!s_fs) Serial.println("LittleFS not available: custom icon off");
   server.on("/icon-180.png", HTTP_GET, [](AsyncWebServerRequest *r) { sendIcon(r, "/icon-180.png", ICON_180, ICON_180_LEN); });
-  server.on("/icon-192.png", HTTP_GET, [](AsyncWebServerRequest *r) { sendIcon(r, "/icon-192.png", ICON_192, ICON_192_LEN); });
-  server.on("/icon-512.png", HTTP_GET, [](AsyncWebServerRequest *r) { sendIcon(r, "/icon-192.png", ICON_512, ICON_512_LEN); });
+  server.on("/icon-192.png", HTTP_GET, [](AsyncWebServerRequest *r) { sendIcon(r, "/icon-180.png", ICON_192, ICON_192_LEN); });
+  server.on("/icon-512.png", HTTP_GET, [](AsyncWebServerRequest *r) { sendIcon(r, "/icon-512.jpg", ICON_512, ICON_512_LEN); });
+  server.on("/icon-512.jpg", HTTP_GET, [](AsyncWebServerRequest *r) {
+    if (customIcon()) sendIcon(r, "/icon-512.jpg", nullptr, 0); else r->redirect("/icon-512.png");
+  });
   server.on("/favicon.ico", HTTP_GET, [](AsyncWebServerRequest *r) { sendIcon(r, "/icon-180.png", ICON_180, ICON_180_LEN); });
   server.on("/manifest.json", HTTP_GET, [](AsyncWebServerRequest *r) {
     AsyncWebServerResponse *res = r->beginResponse(200, "application/manifest+json", manifestJson());
@@ -362,18 +395,18 @@ static void addIconRoutes() {
     r->send(res);
   });
   server.on("/api/settings/icon/default", HTTP_POST, [](AsyncWebServerRequest *r) {
-    if (s_fs) { LittleFS.remove("/icon-192.png"); LittleFS.remove("/icon-180.png"); }
+    if (s_fs) for (const char *f : {"/icon-512.jpg", "/icon-180.png"}) LittleFS.remove(f);
     bumpIconVer();
     r->send(200, "text/plain", "ok");
   });
-  // Upload: two files, icon-192.png and icon-180.png, in one form. The old
+  // Upload: two files, icon-512.jpg and icon-180.png, in one form. The old
   // icon is removed first, so a failed upload leaves the built-in one.
   server.on("/api/settings/icon", HTTP_POST,
     [](AsyncWebServerRequest *r) {
       s_iconReq = nullptr;
       if (s_iconFile) s_iconFile.close();
       if (s_iconErr.length()) {
-        if (s_fs) { LittleFS.remove("/icon-192.png"); LittleFS.remove("/icon-180.png"); }
+        if (s_fs) { LittleFS.remove("/icon-512.jpg"); LittleFS.remove("/icon-180.png"); }
         r->send(400, "text/plain", s_iconErr);
       }
       else if (!customIcon()) r->send(400, "text/plain", "Both icon sizes are needed.");
@@ -385,16 +418,16 @@ static void addIconRoutes() {
         s_iconErr = "";
         if (auth::roleOf(r) != auth::Role::Admin) s_iconErr = "Admin sign-in needed.";
         else if (!s_fs) s_iconErr = "No room for files on this device.";
-        else { LittleFS.remove("/icon-192.png"); LittleFS.remove("/icon-180.png"); }
+        else for (const char *f : {"/icon-512.jpg", "/icon-180.png"}) LittleFS.remove(f);
       }
       if (s_iconErr.length()) return;                // the rest of a failed upload is ignored
       if (index == 0) {
         if (s_iconFile) s_iconFile.close();
-        if (filename != "icon-192.png" && filename != "icon-180.png") s_iconErr = "Unexpected file " + filename;
+        if (filename != "icon-512.jpg" && filename != "icon-180.png") s_iconErr = "Unexpected file " + filename;
         else if (!(s_iconFile = LittleFS.open("/" + filename, "w"))) s_iconErr = "Couldn't save " + filename;
         if (s_iconErr.length()) return;
       }
-      if (index + len > 48 * 1024) { s_iconErr = "That picture makes too big a file. Try a simpler picture."; s_iconFile.close(); LittleFS.remove("/" + filename); return; }
+      if (index + len > 72 * 1024) { s_iconErr = "That picture makes too big a file. Try a simpler picture."; s_iconFile.close(); LittleFS.remove("/" + filename); return; }
       if (len && s_iconFile.write(data, len) != len) { s_iconErr = "Ran out of room saving " + filename; s_iconFile.close(); LittleFS.remove("/" + filename); return; }
       if (final) s_iconFile.close();
     });

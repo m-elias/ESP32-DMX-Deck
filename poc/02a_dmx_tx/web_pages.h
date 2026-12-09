@@ -14,8 +14,8 @@
   "<meta name='viewport' content='width=device-width, initial-scale=1.0'>" \
   "<meta name='apple-mobile-web-app-capable' content='yes'><meta name='mobile-web-app-capable' content='yes'>" \
   "<meta name='apple-mobile-web-app-title' content='" APP_NAME "'>" \
-  "<link rel='manifest' href='/manifest.json'><link rel='apple-touch-icon' href='/icon-180.png'>" \
-  "<link rel='icon' type='image/png' href='/icon-192.png'>" \
+  "<link rel='manifest' href='/manifest.json'><link rel='apple-touch-icon' href='/icon-180.png?v=ICONVER0'>" \
+  "<link rel='icon' type='image/png' href='/icon-192.png?v=ICONVER0'>" \
   "<title>" title "</title><link rel='stylesheet' href='/touch.css?v=" FW_VERSION "'>" \
   "<link rel='stylesheet' href='/theme.css'>" \
   "<script src='/nav.js?v=" FW_VERSION "' defer></script>" \
@@ -1117,7 +1117,10 @@ function drawIcon(){ if(iconImg) showIcon(iconTo(192).toDataURL(),'New icon (not
 async function saveIcon(){
   const blob=(c)=>new Promise(res=>c.toBlob(res,'image/png'));
   const fd=new FormData();
-  fd.append('icon-192',await blob(iconTo(192)),'icon-192.png');
+  // Android wants a large icon for shortcuts; JPEG keeps it small for the device's file space.
+  let big=null;
+  for(const q of [0.92,0.85,0.75,0.6]){ big=await new Promise(res=>iconTo(512).toBlob(res,'image/jpeg',q)); if(big.size<64*1024) break; }
+  fd.append('icon-512',big,'icon-512.jpg');
   fd.append('icon-180',await blob(iconTo(180)),'icon-180.png');
   const r=await fetch('/api/settings/icon',{method:'POST',body:fd});
   if(!r.ok){ msg(await r.text(),false); return; }
