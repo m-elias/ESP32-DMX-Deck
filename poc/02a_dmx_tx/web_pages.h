@@ -12,7 +12,10 @@
 #define PAGE_HEAD(title) \
   "<!DOCTYPE html><html><head><meta charset='UTF-8'>" \
   "<meta name='viewport' content='width=device-width, initial-scale=1.0'>" \
-  "<meta name='apple-mobile-web-app-capable' content='yes'>" \
+  "<meta name='apple-mobile-web-app-capable' content='yes'><meta name='mobile-web-app-capable' content='yes'>" \
+  "<meta name='apple-mobile-web-app-title' content='" APP_NAME "'>" \
+  "<link rel='manifest' href='/manifest.json'><link rel='apple-touch-icon' href='/icon-180.png'>" \
+  "<link rel='icon' type='image/png' href='/icon-192.png'>" \
   "<title>" title "</title><link rel='stylesheet' href='/touch.css?v=" FW_VERSION "'>" \
   "<link rel='stylesheet' href='/theme.css'>" \
   "<script src='/nav.js?v=" FW_VERSION "' defer></script>" \
@@ -935,6 +938,23 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <button class="touch-button" onclick="saveAccent()">Save colour</button>
       <button class="touch-button secondary" onclick="resetAccent()">Default</button>
     </div>
+    <h3 class="sub">Home-screen icon</h3>
+    <div class="row" id="iconShapes" style="gap:14px;align-items:center;flex-wrap:wrap">
+      <img src="/icon-192.png" alt="" style="width:64px;height:64px;border-radius:22%;flex:none">
+      <img src="/icon-192.png" alt="" style="width:64px;height:64px;border-radius:34%;flex:none">
+      <img src="/icon-192.png" alt="" style="width:64px;height:64px;border-radius:50%;flex:none">
+    </div>
+    <p class="hint" id="iconHint">Shown when a phone adds this page to its home screen. Phones cut it to their own shape (as above), so keep what matters in the middle.</p>
+    <div class="form-group" style="margin-top:10px">
+      <input type="file" id="iconFile" accept="image/*" onchange="pickIcon()">
+      <p class="hint">Any square-ish picture; it's cropped to a square. Fill the whole square with a background (transparent parts get the colour below) and keep the subject inside the middle 80%.</p>
+    </div>
+    <div class="status-item"><span>Background</span>
+      <input type="color" id="iconBg" value="#ffffff" style="width:72px;height:44px;border:0;background:none;padding:0" oninput="drawIcon()"></div>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="touch-button" id="iconSave" onclick="saveIcon()" disabled>Save icon</button>
+      <button class="touch-button secondary" onclick="defaultIcon()">Default icon</button>
+    </div>
   </div>
   <div class="card" id="deckcard">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Stream Deck</h2>
@@ -1076,6 +1096,39 @@ async function saveAccent(){
   msg(r.ok?'Accent colour saved.':await r.text(),r.ok);
 }
 function resetAccent(){ $('accent').value=accentDefault; $('accentHex').value=accentDefault; previewAccent(); saveAccent(); }
+let iconImg=null;
+function pickIcon(){
+  const f=$('iconFile').files[0]; if(!f) return;
+  const img=new Image();
+  img.onload=()=>{ iconImg=img; drawIcon(); $('iconSave').disabled=false; };
+  img.onerror=()=>msg('That file isn\'t a picture this browser can read.',false);
+  img.src=URL.createObjectURL(f);
+}
+function iconTo(size){
+  const c=document.createElement('canvas'); c.width=c.height=size;
+  const g=c.getContext('2d');
+  g.fillStyle=$('iconBg').value; g.fillRect(0,0,size,size);
+  const s=Math.min(iconImg.width,iconImg.height);
+  g.drawImage(iconImg,(iconImg.width-s)/2,(iconImg.height-s)/2,s,s,0,0,size,size);
+  return c;
+}
+function showIcon(url,note){ $('iconShapes').querySelectorAll('img').forEach(i=>i.src=url); $('iconHint').textContent=note; }
+function drawIcon(){ if(iconImg) showIcon(iconTo(192).toDataURL(),'New icon (not saved yet), as rounded-square, squircle and round phones would cut it.'); }
+async function saveIcon(){
+  const blob=(c)=>new Promise(res=>c.toBlob(res,'image/png'));
+  const fd=new FormData();
+  fd.append('icon-192',await blob(iconTo(192)),'icon-192.png');
+  fd.append('icon-180',await blob(iconTo(180)),'icon-180.png');
+  const r=await fetch('/api/settings/icon',{method:'POST',body:fd});
+  if(!r.ok){ msg(await r.text(),false); return; }
+  msg('Icon saved. Remove the old home-screen icon and add the page again to see it.',true);
+  showIcon('/icon-192.png?'+Date.now(),'Saved. Phones cut it to their own shape (as above).'); $('iconSave').disabled=true;
+}
+async function defaultIcon(){
+  const r=await fetch('/api/settings/icon/default',{method:'POST'});
+  msg(r.ok?'Back to the built-in icon.':await r.text(),r.ok);
+  showIcon('/icon-192.png?'+Date.now(),'Built-in icon.');
+}
 loadAccent();
 </script></body></html>)rawliteral";
 
