@@ -1,0 +1,46 @@
+# Changelog
+
+Updates over Wi-Fi keep all settings unless a version says otherwise.
+
+## v0.10.8
+- Firmware moved to `firmware/`; build files are named `dmx-deck-<board>-<version>`.
+- Settings: Accent colour, Home-screen icon and Password reset from the deck each
+  get their own card; cards keep their own height; on phones, Factory reset comes last.
+
+## v0.10.7
+- Tabs: Network (Net on phones) and Update / Backup (Update on phones).
+- Page addresses match the tabs: `/update`, `/diagnostics`, `/lights`.
+
+## v0.10.6
+- Browser-tab icon: a single light beam on a transparent background, separate
+  from the home-screen icon.
+
+## v0.10.5
+- Built-in home-screen icon: three spotlights on navy.
+
+## v0.10.4
+- The pinned Wi-Fi line shows the firmware version; its text shrinks a little
+  on narrow phones so it fits.
+
+## v0.10.3
+- Home-screen icon: built-in icon, web app manifest, and your own icon from
+  Settings > Appearance (kept as a 512 px JPEG and a 180 px PNG for Android and
+  iPhone shortcuts; Firefox picks up a changed icon).
+
+## v0.10.0 – v0.10.2
+- Soft start: channels coming up from dark ease in and take at least 0.5 s.
+- Channel maximums: a per-channel cap (10–100 %) with Set all; presets, live
+  faders and Lights + respect it; included in backups.
+- Undo the last preset save: web button until the next save; on the deck, hold
+  the just-saved key again within 30 s with nothing changed.
+- Clean-up: view-only status and the old DMX Test tools removed.
+- Editor fixes: a fader back at its saved value doesn't count as a change; live
+  faders stop cleanly at the channel maximum.
+
+## v0.9.9 and earlier
+- Wi-Fi with setup hotspot, updates over Wi-Fi with rollback, admin and
+  operator sign-in (password or approval at the deck), backups.
+- DMX send and listen with automatic console hand-off, 8 presets with fades,
+  Lights −/+ past 100 %, live faders and preset editor on the Lights page.
+- Stream Deck MK.2 on the ESP32-S3 Feather: preset keys, hold to save, Lock,
+  Status, deck brightness.

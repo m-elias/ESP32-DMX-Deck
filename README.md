@@ -9,6 +9,13 @@ When the console is switched on, the box detects its DMX at once and steps
 aside (listen-only). When the console goes quiet, the box takes over again,
 holding the console's last look by default.
 
+<p align="center">
+  <img src="docs/lights-desktop.png" alt="Lights page on a desktop" width="640">
+  <img src="docs/lights-phone.png" alt="Lights page on a phone" width="200">
+</p>
+
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
 ## Hardware
 
 | Part | Notes |
@@ -46,12 +53,11 @@ and take the wing above it. The wing's RJ45 jack is too tall to go under the Fea
 ## Repository layout
 
 ```
-poc/          Sketches, one per development stage. The current firmware is
-              poc/02a_dmx_tx (01c_login has the reusable Wi-Fi / update /
-              sign-in core; project names are in app_config.h)
+firmware/     The firmware (one Arduino sketch; project names are in app_config.h)
+docs/         Screenshots for this README
 tools/preview Screenshot the web pages with sample data (see its README)
 scripts/      build.sh, pinned core version, library list
-.github/      CI: builds every sketch, publishes releases on v* tags
+.github/      CI: builds both boards, publishes releases on v* tags
 ```
 
 ## Building
@@ -61,7 +67,7 @@ ESP32 core version in `scripts/core-version.txt` and the libraries in
 `scripts/libraries.txt`.
 
 ```
-scripts/build.sh poc/02a_dmx_tx feather-s3 v0.9.3
+scripts/build.sh feather-s3 v0.10.8
 ```
 
 Outputs in `build/`:
@@ -189,8 +195,8 @@ firmware doesn't know is ignored; a setting it has never saved uses its default.
 1. Web UI, Wi-Fi, updates over Wi-Fi, settings, sign-in ✅
 2. DMX send/listen, automatic console hand-off, presets and fades ✅
 3. Stream Deck over USB host on the ESP32-S3 ✅
-4. Lock key, venue testing ← **now**
-5. Soak test, enclosure
+4. Lock key, soft start, channel maximums, undo ✅
+5. Venue testing and soak test ← **now**, then v1.0
 
 ## Licence
 
