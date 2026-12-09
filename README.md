@@ -18,11 +18,8 @@ holding the console's last look by default.
 | [Elgato Stream Deck MK.2](https://www.elgato.com/us/en/p/stream-deck-mk2-black) | 15 LCD keys, into the Feather's USB-C port (the deck's own USB-C cable works) |
 | 5 V supply, **2 A or more** | Into the shield's 5 V screw terminal; powers the board and the deck. 1.2 A is not enough |
 
-Another ESP32-S3 board should work too (pins are set in `dmx.cpp`), as long
-as its USB port is wired to the S3's own USB (not a USB-to-serial chip) and
-5 V reaches the port's VBUS pin to power the deck. The connector type doesn't
-matter: use whatever cable fits, e.g. USB-A to USB-C, or an OTG adapter on
-micro-USB.
+Any ESP32-S3 board with USB host capability will likely work, with pin
+changes in `dmx.cpp`.
 
 **Without a Stream Deck:** the firmware also builds for the original
 [SparkFun ESP32 Thing Plus (micro-USB, WRL-15663)](https://www.sparkfun.com/sparkfun-thing-plus-esp32-wroom-micro-b.html). Everything works except the deck:
