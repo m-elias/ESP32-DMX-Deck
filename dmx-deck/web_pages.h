@@ -528,7 +528,7 @@ const char USERS_PAGE[] PROGMEM = PAGE_HEAD("Users - " APP_NAME) R"rawliteral(
       <input type="password" id="nw2" maxlength="64" autocomplete="new-password"></div>
     <button class="touch-button" onclick="setAdmin()">Change admin password</button>
   </div>
-  <div class="info"><p>Forgot the admin password? If <a href="/settings#deckcard" style="color:inherit;text-decoration:underline">Settings &gt; Stream Deck</a> allows it, hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, for about 15 seconds. Otherwise: re-flash over USB and restore a backup.</p></div>
+  <div class="info"><p>Forgot the admin password? If <a href="/settings#deckreset" style="color:inherit;text-decoration:underline">Settings &gt; Password reset from the deck</a> allows it, hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, for about 15 seconds. Otherwise: re-flash over USB and restore a backup.</p></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -927,10 +927,11 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <div class="names" id="maxes"></div>
     <p class="ed-note" id="maxNote"></p>
   </div>
-  <div class="card-cols">
+  <div class="card-cols top">
+  <div class="col">
   <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Appearance</h2>
-    <div class="status-item"><span>Accent colour</span>
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Accent colour</h2>
+    <div class="status-item"><span>Colour</span>
       <input type="color" id="accent" style="width:72px;height:44px;border:0;background:none;padding:0" oninput="pickAccent()"></div>
     <div class="form-group">
       <label for="accentHex">Hex code</label>
@@ -941,7 +942,15 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <button class="touch-button" onclick="saveAccent()">Save colour</button>
       <button class="touch-button secondary" onclick="resetAccent()">Default</button>
     </div>
-    <h3 class="sub">Home-screen icon</h3>
+  </div>
+  <div class="card" id="device">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Device</h2>
+    <p class="hint">Factory reset erases every setting: Wi-Fi, device name, passwords, sign-ins, presets and channel names. The firmware stays. The device restarts with its open setup hotspot.</p>
+    <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
+  </div>
+  </div>
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Home-screen icon</h2>
     <div class="row" id="iconShapes" style="gap:14px;align-items:center;flex-wrap:wrap">
       <img src="/icon-192.png" alt="" style="width:64px;height:64px;border-radius:22%;flex:none">
       <img src="/icon-192.png" alt="" style="width:64px;height:64px;border-radius:34%;flex:none">
@@ -959,6 +968,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <button class="touch-button secondary" onclick="defaultIcon()">Default icon</button>
     </div>
   </div>
+  <div class="col">
   <div class="card" id="deckcard">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Stream Deck</h2>
     <div class="form-group">
@@ -972,14 +982,13 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <p class="hint">Draws coloured keys as a rounded tile so the colour follows the rounded keycap. 0 = square. Default 10.</p>
     </div>
     <p class="ed-note" id="deckNote"></p>
-    <div class="status-item" style="margin-top:14px"><span>Allow password reset from the deck</span>
+  </div>
+  <div class="card" id="deckreset">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Password reset from the deck</h2>
+    <div class="status-item"><span>Allowed</span>
       <label class="toggle-switch"><input type="checkbox" id="deckReset" onchange="setDeckReset()"><span class="toggle-slider"></span></label></div>
     <p class="hint">For a forgotten admin password: hold <b>Lock</b> and <b>Status</b> on the deck while switching the device on, and keep holding about 15 seconds. Clears the passwords and signs everyone out; Wi-Fi, presets and settings stay. Off (the default): re-flash over USB and restore a backup instead.</p>
   </div>
-  <div class="card" id="device">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Device</h2>
-    <p class="hint">Factory reset erases every setting: Wi-Fi, device name, passwords, sign-ins, presets and channel names. The firmware stays. The device restarts with its open setup hotspot.</p>
-    <button class="touch-button danger" onclick="factoryReset()">Factory reset…</button>
   </div>
   </div>
   </div>

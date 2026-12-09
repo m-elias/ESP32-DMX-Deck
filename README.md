@@ -53,7 +53,8 @@ and take the wing above it. The wing's RJ45 jack is too tall to go under the Fea
 ## Repository layout
 
 ```
-firmware/     The firmware (one Arduino sketch; project names are in app_config.h)
+dmx-deck/     The firmware (one Arduino sketch; project names are in app_config.h)
+build/        Build output from scripts/build.sh (not in git)
 docs/         Screenshots for this README
 tools/preview Screenshot the web pages with sample data (see its README)
 scripts/      build.sh, pinned core version, library list

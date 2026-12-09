@@ -1,5 +1,4 @@
-# Builds every sketch under poc/ (and firmware/ once it exists) for each board
-# listed in that sketch's boards.txt. Binaries are attached to the run as
+# Builds the firmware for each board listed in dmx-deck/boards.txt. Binaries are attached to the run as
 # artifacts; pushing a tag like v0.1.0 also publishes them as a GitHub Release.
 name: build
 
@@ -40,15 +39,12 @@ jobs:
             grep -v '^#' scripts/libraries.txt | grep -v '^$' | while read -r lib; do arduino-cli lib install "$lib"; done
           fi
 
-      - name: Build all sketches
+      - name: Build the firmware
         run: |
           VERSION="$(git describe --tags --always --dirty)"
-          for dir in poc/*/ firmware/*/; do
-            [ -f "$dir/boards.txt" ] || continue
-            while read -r board; do
-              [ -n "$board" ] && scripts/build.sh "${dir%/}" "$board" "$VERSION"
-            done < "$dir/boards.txt"
-          done
+          while read -r board; do
+            [ -n "$board" ] && scripts/build.sh "$board" "$VERSION"
+          done < dmx-deck/boards.txt
           rm -rf build/tmp-*
           ls -la build
 
