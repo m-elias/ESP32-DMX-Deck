@@ -18,22 +18,56 @@ static String      s_chName[CHANNELS];
 static uint16_t    s_defaultFade = 30;      // 3.0 s
 static uint16_t    s_fastDs = 5, s_slowDs = 80;   // 0.5 s, 8 s
 static int         s_masterStep = 10;       // %
-static int         s_handback = 0, s_blinks = 2, s_blinkGrey = 40;
+static int         s_handback = 0, s_blinks = 2;
 static volatile bool s_held = false;
 static int         s_lastPreset = 1;           // last preset recalled before the console took over
 static int         s_powerOn = 1;             // 0 Off, 1 last preset + master
 static int         s_savedPreset = 1, s_savedMaster = 100;   // as stored, to skip needless writes
 static volatile uint32_t s_masterChangedAt = 0;
 static volatile bool s_manual = false;
+// Undo (one level) and "has anything changed on stage since the save"
+static Preset   s_undoPrev;
+static int      s_undoN = 0;
+static uint32_t s_undoAt = 0;                 // when the last save happened
+static volatile uint32_t s_stageChanges = 0;  // bumped by recalls, Lights -/+, live faders
+static uint32_t s_undoStage = 0;              // ...as it was at the last save
+// Before saving preset n: keep its old version. Saving the same preset again
+// within 30 s (adjust, save, adjust, save) keeps the version from before the first.
+static void keepForUndo(int n) {
+  if (!(s_undoN == n && millis() - s_undoAt < 30000)) { s_undoPrev = s_preset[n - 1]; s_undoN = n; }
+  s_undoAt = millis();
+}
 
-// Before levels went past full: one byte per channel. Converted on first boot.
-struct PresetV1 { char name[PRESET_NAME_MAX + 1]; uint8_t level[CHANNELS]; uint16_t fadeDs; uint8_t operatorEdit; };
 
 // ---- fade engine (runs on the DMX task, ~40 steps a second) ----
 static portMUX_TYPE fmux = portMUX_INITIALIZER_UNLOCKED;
 static float    f_from[CHANNELS], f_to[CHANNELS];   // crossfade start/end (end = preset at 100%)
 static uint32_t f_start = 0, f_dur = 0;
 static volatile bool f_fading = false;
+// Soft start: a channel coming up from dark eases in (slow start, then catches
+// up) and takes at least SOFT_MIN_MS, so cold tungsten filaments warm gently.
+// Lit channels and fades down keep their exact timing.
+constexpr uint32_t SOFT_MIN_MS = 500;
+constexpr float    SOFT_FROM = 3.0f;                  // "dark": below about 1 %
+static bool     f_soft[CHANNELS];
+static uint8_t  s_maxPct[CHANNELS];                  // per-channel maximum output, %
+static uint8_t capOut(int i, float v) {             // final output level for channel i
+  const float cap = s_maxPct[i] >= 100 ? 255.0f : s_maxPct[i] * 2.55f;
+  if (v > cap) v = cap; if (v < 0) v = 0;
+  return (uint8_t)lroundf(v);
+}
+// Where channel i is at time now (fmux held).
+static float fadeAt(int i, uint32_t now, bool &busy) {
+  const uint32_t el = now - f_start;
+  if (f_soft[i]) {
+    const uint32_t dur = f_dur > SOFT_MIN_MS ? f_dur : SOFT_MIN_MS;
+    float t = (float)el / dur; if (t < 1) busy = true; else t = 1;
+    t = t * t * (3 - 2 * t);                           // ease in and out
+    return f_from[i] + (f_to[i] - f_from[i]) * t;
+  }
+  float t = f_dur ? (float)el / f_dur : 1.0f; if (t < 1) busy = true; else t = 1;
+  return f_from[i] + (f_to[i] - f_from[i]) * t;
+}
 static volatile bool f_engaged = false;   // the engine owns the preset channels (after a recall)
 static int      s_master = 100;             // target %
 static float    m_now = 100, m_from = 100;  // master ramps over 250 ms
@@ -69,9 +103,9 @@ static void frameHook(uint32_t now) {
   bool write = false;
   portENTER_CRITICAL(&fmux);
   if (f_fading) {
-    float t = f_dur ? (float)(now - f_start) / f_dur : 1.0f;
-    if (t >= 1) { t = 1; f_fading = false; }
-    for (int i = 0; i < CHANNELS; i++) lv[i] = f_from[i] + (f_to[i] - f_from[i]) * t;
+    bool busy = false;
+    for (int i = 0; i < CHANNELS; i++) lv[i] = fadeAt(i, now, busy);
+    if (!busy) f_fading = false;
     write = true;
   } else {
     for (int i = 0; i < CHANNELS; i++) lv[i] = f_to[i];
@@ -85,7 +119,7 @@ static void frameHook(uint32_t now) {
   m = m_now;
   portEXIT_CRITICAL(&fmux);
   if (!write) return;
-  for (int i = 0; i < CHANNELS; i++) dmx::set(s_first + i, (uint8_t)min(255L, lroundf(lv[i] * m / 100.0f)));
+  for (int i = 0; i < CHANNELS; i++) dmx::set(s_first + i, capOut(i, lv[i] * m / 100.0f));
 }
 
 static void logf(const char *fmt, ...) {
@@ -108,16 +142,7 @@ void begin() {
     Preset &s = s_preset[n - 1];
     char key[4]; snprintf(key, sizeof(key), "s%d", n);
     const size_t len = prefs.getBytesLength(key);
-    PresetV1 old;
-    if (len == sizeof(s) && prefs.getBytes(key, &s, sizeof(s)) == sizeof(s)) {}
-    else if (len == sizeof(old) && prefs.getBytes(key, &old, sizeof(old)) == sizeof(old)) {
-      memset(&s, 0, sizeof(s));
-      memcpy(s.name, old.name, sizeof(s.name));
-      for (int i = 0; i < CHANNELS; i++) s.level[i] = old.level[i];
-      s.fadeDs = old.fadeDs; s.operatorEdit = old.operatorEdit;
-      prefs.putBytes(key, &s, sizeof(s));
-      logf("preset %d converted to the new format", n);
-    } else defaults(n, s);
+    if (!(len == sizeof(s) && prefs.getBytes(key, &s, sizeof(s)) == sizeof(s))) defaults(n, s);
     for (uint16_t &l : s.level) l = min(l, LEVEL_MAX);
     s.name[PRESET_NAME_MAX] = 0;
   }
@@ -129,13 +154,15 @@ void begin() {
   s_masterStep = prefs.getInt("mstep", 10);
   s_handback = prefs.getInt("hback", 0);
   s_blinks = prefs.getInt("blinks", 2);
-  s_blinkGrey = prefs.getInt("bgrey", 40);
   s_powerOn = prefs.getInt("pwron", 1);
   s_savedPreset = constrain(prefs.getInt("last", 1), 1, COUNT);
   s_savedMaster = constrain(prefs.getInt("lastm", 100), 0, MASTER_MAX);
   s_active = 1;                              // start-up: everything at 0 = preset 1 (Off)
   dmx::setFrameHook(frameHook);
   dmx::setModeHook(modeHook);
+  memset(s_maxPct, 100, sizeof(s_maxPct));
+  if (prefs.getBytesLength("chmax") == sizeof(s_maxPct)) prefs.getBytes("chmax", s_maxPct, sizeof(s_maxPct));
+  for (uint8_t &m : s_maxPct) m = constrain(m, 10, 100);
   String names = prefs.getString("chnames", "");
   int from = 0;
   for (int i = 0; i < CHANNELS; i++) {
@@ -192,6 +219,7 @@ String save(int n, const String &name, const uint16_t *levels, uint16_t fadeDs,
   if (nm.length() > PRESET_NAME_MAX) return "Preset names can be up to " + String(PRESET_NAME_MAX) + " characters.";
   if (fadeDs != FADE_DEFAULT && fadeDs > 600) return "Fade time can be up to 60 s.";
   std::lock_guard<std::mutex> lk(mtx);
+  keepForUndo(n); s_undoStage = s_stageChanges;
   Preset &s = s_preset[n - 1];
   strlcpy(s.name, nm.c_str(), sizeof(s.name));
   for (int i = 0; i < CHANNELS; i++) s.level[i] = min(levels[i], LEVEL_MAX);
@@ -213,11 +241,14 @@ void recall(int n) {
                     : (s.fadeDs == FADE_DEFAULT ? s_defaultFade : s.fadeDs);
   portENTER_CRITICAL(&fmux);
   // From whatever is on stage now (master included) to the preset at 100%.
-  for (int i = 0; i < CHANNELS; i++) { f_from[i] = dmx::get(s_first + i); f_to[i] = s.level[i]; }
+  for (int i = 0; i < CHANNELS; i++) {
+    f_from[i] = dmx::get(s_first + i); f_to[i] = s.level[i];
+    f_soft[i] = f_from[i] < SOFT_FROM && f_to[i] > f_from[i];
+  }
   f_start = millis(); f_dur = ds * 100UL; f_fading = true; f_engaged = true;
   s_master = 100; m_now = 100; m_ramping = false;
   portEXIT_CRITICAL(&fmux);
-  s_active = n; s_manual = false;
+  s_active = n; s_manual = false; s_stageChanges++;
   s_masterChangedAt = 0;
   rememberPreset(n);
   logf("recall preset %d \"%s\", fade %.1f s (%s)%s", n, s.name, ds / 10.0, fadeModeName(),
@@ -235,6 +266,7 @@ void saveFromStage(int n, const char *where) {
   portEXIT_CRITICAL(&fmux);
   {
     std::lock_guard<std::mutex> lk(mtx);
+    keepForUndo(n);
     Preset &s = s_preset[n - 1];
     memcpy(s.level, lv, sizeof(lv));
     char key[4]; snprintf(key, sizeof(key), "s%d", n);
@@ -245,6 +277,7 @@ void saveFromStage(int n, const char *where) {
   f_fading = false; f_engaged = true; s_master = 100; m_now = 100; m_ramping = false;
   portEXIT_CRITICAL(&fmux);
   s_masterChangedAt = 0; rememberPreset(n); s_manual = false;
+  s_undoStage = ++s_stageChanges;
   s_version++;
   logf("preset %d \"%s\" saved from the stage %s", n, s_preset[n - 1].name, where);
 }
@@ -271,8 +304,9 @@ void liveSet(int i, uint8_t v) {
   const uint32_t now = millis();
   portENTER_CRITICAL(&fmux);
   if (f_fading) {                      // stop a running fade where it is
-    float t = f_dur ? (float)(now - f_start) / f_dur : 1.0f; if (t > 1) t = 1;
-    for (int k = 0; k < CHANNELS; k++) f_to[k] = f_from[k] + (f_to[k] - f_from[k]) * t;
+    bool busy = false; float at[CHANNELS];
+    for (int k = 0; k < CHANNELS; k++) at[k] = fadeAt(k, now, busy);
+    memcpy(f_to, at, sizeof(at));
     f_fading = false;
   }
   if (!f_engaged) { for (int k = 0; k < CHANNELS; k++) f_to[k] = dmx::get(s_first + k); f_engaged = true; s_master = 100; m_now = 100; }
@@ -283,8 +317,32 @@ void liveSet(int i, uint8_t v) {
   }
   f_to[i] = v * 100.0f / m_now;
   portEXIT_CRITICAL(&fmux);
-  dmx::set(s_first + i, v);
+  dmx::set(s_first + i, capOut(i, v)); s_stageChanges++;
   s_manual = true; s_held = false;
+}
+
+int undoPreset() { return s_undoN; }
+String undo(auth::Role role, const char *where) {
+  const int n = s_undoN;
+  if (!n) return "Nothing to undo.";
+  if (!canEdit(n, role)) return "Only the admin can edit this preset.";
+  {
+    std::lock_guard<std::mutex> lk(mtx);
+    s_preset[n - 1] = s_undoPrev;
+    char key[4]; snprintf(key, sizeof(key), "s%d", n);
+    prefs.putBytes(key, &s_preset[n - 1], sizeof(Preset));
+    s_undoN = 0;
+  }
+  logf("preset %d \"%s\": save undone %s", n, s_preset[n - 1].name, where);
+  // On stage now: show the restored version.
+  if (n == s_active && dmx::mode() != dmx::Mode::Console) recall(n);
+  s_version++;
+  return "";
+}
+bool undoReady(int n) { return s_undoN == n && millis() - s_undoAt < 30000 && s_stageChanges == s_undoStage; }
+bool undoByHold(int n) {
+  if (!undoReady(n)) return false;
+  return undo(auth::Role::Admin, "on the deck").isEmpty();
 }
 
 int master() { return s_master; }
@@ -295,6 +353,7 @@ void masterStep(int dir) {
   int m = constrain(s_master + (dir > 0 ? s_masterStep : -s_masterStep), 0, MASTER_MAX);
   if (dir > 0 && maxedLocked()) m = s_master;          // everything already at full
   if (m != s_master) {
+    s_stageChanges++;
     if (!f_engaged) {      // nothing recalled yet: take the stage as it is now as 100 %
       for (int i = 0; i < CHANNELS; i++) f_to[i] = dmx::get(s_first + i);
       f_engaged = true;
@@ -312,16 +371,14 @@ bool fading() { return f_fading; }
 int  handbackMode() { return s_handback; }
 bool held() { return s_held; }
 int  blinks() { return s_blinks; }
-int  blinkGrey() { return s_blinkGrey; }
 
-String saveConsoleSettings(int handback, int blinks, int blinkGrey, int powerOn) {
+String saveConsoleSettings(int handback, int blinks, int powerOn) {
   if (handback < 0 || handback > 2) return "Unknown hand-back choice.";
   if (blinks < 0 || blinks > 3) return "Blinks must be 0-3.";
-  if (blinkGrey < 5 || blinkGrey > 100) return "Blink brightness must be 5-100 %.";
   if (powerOn > 1) return "Unknown power-up choice.";
   if (powerOn >= 0 && powerOn != s_powerOn) { s_powerOn = powerOn; prefs.putInt("pwron", powerOn); }
-  s_handback = handback; s_blinks = blinks; s_blinkGrey = blinkGrey;
-  prefs.putInt("hback", handback); prefs.putInt("blinks", blinks); prefs.putInt("bgrey", blinkGrey);
+  s_handback = handback; s_blinks = blinks;
+  prefs.putInt("hback", handback); prefs.putInt("blinks", blinks);
   s_version++;
   return String();
 }
@@ -389,11 +446,29 @@ template <typename T> static String levelsJson(const T *lv) {
   return j + "]";
 }
 
+String saveLimits(const uint8_t pct[CHANNELS]) {
+  for (int i = 0; i < CHANNELS; i++) if (pct[i] < 10 || pct[i] > 100) return "Maximums must be 10-100 %.";
+  memcpy(s_maxPct, pct, sizeof(s_maxPct));
+  prefs.putBytes("chmax", s_maxPct, sizeof(s_maxPct));
+  // Apply to what's on stage now, not just the next fade.
+  portENTER_CRITICAL(&fmux); const bool eng = f_engaged; float lv[CHANNELS]; memcpy(lv, f_to, sizeof(lv)); const float m = m_now; const bool fading = f_fading; portEXIT_CRITICAL(&fmux);
+  if (eng && !fading && dmx::mode() != dmx::Mode::Console)
+    for (int i = 0; i < CHANNELS; i++) dmx::set(s_first + i, capOut(i, lv[i] * m / 100.0f));
+  s_version++;
+  logf("channel maximums saved");
+  return "";
+}
+String limitsJson() {
+  String j = "[";
+  for (int i = 0; i < CHANNELS; i++) { if (i) j += ","; j += String(s_maxPct[i]); }
+  return j + "]";
+}
+
 String settingsJson() {
   String j = "{\"first\":" + String(s_first) + ",\"fade\":" + String(s_defaultFade / 10.0, 1);
   j += ",\"fast\":" + String(s_fastDs / 10.0, 1) + ",\"slow\":" + String(s_slowDs / 10.0, 1);
   j += ",\"mstep\":" + String(s_masterStep) + ",\"hback\":" + String(s_handback) + ",\"pwron\":" + String(s_powerOn);
-  j += ",\"blinks\":" + String(s_blinks) + ",\"bgrey\":" + String(s_blinkGrey) + ",\"names\":[";
+  j += ",\"blinks\":" + String(s_blinks)  + ",\"max\":" + limitsJson() + ",\"names\":[";
   for (int i = 0; i < CHANNELS; i++) { if (i) j += ','; j += "\"" + net::jsonEscape(s_chName[i]) + "\""; }
   return j + "]}";
 }
@@ -419,6 +494,7 @@ String json(auth::Role role) {
   j += ",\"mode\":\"" + String(dmx::modeName()) + "\",\"held\":" + String(s_held ? "true" : "false");
   j += ",\"hb\":" + String(dmx::handbacks());
   j += ",\"settings\":" + settingsJson();
+  j += ",\"undo\":" + String(s_undoN);
   j += ",\"stage\":" + levelsJson(stage) + ",\"raw\":" + rawJson() + ",\"manual\":" + String(s_manual ? "true" : "false");
   j += ",\"presets\":[";
   for (int n = 1; n <= COUNT; n++) {

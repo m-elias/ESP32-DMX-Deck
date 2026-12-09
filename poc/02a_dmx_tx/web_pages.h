@@ -12,7 +12,12 @@
 #define PAGE_HEAD(title) \
   "<!DOCTYPE html><html><head><meta charset='UTF-8'>" \
   "<meta name='viewport' content='width=device-width, initial-scale=1.0'>" \
-  "<meta name='apple-mobile-web-app-capable' content='yes'>" \
+  "<meta name='apple-mobile-web-app-capable' content='yes'><meta name='mobile-web-app-capable' content='yes'>" \
+  "<meta name='apple-mobile-web-app-title' content='" APP_NAME "'>" \
+  "<link rel='manifest' href='/manifest.json'><link rel='apple-touch-icon' href='/icon-180.png?v=ICONVER0'>" \
+  "<link rel='icon' type='image/png' sizes='32x32' href='/tab-32.png'>" \
+  "<link rel='icon' type='image/png' sizes='48x48' href='/tab-48.png'>" \
+  "<link rel='icon' type='image/png' sizes='192x192' href='/icon-192.png?v=ICONVER0'>" \
   "<title>" title "</title><link rel='stylesheet' href='/touch.css?v=" FW_VERSION "'>" \
   "<link rel='stylesheet' href='/theme.css'>" \
   "<script src='/nav.js?v=" FW_VERSION "' defer></script>" \
@@ -278,7 +283,7 @@ async function load(){
 function render(f){
     info=f;
     $('ver').textContent=f.version; $('built').textContent=f.built; $('chip').textContent=f.chip;
-    $('state').innerHTML=f.pendingVerify?'<span class="badge warn">New: confirming…</span>':'<span class="badge ok">Confirmed</span>';
+    $('state').innerHTML=f.pendingVerify?'<span class="badge warn" title="The new firmware is checking it runs properly; if it doesn\'t, the previous version comes back">Confirming…</span>':'<span class="badge ok">Confirmed</span>';
     const o=f.other;
     if(o&&o.hasImage){
       $('slotCard').style.display='block';
@@ -679,7 +684,6 @@ async function restoreBackup(f,ui){
   const msg=ui.msg, note=ui.note||(()=>{});
   const post=async(url,data)=>{const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};};
   let b; try{ b=JSON.parse(await f.text()); }catch(e){ msg('That file isn\'t a backup (not readable).',false); return false; }
-  if(b&&!b.presets&&b.scenes) b.presets=b.scenes;          // backups from before the rename
   if(b.app!==")rawliteral" APP_NAME R"rawliteral(" || !Array.isArray(b.presets) || !b.settings){ msg('That file isn\'t a backup from this kind of device.',false); return false; }
   if(b.format>1){ msg('That backup is from newer firmware. Update this device first, then restore.',false); return false; }
   let pw=null;
@@ -697,9 +701,10 @@ async function restoreBackup(f,ui){
       if(!r.ok) throw r.text;
     }
     note('Restoring settings…');
-    const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks,bgrey:s.bgrey}; if(s.pwron!=null) d.pwron=s.pwron;
+    const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks}; if(s.pwron!=null) d.pwron=s.pwron;
     s.names.forEach((n,i)=>d['n'+i]=n);
     let r=await post('/api/settings/dmx',d); if(!r.ok) throw r.text;
+    if(s.max){ const mx={}; s.max.forEach((m,i)=>mx['m'+i]=m); r=await post('/api/settings/limits',mx); if(!r.ok) throw r.text; }
     for(const sc of b.presets){
       if(sc.n<2) continue;                                  // preset 1 (Off) is fixed
       note('Restoring preset '+sc.n+'…');
@@ -709,7 +714,7 @@ async function restoreBackup(f,ui){
     r=await post('/api/settings/ui',{accent:b.accent||''}); if(!r.ok) throw r.text;
     if(b.deckMaxBright){ const dk={maxBright:b.deckMaxBright}; if(b.deckCorner!=null) dk.corner=b.deckCorner;
       r=await post('/api/settings/deck',dk); if(!r.ok) throw r.text; }
-    const sec={statpub:b.statusPublic?'1':'0'};
+    const sec={};
     if(b.secrets) Object.assign(sec,{admin:b.secrets.admin,oper:b.secrets.oper,host:b.host,ssid:b.secrets.ssid,pass:b.secrets.pass});
     r=await post('/api/restore/secrets',sec); if(!r.ok) throw r.text;
     note('');
@@ -743,9 +748,10 @@ const char NAV_JS[] PROGMEM = R"rawliteral(
       const s=await (await fetch('/api/status')).json();
       const ap=s.mode=='hotspot'&&!s.linked;
       const q=s.rssi>=-67?'ok':s.rssi>=-75?'mid':'bad';
-      l.innerHTML=ap?`<b>Hotspot</b> ${esc(s.hotspot)} · ${esc(s.ip)}`:
+      const fw=s.fw?` · ${esc(s.fw)}`:'';
+      l.innerHTML=(ap?`<b>Hotspot</b> ${esc(s.hotspot)} · ${esc(s.ip)}`:
         s.linked?`<span class="dot ${q}"></span><b>${esc(s.ssid)}</b> · ${s.rssi} dBm · ${esc(s.ip)}`:
-        '<span class="dot bad"></span>Connecting…';
+        '<span class="dot bad"></span>Connecting…')+fw;
     }catch(e){ l.innerHTML='<span class="dot bad"></span>No answer'; }
   }
   function pin(){
@@ -908,6 +914,19 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <div class="names" id="names"></div>
     <button class="touch-button" onclick="save()">Save channel names</button>
   </div>
+  <div class="card" id="maxcard">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Channel maximums</h2>
+    <p class="hint">The most a channel ever gets, whatever a preset, live fader or Lights + says. For a fixture that's too bright, or to make a lamp last longer. 100 = no limit.</p>
+    <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px">
+      <div class="form-group" style="margin:0;flex:0 1 200px">
+        <label for="mxAll">Set all to (%)</label>
+        <input type="number" id="mxAll" min="10" max="100" step="5" inputmode="numeric" placeholder="100">
+      </div>
+      <button class="touch-button secondary" style="width:auto;min-height:52px;margin:0" onclick="setAllMax()">Set all</button>
+    </div>
+    <div class="names" id="maxes"></div>
+    <p class="ed-note" id="maxNote"></p>
+  </div>
   <div class="card-cols">
   <div class="card">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Appearance</h2>
@@ -921,6 +940,23 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <div class="btn-row" style="margin-top:10px">
       <button class="touch-button" onclick="saveAccent()">Save colour</button>
       <button class="touch-button secondary" onclick="resetAccent()">Default</button>
+    </div>
+    <h3 class="sub">Home-screen icon</h3>
+    <div class="row" id="iconShapes" style="gap:14px;align-items:center;flex-wrap:wrap">
+      <img src="/icon-192.png" alt="" style="width:64px;height:64px;border-radius:22%;flex:none">
+      <img src="/icon-192.png" alt="" style="width:64px;height:64px;border-radius:34%;flex:none">
+      <img src="/icon-192.png" alt="" style="width:64px;height:64px;border-radius:50%;flex:none">
+    </div>
+    <p class="hint" id="iconHint">Shown when a phone adds this page to its home screen. Phones cut it to their own shape (as above), so keep what matters in the middle.</p>
+    <div class="form-group" style="margin-top:10px">
+      <input type="file" id="iconFile" accept="image/*" onchange="pickIcon()">
+      <p class="hint">Any square-ish picture; it's cropped to a square. Fill the whole square with a background (transparent parts get the colour below) and keep the subject inside the middle 80%.</p>
+    </div>
+    <div class="status-item"><span>Background</span>
+      <input type="color" id="iconBg" value="#ffffff" style="width:72px;height:44px;border:0;background:none;padding:0" oninput="drawIcon()"></div>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="touch-button" id="iconSave" onclick="saveIcon()" disabled>Save icon</button>
+      <button class="touch-button secondary" onclick="defaultIcon()">Default icon</button>
     </div>
   </div>
   <div class="card" id="deckcard">
@@ -960,6 +996,7 @@ function show(s){
   $('names').innerHTML=s.names.map((n,i)=>`<div class="form-group"><label for="n${i}">Ch ${i+1} <small>(DMX ${s.first+i})</small></label>`+
     `<input type="text" id="n${i}" maxlength="12" autocomplete="off"></div>`).join('');
   s.names.forEach((n,i)=>$('n'+i).value=n);
+  showMax(s);
 }
 async function load(){ try{ show(await (await fetch('/api/settings/dmx')).json()); }catch(e){} }
 // Presets, Fades and Console hand-off save themselves a moment after a change.
@@ -1011,6 +1048,31 @@ function typeAccent(){
   let v=$('accentHex').value.trim(); if(v&&v[0]!='#') v='#'+v;
   if(/^#[0-9a-f]{6}$/i.test(v)){ $('accent').value=v.toLowerCase(); previewAccent(); }
 }
+// ---- channel maximums ----
+function showMax(s){
+  if(document.querySelector('#maxcard :focus')) return;
+  $('maxes').innerHTML=s.max.map((m,i)=>`<div class="form-group"><label for="mx${i}">${s.names[i]?s.names[i].replace(/</g,'&lt;'):'Ch '+(i+1)}</label>`+
+    `<input type="number" class="stepped" id="mx${i}" min="10" max="100" step="5" inputmode="numeric" value="${m}"></div>`).join('');
+  for(let i=0;i<16;i++){ $('mx'+i).addEventListener('input',saveMax); $('mx'+i).addEventListener('change',saveMax); }
+}
+function setAllMax(){
+  const v=+$('mxAll').value;
+  if(!(v>=10&&v<=100)){ $('maxNote').textContent='Use 10 to 100.'; return; }
+  for(let i=0;i<16;i++) $('mx'+i).value=v;
+  saveMax();
+}
+let maxT=null;
+function saveMax(){
+  clearTimeout(maxT);
+  maxT=setTimeout(async()=>{
+    const d={}; for(let i=0;i<16;i++){ const v=$('mx'+i).value; if(v==='') return; d['m'+i]=v; }
+    try{ const r=await fetch('/api/settings/limits',{method:'POST',body:new URLSearchParams(d)});
+      if(!r.ok){ $('maxNote').textContent=await r.text(); return; }
+      (await r.json()).forEach((m,i)=>{ if(document.activeElement!==$('mx'+i)) $('mx'+i).value=m; });
+      $('maxNote').textContent='Saved.'; setTimeout(()=>$('maxNote').textContent='',2500);
+    }catch(e){ $('maxNote').textContent='Not saved: no answer from the device.'; }
+  },700);
+}
 async function loadDeck(){ try{ const d=await (await fetch('/api/settings/deck')).json(); $('maxBright').value=d.maxBright; $('corner').value=d.corner; }catch(e){} }
 let deckT=null;
 function saveDeck(){
@@ -1037,6 +1099,42 @@ async function saveAccent(){
   msg(r.ok?'Accent colour saved.':await r.text(),r.ok);
 }
 function resetAccent(){ $('accent').value=accentDefault; $('accentHex').value=accentDefault; previewAccent(); saveAccent(); }
+let iconImg=null;
+function pickIcon(){
+  const f=$('iconFile').files[0]; if(!f) return;
+  const img=new Image();
+  img.onload=()=>{ iconImg=img; drawIcon(); $('iconSave').disabled=false; };
+  img.onerror=()=>msg('That file isn\'t a picture this browser can read.',false);
+  img.src=URL.createObjectURL(f);
+}
+function iconTo(size){
+  const c=document.createElement('canvas'); c.width=c.height=size;
+  const g=c.getContext('2d');
+  g.fillStyle=$('iconBg').value; g.fillRect(0,0,size,size);
+  const s=Math.min(iconImg.width,iconImg.height);
+  g.drawImage(iconImg,(iconImg.width-s)/2,(iconImg.height-s)/2,s,s,0,0,size,size);
+  return c;
+}
+function showIcon(url,note){ $('iconShapes').querySelectorAll('img').forEach(i=>i.src=url); $('iconHint').textContent=note; }
+function drawIcon(){ if(iconImg) showIcon(iconTo(192).toDataURL(),'New icon (not saved yet), as rounded-square, squircle and round phones would cut it.'); }
+async function saveIcon(){
+  const blob=(c)=>new Promise(res=>c.toBlob(res,'image/png'));
+  const fd=new FormData();
+  // Android wants a large icon for shortcuts; JPEG keeps it small for the device's file space.
+  let big=null;
+  for(const q of [0.92,0.85,0.75,0.6]){ big=await new Promise(res=>iconTo(512).toBlob(res,'image/jpeg',q)); if(big.size<64*1024) break; }
+  fd.append('icon-512',big,'icon-512.jpg');
+  fd.append('icon-180',await blob(iconTo(180)),'icon-180.png');
+  const r=await fetch('/api/settings/icon',{method:'POST',body:fd});
+  if(!r.ok){ msg(await r.text(),false); return; }
+  msg('Icon saved. Remove the old home-screen icon and add the page again to see it.',true);
+  showIcon('/icon-192.png?'+Date.now(),'Saved. Phones cut it to their own shape (as above).'); $('iconSave').disabled=true;
+}
+async function defaultIcon(){
+  const r=await fetch('/api/settings/icon/default',{method:'POST'});
+  msg(r.ok?'Back to the built-in icon.':await r.text(),r.ok);
+  showIcon('/icon-192.png?'+Date.now(),'Built-in icon.');
+}
 loadAccent();
 </script></body></html>)rawliteral";
 
@@ -1069,6 +1167,9 @@ const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral
       <span class="tb-what" id="edWhat"></span>
       <button class="touch-button" id="saveBtn" onclick="save()" disabled>Save</button>
       <button class="touch-button secondary" id="revertBtn" onclick="revertEdit()" disabled>Revert</button>
+    </div>
+    <div class="tb-row" id="tbUndo" style="display:none">
+      <button class="touch-button secondary" id="undoBtn" onclick="undoSave()">Undo save</button>
     </div>
     <p class="ed-note" id="edNote"></p>
   </div>
@@ -1121,7 +1222,17 @@ let ed=null;                 // preset being edited: {n, orig:{...}, vals:[16]}
 let pending={}, snapshot=null, touched=[];
 // One set of faders: Live shows the stage, Edit shows the preset being edited.
 const strips=Strips($('faders'),$('layout'),(i,v)=>{
-  if(mode=='live'){ pending[data.settings.first+i]=v; touched[i]=Date.now(); return; }
+  if(mode=='live'){
+    // Live: the fader stops at the channel's maximum (Settings), like the output.
+    const cap=Math.round(((data.settings.max||[])[i]||100)*2.55);
+    if(v>cap){ v=cap; strips.set(i,cap); }
+    pending[data.settings.first+i]=v; touched[i]=Date.now(); return;
+  }
+  // Back where it was saved, as far as the % shown can tell (several DMX values
+  // show the same %), or back at the top on a channel saved past full: that's
+  // the saved value again, not a change.
+  const o0=ed.orig.levels[i];
+  if(Math.round(v/2.55)===Math.round(o0/2.55)||(v>=255&&o0>255)){ v=o0; strips.set(i,v); }
   ed.vals[i]=v; checkDirty();
   if($('prev').checked) pending[data.settings.first+i]=v;
 });
@@ -1228,6 +1339,10 @@ function renderTools(){
   $('tbLive').style.display=mode=='live'?'':'none';
   $('tbEdit').style.display=mode=='edit'?'':'none';
   $('saveToBtn').textContent=picking?'Pick a preset on the deck…':'Save faders to a preset…';
+  // Undo the last save (one level), until the next save.
+  const u=data.undo&&data.presets[data.undo-1];
+  $('tbUndo').style.display=u&&u.edit&&!picking?'':'none';
+  if(u) $('undoBtn').textContent='Undo save of "'+u.name+'"';
   if(ed) $('edWhat').innerHTML='Editing <b>'+esc(data.presets[ed.n-1].name)+'</b>'+'<small>Tap another preset on the deck to switch.</small>';
 }
 function pickStart(){ if(picking){ pickEnd(); return; } picking=true; render(); }
@@ -1326,6 +1441,14 @@ function setPreview(){
   renderFaders();
 }
 function revertEdit(){ if(!ed||!isDirty()) return; const n=ed.n; stopEdit(); choose(n,true); render(); note('Back to the saved preset.'); }
+async function undoSave(){
+  const u=data.presets[data.undo-1]; if(!u) return;
+  if(ed&&ed.n==u.n&&isDirty()&&!confirm('Discard your unsaved changes to "'+u.name+'" and undo its last save?')) return;
+  const r=await post('/api/presets/undo',{});
+  if(!r.ok){ note(await r.text()); return; }
+  const n=ed&&ed.n; if(ed) stopEdit();
+  data=await r.json(); if(n) choose(n,true); render(); note('Undone: "'+data.presets[u.n-1].name+'" is back as it was before its last save.');
+}
 async function save(){
   if(!ed) return;
   const d={n:ed.n,name:$('name').value,levels:ed.vals.join(','),fade:$('fadeT').value};

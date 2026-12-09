@@ -11,8 +11,9 @@
 #include "dmx.h"
 #include "presets.h"
 #include "deck.h"
-#include "keys.h"
+#include "icons.h"
 #include <Preferences.h>
+#include <LittleFS.h>
 #include <mutex>
 #include <ESPAsyncWebServer.h>
 #include <WiFi.h>
@@ -42,7 +43,33 @@ void loop() {
   if (s_factoryResetAt && (int32_t)(millis() - s_factoryResetAt) >= 0) settings::factoryReset();
 }
 
+// Changes with every new home-screen icon (see the icon section). Pages carry
+// it on their icon links in place of ICONVER0, so a browser that kept an old
+// icon (Firefox keeps them for good) fetches the new one.
+static uint32_t s_iconVer = 1;
+
 static void sendProgmem(AsyncWebServerRequest *req, const char *type, const char *data, bool cache) {
+  if (!strcmp(type, "text/html") && strstr(data, "ICONVER0")) {
+    // Same length in and out, so the page streams straight from flash.
+    struct Patch { const char *data; size_t len; size_t at[4]; int n; char ver[9]; };
+    auto p = std::make_shared<Patch>();
+    p->data = data; p->len = strlen(data); p->n = 0;
+    snprintf(p->ver, sizeof(p->ver), "%08lu", (unsigned long)(s_iconVer % 100000000UL));
+    for (const char *f = strstr(data, "ICONVER0"); f && p->n < 4; f = strstr(f + 8, "ICONVER0")) p->at[p->n++] = f - data;
+    AsyncWebServerResponse *r = req->beginResponse(type, p->len, [p](uint8_t *buf, size_t maxLen, size_t index) -> size_t {
+      const size_t n = std::min(maxLen, p->len - index);
+      memcpy(buf, p->data + index, n);
+      for (int t = 0; t < p->n; t++)
+        for (int k = 0; k < 8; k++) {
+          const size_t pos = p->at[t] + k;
+          if (pos >= index && pos < index + n) buf[pos - index] = p->ver[k];
+        }
+      return n;
+    });
+    r->addHeader("Cache-Control", cache ? "max-age=86400" : "no-store");
+    req->send(r);
+    return;
+  }
   AsyncWebServerResponse *r = req->beginResponse(200, type, (const uint8_t *)data, strlen_P(data));
   r->addHeader("Cache-Control", cache ? "max-age=86400" : "no-store");
   req->send(r);
@@ -95,10 +122,11 @@ enum class Need { Public, Operator, Admin };
 
 static Need needFor(const String &url) {
   if (url == "/api/status") return Need::Operator;
-  if (url == "/" || url == "/presets" || url.startsWith("/api/presets") || url == "/ws" || url == "/key.jpg") return Need::Operator;
+  if (url == "/" || url == "/presets" || url.startsWith("/api/presets") || url == "/ws") return Need::Operator;
   if (url == "/network" || url == "/firmware" || url == "/users" || url == "/dmx" || url == "/settings")
     return Need::Admin;
-  if (url == "/theme.css" || url == "/restore.js") return Need::Public;
+  if (url == "/theme.css" || url == "/restore.js" || url == "/manifest.json" || url.startsWith("/icon-") || url.startsWith("/tab-") ||
+      url == "/favicon.ico") return Need::Public;
   if (url.startsWith("/api/")) {
     if (url == "/api/me" || url == "/api/setup" || url == "/api/setup/restore" || url == "/api/logout" ||
         url.startsWith("/api/login")) return Need::Public;
@@ -143,8 +171,7 @@ static void guard(AsyncWebServerRequest *r, ArMiddlewareNext next) {
 static String meJson(AsyncWebServerRequest *r) {
   auth::Role role = auth::roleOf(r);
   String j = "{\"role\":\"" + String(auth::roleName(role)) + "\",";
-  j += "\"adminSet\":" + String(auth::adminSet() ? "true" : "false") + ",";
-  j += "\"statusPublic\":false";
+  j += "\"adminSet\":" + String(auth::adminSet() ? "true" : "false");
   if (role == auth::Role::Admin) {
     j += ",\"operatorPassword\":" + String(auth::operatorPasswordSet() ? "true" : "false");
     j += ",\"sessions\":" + String(auth::sessionCount());
@@ -152,9 +179,7 @@ static String meJson(AsyncWebServerRequest *r) {
   return j + "}";
 }
 
-// ---- DMX test page (Stage 2a) ----------------------------------------------
-
-static int s_dmxStart = 1;               // first channel shown on the 16 sliders
+// ---- Diagnostics page and the live state pushed to the Lights page ----------
 
 static int intArg(AsyncWebServerRequest *r, const char *name, int def) {
   String v = formArg(r, name);
@@ -167,20 +192,13 @@ static String dmxJson() {
   j += ",\"mode\":\"" + String(dmx::modeName()) + "\",\"held\":" + String(presets::held() ? "true" : "false");
   j += ",\"locked\":" + String(deck::locked() ? "true" : "false");
   j += ",\"hb\":" + String(dmx::handbacks());
-  j += ",\"start\":" + String(s_dmxStart);
-  j += ",\"walk\":" + String(dmx::walkChannel());
-  j += ",\"slots\":" + String(dmx::frameSlots()) + ",\"tslots\":" + String(dmx::testSlots()) +
-       ",\"tper\":" + String(dmx::testPeriodMs());
+  j += ",\"slots\":" + String(dmx::frameSlots());
   j += ",\"fps\":" + String(dmx::framesPerSecond(), 1);
-  j += ",\"levels\":[";
-  for (int i = 0; i < 16; i++) { if (i) j += ','; j += String(dmx::get(s_dmxStart + i)); }
-  // DMX input (listen): signal state and the same 16 channels as received
+  // DMX input (listen): the console signal
   const uint32_t age = dmx::inputAgeMs();
-  j += "],\"in\":{\"fps\":" + String(dmx::inputFps(), 1) + ",\"slots\":" + String(dmx::inputSlots());
+  j += ",\"in\":{\"fps\":" + String(dmx::inputFps(), 1) + ",\"slots\":" + String(dmx::inputSlots());
   j += ",\"age\":" + String(age == UINT32_MAX ? -1 : (long)min(age, (uint32_t)3600000));
-  j += ",\"bad\":" + String(dmx::inputBadFrames()) + ",\"err\":" + String(dmx::inputErrors()) + ",\"levels\":[";
-  for (int i = 0; i < 16; i++) { if (i) j += ','; j += String(dmx::inputLevel(s_dmxStart + i)); }
-  j += "]}";
+  j += ",\"bad\":" + String(dmx::inputBadFrames()) + ",\"err\":" + String(dmx::inputErrors()) + "}";
   // Presets page: active preset, preset-list version, and the preset channels on stage
   j += ",\"active\":" + String(presets::active()) + ",\"sv\":" + String(presets::version());
   j += ",\"master\":" + String(presets::master()) + ",\"fmode\":\"" + presets::fadeModeName() + "\"";
@@ -252,29 +270,9 @@ static void addDmxRoutes() {
   server.addHandler(&ws);
   // The test faders start at the presets' first channel; the DMX Test page
   // resets them to it each time it opens (a change there is just for that visit).
-  s_dmxStart = presets::firstChannel();
   server.on("/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", DMX_PAGE, false); });
   server.on("/api/dmx/output", HTTP_POST, [](AsyncWebServerRequest *r) {
     dmx::setOutput(formArg(r, "on") == "1"); sendJson(r, dmxJson());
-  });
-  server.on("/api/dmx/set", HTTP_POST, [](AsyncWebServerRequest *r) {
-    dmx::set(intArg(r, "ch", 0), (uint8_t)constrain(intArg(r, "v", 0), 0, 255));
-    r->send(200, "text/plain", "ok");
-  });
-  server.on("/api/dmx/all", HTTP_POST, [](AsyncWebServerRequest *r) {
-    dmx::setAll((uint8_t)constrain(intArg(r, "v", 0), 0, 255)); sendJson(r, dmxJson());
-  });
-  server.on("/api/dmx/frame", HTTP_POST, [](AsyncWebServerRequest *r) {
-    dmx::setTestFrame(intArg(r, "slots", 0), intArg(r, "period", 0)); sendJson(r, dmxJson());
-  });
-  server.on("/api/dmx/start", HTTP_POST, [](AsyncWebServerRequest *r) {
-    s_dmxStart = constrain(intArg(r, "ch", 1), 1, dmx::UNIVERSE - 15);
-    sendJson(r, dmxJson());
-  });
-  server.on("/api/dmx/walk", HTTP_POST, [](AsyncWebServerRequest *r) {
-    if (formArg(r, "on") == "1") dmx::walkStart(s_dmxStart, s_dmxStart + 15, intArg(r, "ms", 2000));
-    else dmx::walkStop();
-    sendJson(r, dmxJson());
   });
   // After the /api/dmx/... POST routes: a plain "/api/dmx" handler also matches "/api/dmx/...".
   server.on("/api/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, dmxJson()); });
@@ -303,6 +301,13 @@ static void addAppearanceRoutes() {
     res->addHeader("Cache-Control", "no-cache");
     r->send(res);
   });
+  server.on("/api/settings/limits", HTTP_POST, [](AsyncWebServerRequest *r) {
+    uint8_t mx[presets::CHANNELS];
+    for (int i = 0; i < presets::CHANNELS; i++) mx[i] = (uint8_t)constrain(intArg(r, ("m" + String(i)).c_str(), 100), 0, 255);
+    const String err = presets::saveLimits(mx);
+    if (err.length()) { r->send(400, "text/plain", err); return; }
+    sendJson(r, presets::limitsJson());
+  });
   server.on("/api/settings/deck", HTTP_GET, [](AsyncWebServerRequest *r) {
     sendJson(r, "{\"maxBright\":" + String(deck::maxBrightness()) + ",\"corner\":" + String(deck::keyCorner()) + "}");
   });
@@ -330,6 +335,112 @@ static void addAppearanceRoutes() {
   });
 }
 
+// ---- home-screen icon and app manifest ------------------------------------------
+// The default icons are built in; Settings > Appearance can replace them with
+// one picture (the browser makes a 512 px JPEG and a 180 px PNG), kept in LittleFS. The
+// icons are also offered as "maskable": phones cut them to their own shape
+// (circle, squircle...), so the picture should keep its subject in the middle
+// 80% (the Settings preview shows the shapes).
+
+static bool s_fs = false;
+static String s_iconErr;
+static File s_iconFile;
+static AsyncWebServerRequest *s_iconReq = nullptr;   // the upload in progress
+// s_iconVer (declared at the top) goes on the icon addresses in the manifest
+// and the pages, so a phone adding the page to its home screen fetches the new
+// picture instead of one it kept from before.
+static void bumpIconVer() { s_iconVer++; uiPrefs.putUInt("iconv", s_iconVer); }
+// A custom icon is two files: icon-512.jpg (Android wants a large icon for
+// home-screen shortcuts; JPEG keeps it small) and icon-180.png (iPhones, and
+// the small icon links).
+static bool customIcon() { return s_fs && LittleFS.exists("/icon-512.jpg") && LittleFS.exists("/icon-180.png"); }
+
+static void sendIcon(AsyncWebServerRequest *r, const char *file, const uint8_t *def, size_t len) {
+  const bool jpg = String(file).endsWith(".jpg");
+  AsyncWebServerResponse *res = customIcon()
+      ? r->beginResponse(LittleFS, file, jpg ? "image/jpeg" : "image/png")
+      : r->beginResponse(200, "image/png", def, len);
+  res->addHeader("Cache-Control", "no-cache");
+  r->send(res);
+}
+
+static String manifestJson() {
+  const String v = String(s_iconVer);
+  String j = "{\"name\":\"" APP_NAME "\",\"short_name\":\"" APP_NAME "\",\"start_url\":\"/\",\"display\":\"standalone\","
+             "\"background_color\":\"#1e3c72\",\"theme_color\":\"#1e3c72\",\"icons\":[";
+  if (customIcon())
+    j += "{\"src\":\"/icon-512.jpg?v=" + v + "\",\"sizes\":\"512x512\",\"type\":\"image/jpeg\",\"purpose\":\"any\"},"
+         "{\"src\":\"/icon-512.jpg?v=" + v + "\",\"sizes\":\"512x512\",\"type\":\"image/jpeg\",\"purpose\":\"maskable\"}";
+  else
+    j += "{\"src\":\"/icon-192.png?v=" + v + "\",\"sizes\":\"192x192\",\"type\":\"image/png\"},"
+         "{\"src\":\"/icon-512.png?v=" + v + "\",\"sizes\":\"512x512\",\"type\":\"image/png\"},"
+         "{\"src\":\"/icon-512.png?v=" + v + "\",\"sizes\":\"512x512\",\"type\":\"image/png\",\"purpose\":\"maskable\"}";
+  return j + "]}";
+}
+
+static void addIconRoutes() {
+  s_fs = LittleFS.begin(true);
+  s_iconVer = uiPrefs.getUInt("iconv", 1);
+  if (!s_fs) Serial.println("LittleFS not available: custom icon off");
+  server.on("/icon-180.png", HTTP_GET, [](AsyncWebServerRequest *r) { sendIcon(r, "/icon-180.png", ICON_180, ICON_180_LEN); });
+  server.on("/icon-192.png", HTTP_GET, [](AsyncWebServerRequest *r) { sendIcon(r, "/icon-180.png", ICON_192, ICON_192_LEN); });
+  server.on("/icon-512.png", HTTP_GET, [](AsyncWebServerRequest *r) { sendIcon(r, "/icon-512.jpg", ICON_512, ICON_512_LEN); });
+  server.on("/icon-512.jpg", HTTP_GET, [](AsyncWebServerRequest *r) {
+    if (customIcon()) sendIcon(r, "/icon-512.jpg", nullptr, 0); else r->redirect("/icon-512.png");
+  });
+  // Browser tabs: the small built-in icons (a custom icon is for home screens).
+  auto tab = [](AsyncWebServerRequest *r, const uint8_t *d, size_t n) {
+    AsyncWebServerResponse *res = r->beginResponse(200, "image/png", d, n);
+    res->addHeader("Cache-Control", "max-age=86400");
+    r->send(res);
+  };
+  server.on("/tab-32.png", HTTP_GET, [tab](AsyncWebServerRequest *r) { tab(r, TAB_32, TAB_32_LEN); });
+  server.on("/tab-48.png", HTTP_GET, [tab](AsyncWebServerRequest *r) { tab(r, TAB_48, TAB_48_LEN); });
+  server.on("/favicon.ico", HTTP_GET, [tab](AsyncWebServerRequest *r) { tab(r, TAB_32, TAB_32_LEN); });
+  server.on("/manifest.json", HTTP_GET, [](AsyncWebServerRequest *r) {
+    AsyncWebServerResponse *res = r->beginResponse(200, "application/manifest+json", manifestJson());
+    res->addHeader("Cache-Control", "no-cache");
+    r->send(res);
+  });
+  server.on("/api/settings/icon/default", HTTP_POST, [](AsyncWebServerRequest *r) {
+    if (s_fs) for (const char *f : {"/icon-512.jpg", "/icon-180.png"}) LittleFS.remove(f);
+    bumpIconVer();
+    r->send(200, "text/plain", "ok");
+  });
+  // Upload: two files, icon-512.jpg and icon-180.png, in one form. The old
+  // icon is removed first, so a failed upload leaves the built-in one.
+  server.on("/api/settings/icon", HTTP_POST,
+    [](AsyncWebServerRequest *r) {
+      s_iconReq = nullptr;
+      if (s_iconFile) s_iconFile.close();
+      if (s_iconErr.length()) {
+        if (s_fs) { LittleFS.remove("/icon-512.jpg"); LittleFS.remove("/icon-180.png"); }
+        r->send(400, "text/plain", s_iconErr);
+      }
+      else if (!customIcon()) r->send(400, "text/plain", "Both icon sizes are needed.");
+      else { bumpIconVer(); r->send(200, "text/plain", "ok"); }
+    },
+    [](AsyncWebServerRequest *r, const String &filename, size_t index, uint8_t *data, size_t len, bool final) {
+      if (r != s_iconReq) {                          // first file of a new upload
+        s_iconReq = r;
+        s_iconErr = "";
+        if (auth::roleOf(r) != auth::Role::Admin) s_iconErr = "Admin sign-in needed.";
+        else if (!s_fs) s_iconErr = "No room for files on this device.";
+        else for (const char *f : {"/icon-512.jpg", "/icon-180.png"}) LittleFS.remove(f);
+      }
+      if (s_iconErr.length()) return;                // the rest of a failed upload is ignored
+      if (index == 0) {
+        if (s_iconFile) s_iconFile.close();
+        if (filename != "icon-512.jpg" && filename != "icon-180.png") s_iconErr = "Unexpected file " + filename;
+        else if (!(s_iconFile = LittleFS.open("/" + filename, "w"))) s_iconErr = "Couldn't save " + filename;
+        if (s_iconErr.length()) return;
+      }
+      if (index + len > 72 * 1024) { s_iconErr = "That picture makes too big a file. Try a simpler picture."; s_iconFile.close(); LittleFS.remove("/" + filename); return; }
+      if (len && s_iconFile.write(data, len) != len) { s_iconErr = "Ran out of room saving " + filename; s_iconFile.close(); LittleFS.remove("/" + filename); return; }
+      if (final) s_iconFile.close();
+    });
+}
+
 // ---- backup / restore (admin) --------------------------------------------------
 // The backup is one JSON file. Restore happens in the browser, which sends the
 // file's parts back through the normal settings and preset APIs, plus
@@ -339,7 +450,7 @@ static String backupJson(bool secrets) {
   String j = "{\"app\":\"" APP_NAME "\",\"format\":" + String(settings::SCHEMA);
   j += ",\"fw\":\"" FW_VERSION "\",\"host\":\"" + net::jsonEscape(net::hostname()) + "\"";
   j += ",\"settings\":" + presets::settingsJson();
-  j += ",\"accent\":\"" + s_accent + "\",\"statusPublic\":" + String(auth::statusPublic() ? "true" : "false");
+  j += ",\"accent\":\"" + s_accent + "\"";
   j += ",\"deckMaxBright\":" + String(deck::maxBrightness()) + ",\"deckCorner\":" + String(deck::keyCorner());
   j += ",\"presets\":[";
   for (int n = 1; n <= presets::COUNT; n++) {
@@ -371,7 +482,6 @@ static void addBackupRoutes() {
     String e;
     if (formArg(r, "admin").length()) e = auth::importHashes(formArg(r, "admin"), formArg(r, "oper"));
     if (e.length()) { r->send(400, "text/plain", e); return; }
-    if (formArg(r, "statpub").length()) auth::setStatusPublic(formArg(r, "statpub") == "1");
     if (formArg(r, "host").length() && !net::setHostname(formArg(r, "host"))) {
       r->send(400, "text/plain", "The backup's device name isn't valid."); return;
     }
@@ -416,21 +526,10 @@ static void addPresetRoutes() {
     if (e.isEmpty() && formArg(r, "activate") == "1") presets::setActive(intArg(r, "n", 0));
     if (e.length()) r->send(400, "text/plain", e); else sendJson(r, presets::json(auth::roleOf(r)));
   });
-  // A preset's deck key as the MK.2 will show it (72x72 JPEG drawn on the device).
-  server.on("/key.jpg", HTTP_GET, [](AsyncWebServerRequest *r) {
-    int n = r->hasParam("n") ? r->getParam("n")->value().toInt() : 1;
-    bool active = r->hasParam("a") && r->getParam("a")->value() == "1";
-    static uint8_t jpg[8192];
-    static std::mutex jm;
-    std::lock_guard<std::mutex> lk(jm);
-    uint32_t us = 0;
-    size_t len = keys::render(presets::get(n).name, active ? keys::Look::Active : keys::Look::Inactive, jpg, sizeof(jpg), &us);
-    if (!len) { r->send(500, "text/plain", "Couldn't draw the key."); return; }
-    AsyncResponseStream *res = r->beginResponseStream("image/jpeg", len);
-    res->write(jpg, len);
-    res->addHeader("Cache-Control", "no-cache");
-    res->addHeader("X-Render-Us", String(us));
-    r->send(res);
+  server.on("/api/presets/undo", HTTP_POST, [](AsyncWebServerRequest *r) {
+    if (deck::locked() && auth::roleOf(r) != auth::Role::Admin) { r->send(423, "text/plain", "The deck is locked."); return; }
+    const String e = presets::undo(auth::roleOf(r), "on the web");
+    if (e.length()) r->send(400, "text/plain", e); else sendJson(r, presets::json(auth::roleOf(r)));
   });
   server.on("/api/settings/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, presets::settingsJson()); });
   server.on("/api/settings/dmx", HTTP_POST, [](AsyncWebServerRequest *r) {
@@ -439,7 +538,7 @@ static void addPresetRoutes() {
     String fade = formArg(r, "fade");
     String e = presets::saveSettings(intArg(r, "first", 1), names, (uint16_t)lroundf(fade.toFloat() * 10));
     if (e.isEmpty() && formArg(r, "hback").length())
-      e = presets::saveConsoleSettings(intArg(r, "hback", 0), intArg(r, "blinks", 2), intArg(r, "bgrey", 40),
+      e = presets::saveConsoleSettings(intArg(r, "hback", 0), intArg(r, "blinks", 2),
                                         formArg(r, "pwron").length() ? intArg(r, "pwron", 1) : -1);
     if (e.isEmpty() && formArg(r, "fast").length())
       e = presets::saveFadeSettings((uint16_t)lroundf(formArg(r, "fast").toFloat() * 10),
@@ -537,6 +636,7 @@ void begin() {
   addDmxRoutes();
   addPresetRoutes();
   addAppearanceRoutes();
+  addIconRoutes();
   addBackupRoutes();
 
   for (const char *path : PROBE_PATHS) {

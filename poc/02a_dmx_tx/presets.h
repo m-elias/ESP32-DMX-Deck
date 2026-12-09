@@ -43,6 +43,12 @@ void recall(int n);               // crossfade to preset n
 // Save what's on stage now (master included) into preset n, which must be the
 // active one; master goes back to 100 % with no visible change.
 void saveFromStage(int n, const char *where);
+// Undo: the version of a preset from before its last save (one level).
+int    undoPreset();              // 0 = nothing to undo
+String undo(auth::Role role, const char *where);
+// Deck: holding the just-saved key again within 30 s with nothing changed undoes.
+bool   undoByHold(int n);
+bool   undoReady(int n);          // holding preset n now would undo (for the key text)
 // A live fader on the web page (channel index 0-15, output level 0-255).
 void liveSet(int i, uint8_t v);
 bool manual();                    // the stage was changed by hand since the last recall
@@ -66,7 +72,6 @@ bool fading();
 int  handbackMode();
 bool held();                      // showing the console's held look (no preset picked since)
 int  blinks();                    // deck/web key blinks at hand-back (0-3)
-int  blinkGrey();                 // blink brightness, % grey
 
 // DMX settings
 int    firstChannel();            // presets use firstChannel() .. +15
@@ -75,8 +80,12 @@ uint16_t defaultFadeDs();
 uint16_t fastDs();
 uint16_t slowDs();
 String saveSettings(int first, const String names[CHANNELS], uint16_t defaultFadeDs);
+// Per-channel maximum output (10-100 %): nothing on that channel goes higher,
+// whatever the preset, live fader or Lights + says.
+String saveLimits(const uint8_t pct[CHANNELS]);
+String limitsJson();
 String saveFadeSettings(uint16_t fastDs, uint16_t slowDs, int masterStep);
-String saveConsoleSettings(int handback, int blinks, int blinkGrey, int powerOn = -1);
+String saveConsoleSettings(int handback, int blinks, int powerOn = -1);
 
 // Power-up: 0 = preset 1 (Off), 1 = the last preset and master (default).
 // The last preset is saved on each recall; master 2 s after it stops changing.

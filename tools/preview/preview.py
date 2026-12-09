@@ -19,7 +19,7 @@ NAMES = ["Stage 1L", "Stage 2L", "Pulpit 3L", "Stage 4L", "Stage 5L", "Rear L", 
 LEVELS = [216, 156, 139, 98, 76, 58, 38, 15, 0, 41, 66, 105, 144, 166, 202, 228]
 RAW = [259, 187, 167, 118, 91, 70, 46, 18, 0, 49, 79, 126, 173, 199, 242, 274]   # stage at 120 %
 SETTINGS = {"first": 1, "fade": 1.5, "fast": 0.5, "slow": 4.0, "mstep": 10, "hback": 0, "blinks": 2,
-            "bgrey": 40, "names": NAMES}
+            "max": [100]*6 + [90, 90] + [100]*8, "names": NAMES}
 PRESET_NAMES = ["Off", "Sunday band", "Full Stage", "Pulpit only", "Pulpit w/ceil", "Preset 6", "Preset 7", "Preset 8"]
 PRESETS = [{"n": i + 1, "name": nm, "levels": [0] * 16 if i == 0 else (RAW if i == 2 else LEVELS), "fade": None,
            "op": i >= 2, "edit": i > 0 and (ROLE == "admin" or i >= 2)} for i, nm in enumerate(PRESET_NAMES)]
@@ -41,7 +41,7 @@ def faces():
     return f
 
 API = {
-    "/api/status": {"fw": "preview", "mode": "connected", "ssid": "example-wifi", "hotspot": "DMX-Deck-8B48",
+    "/api/status": {"fw": "v0.10.3", "mode": "connected", "ssid": "example-wifi", "hotspot": "DMX-Deck-8B48",
                     "host": "dmx-deck", "ip": "192.168.12.214", "linked": True, "rssi": -62, "closesIn": 0,
                     "uptime": 3725, "heap": 190000, "bssid": "4E:D9:E7:F3:43:EE", "channel": 11},
     "/api/me": {"role": ROLE, "adminSet": True, "statusPublic": False, "operatorPassword": False, "sessions": 3},
@@ -51,7 +51,7 @@ API = {
     "/api/settings/recovery": {"deckReset": False},
     "/api/presets": {"role": ROLE, "output": not CONSOLE, "forced": False, "active": 0 if CONSOLE else 3, "sv": 1,
                     "master": 100, "fmode": "Normal", "mode": MODE, "held": False, "hb": 0,
-                    "settings": SETTINGS, "stage": LEVELS, "raw": RAW, "presets": PRESETS, "faces": faces(), "locked": LOCKED},
+                    "settings": SETTINGS, "stage": LEVELS, "raw": RAW, "undo": 3, "presets": PRESETS, "faces": faces(), "locked": LOCKED},
     "/api/fw": {"version": "preview", "built": "Dec 2 2026 20:00:00", "chip": "ESP32-D0WD", "pendingVerify": False,
                 "running": {"label": "app0", "version": "preview", "state": "valid"},
                 "other": {"label": "app1", "size": 6553600, "hasImage": True, "version": "v0.7.1",
@@ -61,9 +61,9 @@ API = {
         {"ssid": "guest", "rssi": -60, "ch": 11, "aps": 2, "open": False}]},
 }
 WS_STATE = {"on": not CONSOLE, "forced": False, "mode": MODE, "held": False, "hb": 0, "start": 1, "walk": 0,
-            "slots": 24, "fps": 33.3, "levels": LEVELS,
+            "slots": 48, "fps": 33.3,
             "in": {"fps": 28.4 if CONSOLE else 0, "slots": 48 if CONSOLE else 0, "age": 20 if CONSOLE else -1,
-                   "bad": 1, "err": 0, "levels": LEVELS},
+                   "bad": 1, "err": 0},
             "active": 0 if CONSOLE else 3, "sv": 1, "master": 100, "fmode": "Normal", "fading": False,
             "stage": LEVELS, "faces": faces(), "locked": LOCKED,
             "deck": {"sup": True, "on": True, "st": "ready", "br": 60, "keys": 4, "presses": 12, "last": 2,
@@ -83,6 +83,12 @@ def handle(route):
         name = FILES[path]
         ctype = "text/css" if name.endswith(".css") else "text/javascript" if name.endswith(".js") else "text/html"
         return route.fulfill(status=200, content_type=ctype, body=(OUT / name).read_text())
+    if path.startswith("/tab-"):
+        icon = HERE / "tab.png"
+        return route.fulfill(status=200, content_type="image/png", body=icon.read_bytes() if icon.exists() else b"")
+    if path.startswith("/icon-") or path == "/favicon.ico":
+        icon = HERE / "icon.png"
+        return route.fulfill(status=200, content_type="image/png", body=icon.read_bytes() if icon.exists() else b"")
     if path == "/theme.css":
         return route.fulfill(status=200, content_type="text/css", body="")
     return route.fulfill(status=404, body="")
