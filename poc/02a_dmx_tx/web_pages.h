@@ -731,8 +731,8 @@ async function restoreBackup(f,ui){
 const char NAV_JS[] PROGMEM = R"rawliteral(
 // ESP32-DMX-Deck tab bar. SPDX-License-Identifier: GPL-3.0-or-later
 (function(){
-  const TABS=[['/','Lights','Lights'],['/settings','Settings','Settings'],['/network','Network','Wi-Fi'],
-              ['/firmware','Firmware','Update'],['/users','Users','Users'],['/dmx','Diagnostics','Diag']];
+  const TABS=[['/','Lights','Lights'],['/settings','Settings','Settings'],['/network','Net','Net'],
+              ['/firmware','Update','Update'],['/users','Users','Users'],['/dmx','Diagnostics','Diag']];
   const here=location.pathname=='/presets'?'/':location.pathname;
   if(here=='/login'||here=='/setup') return;
   const bar=document.createElement('nav'); bar.className='tabbar'; bar.id='tabbar';
