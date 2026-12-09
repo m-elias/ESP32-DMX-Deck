@@ -746,9 +746,10 @@ const char NAV_JS[] PROGMEM = R"rawliteral(
       const s=await (await fetch('/api/status')).json();
       const ap=s.mode=='hotspot'&&!s.linked;
       const q=s.rssi>=-67?'ok':s.rssi>=-75?'mid':'bad';
-      l.innerHTML=ap?`<b>Hotspot</b> ${esc(s.hotspot)} · ${esc(s.ip)}`:
+      const fw=s.fw?` · ${esc(s.fw)}`:'';
+      l.innerHTML=(ap?`<b>Hotspot</b> ${esc(s.hotspot)} · ${esc(s.ip)}`:
         s.linked?`<span class="dot ${q}"></span><b>${esc(s.ssid)}</b> · ${s.rssi} dBm · ${esc(s.ip)}`:
-        '<span class="dot bad"></span>Connecting…';
+        '<span class="dot bad"></span>Connecting…')+fw;
     }catch(e){ l.innerHTML='<span class="dot bad"></span>No answer'; }
   }
   function pin(){

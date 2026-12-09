@@ -41,7 +41,7 @@ def faces():
     return f
 
 API = {
-    "/api/status": {"fw": "preview", "mode": "connected", "ssid": "example-wifi", "hotspot": "DMX-Deck-8B48",
+    "/api/status": {"fw": "v0.10.3", "mode": "connected", "ssid": "example-wifi", "hotspot": "DMX-Deck-8B48",
                     "host": "dmx-deck", "ip": "192.168.12.214", "linked": True, "rssi": -62, "closesIn": 0,
                     "uptime": 3725, "heap": 190000, "bssid": "4E:D9:E7:F3:43:EE", "channel": 11},
     "/api/me": {"role": ROLE, "adminSet": True, "statusPublic": False, "operatorPassword": False, "sessions": 3},

@@ -545,7 +545,7 @@ select { padding-right:48px; cursor:pointer;
 @media (min-width:640px) { .tabbar .tabs .lg { display:inline; } .tabbar .tabs .sm { display:none; } .tabbar .tabs a { font-size:16px; } }
 .tabbar .tabs.op { border:0; justify-content:space-between; align-items:center; padding:8px 15px; color:#b8c2cc; font-size:14px; }
 .tabbar .tabs.op a { flex:none; padding:6px 0; border:0; color:#dde2e8; text-decoration:underline; }
-.pinline { max-width:1024px; margin:6px auto 0; padding:0 15px; font-size:13px; color:#b8c2cc; text-align:center;
+.pinline { max-width:1024px; margin:6px auto 0; padding:0 10px; font-size:clamp(11px, 3.3vw, 13px); color:#b8c2cc; text-align:center;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .pinline b { color:#dde2e8; font-weight:600; }
 .pinline .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:1px; }
