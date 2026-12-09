@@ -69,9 +69,9 @@ WS_STATE = {"on": not CONSOLE, "forced": False, "mode": MODE, "held": False, "hb
             "deck": {"sup": True, "on": True, "st": "ready", "br": 60, "keys": 4, "presses": 12, "last": 2,
                      "keyMs": 41, "fullMs": 690, "jpg": 2150, "err": 0, "model": "Stream Deck MK.2",
                      "pid": "0080", "serial": "A00SA0000000", "fw": "1.01.000", "msg": ""}}
-PAGES = {"network": "/network", "firmware": "/firmware", "users": "/users", "dmx": "/dmx",
+PAGES = {"network": "/network", "firmware": "/update", "users": "/users", "dmx": "/diagnostics",
          "settings": "/settings", "presets": "/", "login": "/login", "setup": "/setup"}
-FILES = {**{v: k + ".html" for k, v in PAGES.items()}, "/presets": "presets.html",
+FILES = {**{v: k + ".html" for k, v in PAGES.items()}, "/lights": "presets.html",
          "/touch.css": "touch.css", "/faders.js": "faders.js", "/restore.js": "restore.js", "/nav.js": "nav.js"}
 
 

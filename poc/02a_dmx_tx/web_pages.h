@@ -448,7 +448,7 @@ const q=new URLSearchParams(location.search);
 const next=(q.get('next')||'/').startsWith('/')?(q.get('next')||'/'):'/';
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
 if(q.get('admin')) msg('That page needs the admin password.',false);
-const ADMIN_PAGES=['/network','/firmware','/users','/dmx','/settings'];
+const ADMIN_PAGES=['/network','/update','/users','/diagnostics','/settings'];
 async function login(){
   $('go').disabled=true;
   const r=await fetch('/api/login',{method:'POST',body:new URLSearchParams({pw:$('pw').value})});
@@ -731,9 +731,9 @@ async function restoreBackup(f,ui){
 const char NAV_JS[] PROGMEM = R"rawliteral(
 // ESP32-DMX-Deck tab bar. SPDX-License-Identifier: GPL-3.0-or-later
 (function(){
-  const TABS=[['/','Lights','Lights'],['/settings','Settings','Settings'],['/network','Net','Net'],
-              ['/firmware','Update','Update'],['/users','Users','Users'],['/dmx','Diagnostics','Diag']];
-  const here=location.pathname=='/presets'?'/':location.pathname;
+  const TABS=[['/','Lights','Lights'],['/settings','Settings','Settings'],['/network','Network','Net'],
+              ['/update','Update<span class="xl"> / Backup</span>','Update'],['/users','Users','Users'],['/diagnostics','Diagnostics','Diag']];
+  const here=location.pathname=='/lights'?'/':location.pathname;
   if(here=='/login'||here=='/setup') return;
   const bar=document.createElement('nav'); bar.className='tabbar'; bar.id='tabbar';
   document.body.prepend(bar);
