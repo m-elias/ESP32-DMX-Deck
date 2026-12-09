@@ -18,8 +18,8 @@ holding the console's last look by default.
 | [Elgato Stream Deck MK.2](https://www.elgato.com/us/en/p/stream-deck-mk2-black) | 15 LCD keys, into the Feather's USB-C port (the deck's own USB-C cable works) |
 | 5 V supply, **2 A or more** | Into the shield's 5 V screw terminal; powers the board and the deck. 1.2 A is not enough |
 
-Another ESP32-S3 board with a USB-C port that can act as a USB host should
-work too (pins are set in `dmx.cpp`).
+Any ESP32-S3 board with USB host capability will likely work, with pin
+changes in `dmx.cpp`.
 
 **Without a Stream Deck:** the firmware also builds for the original
 [SparkFun ESP32 Thing Plus (micro-USB, WRL-15663)](https://www.sparkfun.com/sparkfun-thing-plus-esp32-wroom-micro-b.html). Everything works except the deck:
@@ -81,9 +81,13 @@ controller is left free to host the deck).
 
 Use Chrome or Edge on a computer, with the 5 V supply disconnected:
 
-1. Hold **BOOT**, tap **RESET**, release BOOT (download mode).
-2. Open [ESP Tool (esptool-js)](https://espressif.github.io/esptool-js/), click **Connect** and pick the board's port. Check the log says **ESP32-S3**.
-3. Add the `*-usb.bin` file at address `0x0` and click **Program**, then tap RESET.
+1. **Feather S3:** hold **BOOT**, tap **RESET**, release BOOT to put it in download mode.
+   The Thing Plus switches by itself (its USB-serial chip does it), so skip this step there.
+2. Open [ESP Tool (esptool-js)](https://espressif.github.io/esptool-js/), click **Connect** and pick the board's port.
+   The log should say **ESP32-S3** (Feather) or **ESP32-D0WD** (Thing Plus).
+3. Add the `*-usb.bin` file for that board at address `0x0` and click **Program**.
+4. When it finishes, press the board's **RESET** button (or unplug and replug USB) so it
+   leaves download mode and starts the new firmware.
 
 ## Setup
 
