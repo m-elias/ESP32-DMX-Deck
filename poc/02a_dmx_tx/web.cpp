@@ -122,8 +122,8 @@ enum class Need { Public, Operator, Admin };
 
 static Need needFor(const String &url) {
   if (url == "/api/status") return Need::Operator;
-  if (url == "/" || url == "/presets" || url.startsWith("/api/presets") || url == "/ws") return Need::Operator;
-  if (url == "/network" || url == "/firmware" || url == "/users" || url == "/dmx" || url == "/settings")
+  if (url == "/" || url == "/lights" || url.startsWith("/api/presets") || url == "/ws") return Need::Operator;
+  if (url == "/network" || url == "/update" || url == "/users" || url == "/diagnostics" || url == "/settings")
     return Need::Admin;
   if (url == "/theme.css" || url == "/restore.js" || url == "/manifest.json" || url.startsWith("/icon-") || url.startsWith("/tab-") ||
       url == "/favicon.ico") return Need::Public;
@@ -270,7 +270,7 @@ static void addDmxRoutes() {
   server.addHandler(&ws);
   // The test faders start at the presets' first channel; the DMX Test page
   // resets them to it each time it opens (a change there is just for that visit).
-  server.on("/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", DMX_PAGE, false); });
+  server.on("/diagnostics", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", DMX_PAGE, false); });
   server.on("/api/dmx/output", HTTP_POST, [](AsyncWebServerRequest *r) {
     dmx::setOutput(formArg(r, "on") == "1"); sendJson(r, dmxJson());
   });
@@ -495,7 +495,7 @@ static void addPresetRoutes() {
   server.on("/restore.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", RESTORE_JS, true); });
   server.on("/nav.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", NAV_JS, true); });
   server.on("/faders.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", FADERS_JS, true); });
-  server.on("/presets", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", PRESETS_PAGE, false); });
+  server.on("/lights", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", PRESETS_PAGE, false); });
   server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", SETTINGS_PAGE, false); });
   server.on("/api/presets", HTTP_GET, [](AsyncWebServerRequest *r) {
     String j = presets::json(auth::roleOf(r));             // + the deck's key faces, so the page matches it
@@ -664,7 +664,7 @@ void begin() {
   server.on("/network", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", NETWORK_PAGE, false); });
   server.on("/touch.css", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/css", TOUCH_CSS, true); });
 
-  server.on("/firmware", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", FIRMWARE_PAGE, false); });
+  server.on("/update", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/html", FIRMWARE_PAGE, false); });
   server.on("/api/fw", HTTP_GET, [](AsyncWebServerRequest *r) {
     AsyncWebServerResponse *res = r->beginResponse(200, "application/json", ota::infoJson());
     res->addHeader("Cache-Control", "no-store");

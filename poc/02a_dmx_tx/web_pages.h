@@ -214,7 +214,7 @@ load(); setInterval(load,2000);
 </script></body></html>)rawliteral";
 
 
-const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Firmware / Backup - " APP_NAME) R"rawliteral(
+const char FIRMWARE_PAGE[] PROGMEM = PAGE_HEAD("Update / Backup - " APP_NAME) R"rawliteral(
 <body><div class="container">
   <div id="msg" class="status"></div>
 
@@ -448,7 +448,7 @@ const q=new URLSearchParams(location.search);
 const next=(q.get('next')||'/').startsWith('/')?(q.get('next')||'/'):'/';
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
 if(q.get('admin')) msg('That page needs the admin password.',false);
-const ADMIN_PAGES=['/network','/firmware','/users','/dmx','/settings'];
+const ADMIN_PAGES=['/network','/update','/users','/diagnostics','/settings'];
 async function login(){
   $('go').disabled=true;
   const r=await fetch('/api/login',{method:'POST',body:new URLSearchParams({pw:$('pw').value})});
@@ -675,7 +675,7 @@ connect();
 
 
 const char RESTORE_JS[] PROGMEM = R"rawliteral(
-// Shared by the Firmware / Backup page and the first-run Setup page.
+// Shared by the Update / Backup page and the first-run Setup page.
 // Restores a backup file by replaying it through the normal settings APIs.
 // ui: {msg(text,ok), note(text), firstRun, setupPw} where setupPw() returns
 // a new admin password (first run, backup without passwords) or null.
@@ -725,15 +725,15 @@ async function restoreBackup(f,ui){
 )rawliteral";
 
 
-// Shared fader strips: DMX Test page and preset editor.
+// Shared fader strips: the Lights page faders and preset editor.
 // Tab bar on every page (admins), operator sign-out bar, and the optional
 // pinned Wi-Fi line (per browser). Loaded with defer by every page.
 const char NAV_JS[] PROGMEM = R"rawliteral(
 // ESP32-DMX-Deck tab bar. SPDX-License-Identifier: GPL-3.0-or-later
 (function(){
-  const TABS=[['/','Lights','Lights'],['/settings','Settings','Settings'],['/network','Network','Wi-Fi'],
-              ['/firmware','Firmware','Update'],['/users','Users','Users'],['/dmx','Diagnostics','Diag']];
-  const here=location.pathname=='/presets'?'/':location.pathname;
+  const TABS=[['/','Lights','Lights'],['/settings','Settings','Settings'],['/network','Network','Net'],
+              ['/update','Update<span class="xl"> / Backup</span>','Update'],['/users','Users','Users'],['/diagnostics','Diagnostics','Diag']];
+  const here=location.pathname=='/lights'?'/':location.pathname;
   if(here=='/login'||here=='/setup') return;
   const bar=document.createElement('nav'); bar.className='tabbar'; bar.id='tabbar';
   document.body.prepend(bar);
