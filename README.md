@@ -28,8 +28,10 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 Any ESP32-S3 board with USB host capability will likely work, with pin
 changes in `dmx.cpp`.
 
-**Without a Stream Deck:** the firmware also builds for the original
-[SparkFun ESP32 Thing Plus (micro-USB, WRL-15663)](https://www.sparkfun.com/sparkfun-thing-plus-esp32-wroom-micro-b.html). Everything works except the deck:
+**Without a Stream Deck:** the `esp32` build runs on any original ESP32 board
+with 4 MB or more flash, wired to the shield like the
+[SparkFun ESP32 Thing Plus (micro-USB, WRL-15663)](https://www.sparkfun.com/sparkfun-thing-plus-esp32-wroom-micro-b.html)
+(DMX RX GPIO16, TX GPIO17, EN GPIO21; status LED GPIO13). Everything works except the deck:
 presets run from the web page.
 
 **Possible future upgrade, wired Ethernet** (not supported in the firmware yet):
@@ -89,9 +91,9 @@ controller is left free to host the deck).
 Use Chrome or Edge on a computer, with the 5 V supply disconnected:
 
 1. **Feather S3:** hold **BOOT**, tap **RESET**, release BOOT to put it in download mode.
-   The Thing Plus switches by itself (its USB-serial chip does it), so skip this step there.
+   Most ESP32 boards with a USB-serial chip (e.g. the Thing Plus) switch by themselves, so skip this step there.
 2. Open [ESP Tool (esptool-js)](https://espressif.github.io/esptool-js/), click **Connect** and pick the board's port.
-   The log should say **ESP32-S3** (Feather) or **ESP32-D0WD** (Thing Plus).
+   The log should say **ESP32-S3** (Feather) or **ESP32** (e.g. ESP32-D0WD on the Thing Plus).
 3. Add the `*-usb.bin` file for that board at address `0x0` and click **Program**.
 4. When it finishes, press the board's **RESET** button (or unplug and replug USB) so it
    leaves download mode and starts the new firmware.

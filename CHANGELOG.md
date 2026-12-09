@@ -4,6 +4,9 @@ Updates over Wi-Fi keep all settings unless a version says otherwise.
 
 ## v0.10.8
 - Firmware moved to `dmx-deck/` (`dmx-deck.ino`); build files are named `dmx-deck-<board>-<version>`.
+- The deckless build is now `esp32`: any original ESP32 with 4 MB+ flash (was a
+  16 MB Thing Plus build). A Thing Plus already running the old build updates over
+  Wi-Fi as usual (it keeps its own storage layout).
 - Settings: Accent colour, Home-screen icon and Password reset from the deck each
   get their own card; cards keep their own height; on phones, Factory reset comes last.
 
