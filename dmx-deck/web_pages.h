@@ -1262,13 +1262,23 @@ function face(i,k){
   return {html:esc(lines[0])+(lines.length>1?'<small>'+lines.slice(1).map(esc).join(' ')+'</small>':''),
           style:`background:${f[1]};color:${f[2]};border-color:${f[1]=='#000000'?'#2a2f36':f[1]}`};
 }
-// Update only the keys that changed. Rebuilding the whole grid on every update
-// made Safari jump back to the top of the page while a fader was moving.
+// Update only the keys that changed, in place. Rebuilding the grid (or swapping
+// a key, e.g. "Lights + 100%" -> "max") made Safari jump while a fader moved.
 let keyHtml=[];
 function setKeys(list){
   const box=$('list');
   if(box.children.length!==list.length){ box.innerHTML=list.join(''); keyHtml=list; return; }
-  list.forEach((h,i)=>{ if(h!==keyHtml[i]) box.children[i].outerHTML=h; });
+  // Change the existing element's attributes and text rather than replacing it:
+  // Safari scrolls the page when a key element is swapped out.
+  const t=document.createElement('template');
+  list.forEach((h,i)=>{
+    if(h===keyHtml[i]) return;
+    const old=box.children[i]; t.innerHTML=h; const nu=t.content.firstElementChild;
+    if(old.tagName!==nu.tagName){ old.replaceWith(nu); return; }
+    [...old.attributes].forEach(a=>{ if(!nu.hasAttribute(a.name)) old.removeAttribute(a.name); });
+    [...nu.attributes].forEach(a=>{ if(old.getAttribute(a.name)!==a.value) old.setAttribute(a.name,a.value); });
+    if(old.innerHTML!==nu.innerHTML) old.innerHTML=nu.innerHTML;
+  });
   keyHtml=list;
 }
 function render(){
