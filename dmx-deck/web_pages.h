@@ -1262,6 +1262,15 @@ function face(i,k){
   return {html:esc(lines[0])+(lines.length>1?'<small>'+lines.slice(1).map(esc).join(' ')+'</small>':''),
           style:`background:${f[1]};color:${f[2]};border-color:${f[1]=='#000000'?'#2a2f36':f[1]}`};
 }
+// Update only the keys that changed. Rebuilding the whole grid on every update
+// made Safari jump back to the top of the page while a fader was moving.
+let keyHtml=[];
+function setKeys(list){
+  const box=$('list');
+  if(box.children.length!==list.length){ box.innerHTML=list.join(''); keyHtml=list; return; }
+  list.forEach((h,i)=>{ if(h!==keyHtml[i]) box.children[i].outerHTML=h; });
+  keyHtml=list;
+}
 function render(){
   const con=data.mode=='console', lo=lockedOut();
   $('outWarn').style.display=data.forced&&!con?'block':'none';
@@ -1278,7 +1287,7 @@ function render(){
   const choosing=mode=='edit'||picking;
   $('list').className='deck'+(choosing?' editing':'')+(con&&!choosing?' console':'');
   $('deckCard').classList.toggle('edit-mode',choosing);
-  $('list').innerHTML=LAYOUT.map((k,i)=>{
+  setKeys(LAYOUT.map((k,i)=>{
     const fc=face(i,k);
     if(lo&&(k[0]=='s'||k=='m-'||k=='m+'||k=='fade'))
       fc.style=k[0]=='s'?'background:#101010;color:#5a5a5a;border-color:#2a2f36':'background:#1f2a38;color:#4a4f57;border-color:#1f2a38';
@@ -1300,7 +1309,7 @@ function render(){
       return `<button class="dkey other" style="${fc.style}" disabled title="Hold Lock on the deck for 2 s">${fc.html}</button>`;
     }
     return `<button class="dkey other" style="${fc.style}" disabled>${fc.html}</button>`;
-  }).join('');
+  }));
   renderTools(); renderFaders();
 }
 function keyTap(n){
