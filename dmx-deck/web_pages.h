@@ -1094,7 +1094,7 @@ load();
 // ---- house lights ----
 let hDevs=[], hState={};
 function hRow(d,i){
-  const st=hState[d.s], dot=d.s<0?'':st&&st[1]?'<span class="hdot on" title="Connected">●</span>':'<span class="hdot" title="Not connected">●</span>';
+  const st=hState[d.s], dot=d.s<0?'<span class="hdot"></span>':st&&st[1]?'<span class="hdot on" title="Connected">●</span>':'<span class="hdot" title="Not connected">●</span>';
   const e=t=>String(t).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
   return `<div class="hset">${dot}<input type="text" class="hn" maxlength="16" placeholder="Name" value="${e(d.name)}" oninput="hDevs[${i}].name=this.value">`+
     `<input type="text" class="hnode" maxlength="31" placeholder="ESPHome name" autocapitalize="none" value="${e(d.node)}" oninput="hDevs[${i}].node=this.value.trim()">`+
