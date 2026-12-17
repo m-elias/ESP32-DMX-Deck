@@ -383,6 +383,17 @@ void master(int pct) {
       want(s, true, (int)min(255L, lroundf(s_base[s] * pct / 100.0f)), 3);
 }
 
+void activate(int n) {
+  if (!s_begun || n < 1 || n > presets::COUNT) return;
+  std::lock_guard<std::mutex> lk(mtx);
+  const Look &l = s_look[n - 1];
+  s_activeLook = n; s_master = 100;
+  for (int s = 0; s < LIGHTS; s++) {
+    s_scaled[s] = s_dev[s].type == Dimmer && l.mode[s] == On;
+    if (s_scaled[s]) s_base[s] = l.level[s];
+  }
+}
+
 void bake(int n, int pct) {
   if (n < 2 || n > presets::COUNT) return;
   std::lock_guard<std::mutex> lk(mtx);

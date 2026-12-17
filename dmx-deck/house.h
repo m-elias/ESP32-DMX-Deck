@@ -58,6 +58,7 @@ String lookJson(int n);                 // [[mode,level], ...] by slot
 String saveLook(int n, const String &csv);
 void   recall(int n, uint16_t fadeDs);   // a preset was recalled (master back to 100 %)
 void   master(int pct);                  // Lights −/+ moved the master
+void   activate(int n);                  // preset n is on stage without a recall (saved while previewed)
 void   bake(int n, int pct);             // preset n saved from the stage at master pct
 void   keepForUndo(int n);
 void   undo(int n);

@@ -1275,7 +1275,7 @@ const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral
         <div>
           <div class="status-item"><span>Preview on stage</span>
             <label class="toggle-switch"><input type="checkbox" id="prev" onchange="setPreview()"><span class="toggle-slider"></span></label></div>
-          <p class="hint">Off: the stage doesn't change while you edit. On: the lights follow the faders; Revert or leaving Edit puts the stage back.</p>
+          <p class="hint">Off: the stage doesn't change while you edit. On: the lights (house lights too) follow the preset; Revert or leaving Edit puts them back.</p>
           <label class="row" id="opRow" style="justify-content:space-between;cursor:pointer;margin-top:10px">
             <span>Operators can edit this preset</span>
             <input type="checkbox" id="opEdit" onchange="checkDirty()" style="width:28px;height:28px;flex:none">
@@ -1524,6 +1524,7 @@ function choose(n,quiet){
 }
 function stopEdit(){
   if(snapshot) sendLevels(snapshot);    // put the stage back after a preview
+  hRestore();
   snapshot=null; $('prev').checked=false; ed=null;
 }
 // Unsaved = anything differs from the saved preset (moving a fader and back isn't a change).
@@ -1547,7 +1548,8 @@ function setPreview(){
   if($('prev').checked){
     if(data.forced||data.mode=='console') note('DMX isn\'t being sent right now, so the preview won\'t reach the lights.');
     snapshot=data.stage.slice(); sendLevels(ed.vals);
-  } else if(snapshot){ sendLevels(snapshot); snapshot=null; }
+    hSnap={}; hPreview();
+  } else { if(snapshot){ sendLevels(snapshot); snapshot=null; } hRestore(); }
   renderFaders();
 }
 function revertEdit(){ if(!ed||!isDirty()) return; const n=ed.n; stopEdit(); choose(n,true); render(); note('Back to the saved preset.'); }
@@ -1567,7 +1569,7 @@ async function save(){
   if(data.role=='admin') d.op=$('opEdit').checked?'1':'0';
   const r=await post('/api/presets/save',d);
   if(!r.ok){ note(await r.text()); return; }
-  const n=ed.n; snapshot=null; $('prev').checked=false; ed=null;
+  const n=ed.n; snapshot=null; hSnap=null; $('prev').checked=false; ed=null;
   data=await r.json(); choose(n,true); render(); note('Preset '+n+' saved.');
 }
 
@@ -1616,9 +1618,24 @@ function renderHouseEd(){
 function hSetMode(s,m){
   const d=(data.hdev||[]).find(x=>x.s==s); if(!d||!ed.house[s]) return;
   ed.house[s]=[m,m==2&&d.type=='dimmer'?(ed.house[s][1]||255):0];
-  checkDirty(); renderHouseEd();
+  checkDirty(); renderHouseEd(); hPreview();
 }
-function hSetLevel(s,v){ ed.house[s][1]=+v; $('hv'+s).textContent=Math.round(v/2.55); checkDirty(); }
+function hSetLevel(s,v){ ed.house[s][1]=+v; $('hv'+s).textContent=Math.round(v/2.55); checkDirty(); hPreview(); }
+// Preview on stage: house lights follow the preset being edited too. hSnap keeps how
+// each light was before the preview changed it, to put it back afterwards.
+let hSnap=null;
+function hPreview(){
+  if(!hSnap||!ed||!$('prev').checked) return;
+  (data.hdev||[]).forEach(d=>{
+    const h=ed.house[d.s]; if(!h) return;
+    if(!(d.s in hSnap)){
+      if(h[0]==0) return;                     // Leave: not touched
+      const st=hLive(d.s); hSnap[d.s]=st&&st[1]&&st[2]?(d.type=='dimmer'?st[3]:1):0;
+    }
+    hPending[d.s]=h[0]==0?hSnap[d.s]:h[0]==1?0:d.type=='dimmer'?(h[1]||255):1;
+  });
+}
+function hRestore(){ if(hSnap) for(const s in hSnap) hPending[s]=hSnap[s]; hSnap=null; }
 
 // Fader moves go out over the live connection, newest value per channel, every 40 ms.
 setInterval(()=>{

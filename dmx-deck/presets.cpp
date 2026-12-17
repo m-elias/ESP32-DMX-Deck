@@ -391,7 +391,7 @@ String saveConsoleSettings(int handback, int blinks, int powerOn) {
 }
 
 int active() { return s_active; }
-void setActive(int n) { if (n >= 1 && n <= COUNT) { s_active = n; s_manual = false; } }
+void setActive(int n) { if (n >= 1 && n <= COUNT) { s_active = n; s_manual = false; house::activate(n); } }
 uint32_t version() { return s_version; }
 
 int      firstChannel()       { return s_first; }
