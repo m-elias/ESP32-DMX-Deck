@@ -702,7 +702,7 @@ async function restoreBackup(f,ui){
     }
     if(b.house){                                          // house lights first: presets refer to them
       note('Restoring house lights…');
-      const h=b.house, devs=(h.devices||[]).map(x=>[x.s,x.type,x.node,x.name].join('|')).join('\n');
+      const h=b.house, devs=(h.devices||[]).map(x=>[x.s,x.type,x.node,x.min||0,x.name].join('|')).join('\n');
       const r0=await post('/api/house/config',{on:h.on&&h.pass?'1':'0',user:h.user||'house',pass:h.pass||'',devs});
       if(!r0.ok) throw 'House lights: '+r0.text;
     }
@@ -960,7 +960,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     </div>
     <p class="hint">Use a password of its own, not the admin one: every light keeps it in plain text. Put the same login in each light's ESPHome <code>mqtt:</code> section, with <code>broker: </code><code id="hBroker"></code> (this device's IP address: some lights can't find <code>.local</code> names, so give this device a fixed IP).</p>
     <h3 style="margin:18px 0 6px">Lights</h3>
-    <p class="hint">In the order they show on the Lights page. ESPHome name = the device's <code>name:</code>. Dimmers need a light called "Dimmer", switches a switch called "Switch".</p>
+    <p class="hint">In the order they show on the Lights page. ESPHome name = the device's <code>name:</code>. Dimmers need a light called "Dimmer", switches a switch called "Switch". Dimmers' <b>Lowest</b>: the level where the lamps glow steadily; the fader's 1 % starts there.</p>
     <div id="hList"></div>
     <div class="btn-row" style="margin-top:10px">
       <button class="touch-button secondary" onclick="hAdd()">Add a light</button>
@@ -1098,7 +1098,8 @@ function hRow(d,i){
   const e=t=>String(t).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
   return `<div class="hset">${dot}<input type="text" class="hn" maxlength="16" placeholder="Name" value="${e(d.name)}" oninput="hDevs[${i}].name=this.value">`+
     `<input type="text" class="hnode" maxlength="31" placeholder="ESPHome name" autocapitalize="none" value="${e(d.node)}" oninput="hDevs[${i}].node=this.value.trim()">`+
-    `<select onchange="hDevs[${i}].type=this.value"><option value="switch"${d.type=='switch'?' selected':''}>Switch</option><option value="dimmer"${d.type=='dimmer'?' selected':''}>Dimmer</option></select>`+
+    `<select onchange="hDevs[${i}].type=this.value;hDraw()"><option value="switch"${d.type=='switch'?' selected':''}>Switch</option><option value="dimmer"${d.type=='dimmer'?' selected':''}>Dimmer</option></select>`+
+    (d.type=='dimmer'?`<label class="hmin" title="The dimmer level the fader's 1 % gives: the lowest steady glow">Lowest <input type="number" min="0" max="50" step="1" inputmode="numeric" value="${Math.round((d.min||0)/2.55)}" oninput="hDevs[${i}].min=Math.round(Math.min(50,Math.max(0,+this.value||0))*2.55)"> %</label>`:'<span class="hmin"></span>')+
     `<span class="hbtns"><button title="Up" onclick="hMove(${i},-1)" ${i?'':'disabled'}>↑</button><button title="Down" onclick="hMove(${i},1)" ${i<hDevs.length-1?'':'disabled'}>↓</button>`+
     `<button title="Remove" onclick="hDel(${i})">✕</button></span></div>`;
 }
@@ -1106,14 +1107,14 @@ function hDraw(){ $('hList').innerHTML=hDevs.length?hDevs.map(hRow).join(''):'<p
 function hShow(c){
   $('hOn').checked=c.on; $('hUser').value=c.user; $('hPass').value='';
   $('hPass').placeholder=c.passSet?'Unchanged':'At least 8 characters';
-  hDevs=c.devices.map(d=>({s:d.s,name:d.name,node:d.node,type:d.type}));
+  hDevs=c.devices.map(d=>({s:d.s,name:d.name,node:d.node,type:d.type,min:d.min||0}));
   hState={}; (c.hs||[]).forEach(x=>hState[x[0]]=x); hDraw();
 }
-function hAdd(){ if(hDevs.length>=16){ $('hNote').textContent='Up to 16 lights.'; return; } hDevs.push({s:-1,name:'',node:'',type:'switch'}); hDraw(); }
+function hAdd(){ if(hDevs.length>=16){ $('hNote').textContent='Up to 16 lights.'; return; } hDevs.push({s:-1,name:'',node:'',type:'switch',min:0}); hDraw(); }
 function hMove(i,d){ const t=hDevs[i]; hDevs[i]=hDevs[i+d]; hDevs[i+d]=t; hDraw(); }
 function hDel(i){ if(hDevs[i].s>=0&&!confirm('Remove "'+hDevs[i].name+'"? Presets forget what they did with it.')) return; hDevs.splice(i,1); hDraw(); }
 async function hSave(){
-  const devs=hDevs.map(d=>[d.s,d.type,d.node,d.name].join('|')).join('\n');
+  const devs=hDevs.map(d=>[d.s,d.type,d.node,d.type=='dimmer'?d.min||0:0,d.name].join('|')).join('\n');
   const r=await fetch('/api/house/config',{method:'POST',body:new URLSearchParams({on:$('hOn').checked?'1':'0',user:$('hUser').value,pass:$('hPass').value,devs})});
   if(!r.ok){ $('hNote').textContent=await r.text(); $('hNote').style.color='#ff8a80'; return; }
   hShow(await r.json()); $('hNote').style.color=''; $('hNote').textContent='Saved.';

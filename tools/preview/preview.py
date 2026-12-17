@@ -21,9 +21,9 @@ RAW = [259, 187, 167, 118, 91, 70, 46, 18, 0, 49, 79, 126, 173, 199, 242, 274]  
 SETTINGS = {"first": 1, "fade": 1.5, "fast": 0.5, "slow": 4.0, "mstep": 10, "hback": 0, "blinks": 2,
             "max": [100]*6 + [90, 90] + [100]*8, "names": NAMES}
 # House lights: 2 dimmers and 7 switches (slots as the device numbers them)
-HDEV = [{"s": 0, "name": "Track Left", "node": "feit-dimmer-1", "type": "dimmer"},
-        {"s": 1, "name": "Track Right", "node": "feit-dimmer-2", "type": "dimmer"}] + \
-       [{"s": i + 2, "name": nm, "node": "feit-switch-%d" % (i + 1), "type": "switch"} for i, nm in enumerate(
+HDEV = [{"s": 0, "name": "Track Left", "node": "feit-dimmer-1", "type": "dimmer", "min": 31},
+        {"s": 1, "name": "Track Right", "node": "feit-dimmer-2", "type": "dimmer", "min": 31}] + \
+       [{"s": i + 2, "name": nm, "node": "feit-switch-%d" % (i + 1), "type": "switch", "min": 0} for i, nm in enumerate(
         ["Under balcony", "Above balcony", "East inner", "East outer", "West inner", "West outer", "Stage wall"])]
 HS = [[0, 1, 1, 178], [1, 1, 1, 115], [2, 1, 1, 0], [3, 1, 0, 0], [4, 1, 1, 0], [5, 1, 1, 0], [6, 1, 1, 0], [7, 1, 1, 0], [8, 0, 0, 0]]
 HLOOK = [[2, 178], [1, 0], [2, 0], [0, 0], [2, 0], [2, 0], [2, 0], [2, 0], [1, 0]] + [[0, 0]] * 7

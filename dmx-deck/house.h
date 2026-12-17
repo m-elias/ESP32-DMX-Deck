@@ -28,6 +28,7 @@ struct Dev {
   char    node[NODE_MAX + 1];           // ESPHome device name = MQTT topic prefix
   uint8_t type;                         // Type; None = free slot
   uint8_t order;                        // position on the page
+  uint8_t minLevel;                     // dimmers: level (0-255) the fader's 1 % maps to (lowest steady glow)
 };
 // What a preset does to each light (by slot).
 struct Look {
@@ -36,18 +37,18 @@ struct Look {
 };
 
 void begin();                           // after net::begin()
-void loop();                            // from loop(): broker, queued commands
+void loop();                            // nothing: the broker runs in its own task
 
 bool any();                             // at least one light set up
 // For the Lights page: the lights in page order, and their live state.
-String devicesJson();                   // [{"s":slot,"name":..,"type":"dimmer"|"switch"}, ...]
+String devicesJson();                   // [{"s":slot,"name":..,"node":..,"type":"dimmer"|"switch","min":0-255}, ...]
 String stateJson();                     // [[slot,online,on,level], ...] in page order
 // Live control from the page: dimmers 0-255 (0 = off), switches 0/1.
 void set(int slot, int value);
 
 // Settings (admin)
 String configJson(bool withPassword);   // broker on/off, login (password only for backups), devices
-// devs: one line per light in page order, "slot|type|node|name" (slot -1 = new).
+// devs: one line per light in page order, "slot|type|node|min|name" (slot -1 = new; min 0-255, dimmers).
 // pass: "" keeps the current one.
 String saveConfig(bool on, const String &user, const String &pass, const String &devs);
 

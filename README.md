@@ -180,7 +180,9 @@ mqtt:
   reboot_timeout: 0s          # don't restart when the deck is off
 ```
 
-Give the device a fixed IP (a DHCP reservation in the router is best). Use a password of its own: every light keeps it in plain text.
+Give the device a fixed IP (a DHCP reservation in the router is best). Use a password of its own: every light keeps it in plain text. For dimmers, set
+**Lowest** in Settings to where the lamps glow steadily; the fader's 1 % starts there
+(leave the ESPHome light's `min_value` low).
 
 ## Sign-in
 

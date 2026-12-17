@@ -53,6 +53,21 @@ static String base(int s) {
   return String(s_dev[s].node) + (s_dev[s].type == Dimmer ? "/light/dimmer/" : "/switch/switch/");
 }
 
+// Dimmers: the deck's levels (fader 1-255) spread over minLevel..255 on the dimmer.
+static uint8_t toDevice(int s, int v) {
+  const int m = s_dev[s].minLevel;
+  if (v <= 0) return 0;
+  if (!m) return (uint8_t)min(v, 255);
+  return (uint8_t)(m + (long)(min(v, 255) - 1) * (255 - m) / 254);
+}
+static uint8_t fromDevice(int s, int d) {
+  const int m = s_dev[s].minLevel;
+  if (d <= 0) return 0;
+  if (!m) return (uint8_t)min(d, 255);
+  if (d <= m) return 1;
+  return (uint8_t)min(255L, 1 + (long)(d - m) * 254 / (255 - m));
+}
+
 // ---- the broker ----
 class Broker : public PicoMQTT::Server {
  public:
@@ -113,7 +128,7 @@ static void onMessage(char *topic, char *payload) {
     l.online = true;
     l.on = strstr(payload, "\"state\":\"ON\"") != nullptr;
     const char *b = strstr(payload, "\"brightness\":");
-    if (b) l.level = (uint8_t)constrain(atoi(b + 13), 0, 255);
+    if (b) l.level = fromDevice(s, constrain(atoi(b + 13), 0, 255));
   } else if (s_dev[s].type == Switch && !strcmp(rest, "switch/switch/state")) {
     l.online = true;
     l.on = !strcmp(payload, "ON");
@@ -121,9 +136,15 @@ static void onMessage(char *topic, char *payload) {
 }
 
 // ---- storage ----
+struct DevV1 { char name[LABEL_MAX + 1]; char node[NODE_MAX + 1]; uint8_t type; uint8_t order; };
 static void loadDevs() {
   memset(s_dev, 0, sizeof(s_dev));
-  if (prefs.getBytesLength("devs") == sizeof(s_dev)) prefs.getBytes("devs", s_dev, sizeof(s_dev));
+  const size_t len = prefs.getBytesLength("devs");
+  if (len == sizeof(s_dev)) prefs.getBytes("devs", s_dev, sizeof(s_dev));
+  else if (len == sizeof(DevV1) * LIGHTS) {           // saved before the lowest level existed
+    DevV1 old[LIGHTS]; prefs.getBytes("devs", old, sizeof(old));
+    for (int s = 0; s < LIGHTS; s++) memcpy(&s_dev[s], &old[s], sizeof(DevV1));
+  }
   for (Dev &d : s_dev) { d.name[LABEL_MAX] = 0; d.node[NODE_MAX] = 0; if (d.type > Switch) d.type = None; }
 }
 static void loadLooks() {
@@ -138,12 +159,21 @@ static void storeLook(int n) {
   prefs.putBytes(key, &s_look[n - 1], sizeof(Look));
 }
 
-static void startBroker() {
-  if (s_broker || !s_on) return;
-  s_broker = new Broker(1883);
-  s_broker->subscribe("#", onMessage);
-  s_broker->begin();
-  logf("MQTT broker on port 1883");
+static void loopOnce();
+// The broker and the dimmer fades run in their own task, so nothing else in loop()
+// can delay a fade step (and a slow light can't hold up loop()).
+static void task(void *) {
+  for (;;) {
+    if (!s_broker && s_on) {
+      s_broker = new Broker(1883);
+      s_broker->socket_timeout_millis = 1000;
+      s_broker->subscribe("#", onMessage);
+      s_broker->begin();
+      logf("MQTT broker on port 1883");
+    }
+    if (s_broker) loopOnce();
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
 }
 
 void begin() {
@@ -156,7 +186,7 @@ void begin() {
   int n = 0; for (const Dev &d : s_dev) n += d.type != None;
   logf("%d light%s, broker %s", n, n == 1 ? "" : "s", s_on ? "on" : "off");
   s_begun = true;
-  startBroker();
+  xTaskCreatePinnedToCore(task, "house", 6144, nullptr, 1, nullptr, 1);
 }
 
 // ---- sending ----
@@ -165,15 +195,16 @@ static void send(int s, const Want &w) {
   if (s_dev[s].type == Switch) { s_broker->publish(t, String(w.on ? "ON" : "OFF")); return; }
   String j;
   if (!w.on || !w.level) j = "{\"state\":\"OFF\"";
-  else j = "{\"state\":\"ON\",\"brightness\":" + String(w.level);
+  else j = "{\"state\":\"ON\",\"brightness\":" + String(max<int>(1, toDevice(s, w.level)));
   s_broker->publish(t, j + ",\"transition\":0}");
 }
 
-void loop() {
-  if (!s_broker) return;
+void loop() {}
+
+static void loopOnce() {
   static uint32_t lastLoop = 0;
   const uint32_t t0 = millis();
-  if (lastLoop && t0 - lastLoop > 300) logf("loop() wasn't called for %lu ms", (unsigned long)(t0 - lastLoop));
+  if (lastLoop && t0 - lastLoop > 300) logf("house task held up for %lu ms", (unsigned long)(t0 - lastLoop));
   s_broker->loop();
   const uint32_t t1 = millis();
   if (t1 - t0 > 300) logf("broker busy for %lu ms", (unsigned long)(t1 - t0));
@@ -245,7 +276,7 @@ String devicesJson() {
     const int s = o[i];
     if (i) j += ',';
     j += "{\"s\":" + String(s) + ",\"name\":\"" + net::jsonEscape(s_dev[s].name) + "\",\"node\":\"" +
-         net::jsonEscape(s_dev[s].node) + "\",\"type\":\"" + typeName(s_dev[s].type) + "\"}";
+         net::jsonEscape(s_dev[s].node) + "\",\"type\":\"" + typeName(s_dev[s].type) + "\",\"min\":" + String(s_dev[s].minLevel) + "}";
   }
   return j + "]";
 }
@@ -298,7 +329,7 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
   // Parse the list first; nothing changes unless all of it is good.
   Dev nd[LIGHTS]; memset(nd, 0, sizeof(nd));
   bool used[LIGHTS] = {false};
-  struct Row { int slot; uint8_t type; String node, name; };
+  struct Row { int slot; uint8_t type; uint8_t minLevel; String node, name; };
   Row rows[LIGHTS]; int count = 0;
   int from = 0;
   while (from < (int)devs.length()) {
@@ -306,14 +337,15 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
     String line = devs.substring(from, nl); from = nl + 1;
     line.trim(); if (line.isEmpty()) continue;
     if (count >= LIGHTS) return "Up to " + String(LIGHTS) + " lights.";
-    const int a = line.indexOf('|'), b = line.indexOf('|', a + 1), c = line.indexOf('|', b + 1);
-    if (a < 0 || b < 0 || c < 0) return "Bad light list.";
+    const int a = line.indexOf('|'), b = line.indexOf('|', a + 1), c = line.indexOf('|', b + 1), d = line.indexOf('|', c + 1);
+    if (a < 0 || b < 0 || c < 0 || d < 0) return "Bad light list.";
     Row &r = rows[count];
     r.slot = line.substring(0, a).toInt();
     const String t = line.substring(a + 1, b);
     r.type = t == "dimmer" ? Dimmer : t == "switch" ? Switch : None;
     r.node = line.substring(b + 1, c); r.node.trim();
-    r.name = line.substring(c + 1); r.name.trim();
+    r.minLevel = (uint8_t)constrain(line.substring(c + 1, d).toInt(), 0, 128);
+    r.name = line.substring(d + 1); r.name.trim();
     if (!r.type) return "Pick dimmer or switch for each light.";
     if (r.name.isEmpty() || r.name.length() > LABEL_MAX) return "Light names are 1-" + String(LABEL_MAX) + " characters.";
     if (!validNode(r.node)) return "\"" + r.node + "\": ESPHome names use letters, numbers, - and _ (up to 31).";
@@ -330,7 +362,7 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
     Dev &d = nd[rows[i].slot];
     strlcpy(d.name, rows[i].name.c_str(), sizeof(d.name));
     strlcpy(d.node, rows[i].node.c_str(), sizeof(d.node));
-    d.type = rows[i].type; d.order = i;
+    d.type = rows[i].type; d.order = i; d.minLevel = d.type == Dimmer ? rows[i].minLevel : 0;
   }
   // A slot that's gone, or now a different light, starts fresh in every preset.
   bool looksChanged = false;
@@ -347,7 +379,6 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
   const bool wasOn = s_on;
   s_on = on; prefs.putBool("on", on);
   logf("settings saved: %d light%s, broker %s", count, count == 1 ? "" : "s", on ? "on" : "off");
-  if (on && !wasOn && s_begun) startBroker();
   // Turning it off takes effect at the next restart (the broker stays up until then
   // but sends nothing).
   return "";
