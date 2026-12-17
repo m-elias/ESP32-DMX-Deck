@@ -2,6 +2,12 @@
 
 Updates over Wi-Fi keep all settings unless a version says otherwise.
 
+## v0.10.9
+- Deck: letting go of a held preset key early (after "Hold" shows) now does
+  nothing. Before, it recalled the preset, which also cancelled a pending undo.
+- Lights page: the deck keys update in place. Before, the whole key grid was
+  redrawn on every change, which made Safari jump to the top while a fader moved.
+
 ## v0.10.8
 - Firmware moved to `dmx-deck/` (`dmx-deck.ino`); build files are named `dmx-deck-<board>-<version>`.
 - The deckless build is now `esp32`: any original ESP32 with 4 MB+ flash (was a

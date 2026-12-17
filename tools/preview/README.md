@@ -4,7 +4,7 @@ Screenshots of the firmware's web pages with made-up device data, for checking
 UI changes before building or flashing.
 
 ```sh
-tools/preview/build.sh poc/02a_dmx_tx      # compile the pages out of the sketch
+tools/preview/build.sh                     # compile the pages out of the firmware
 python3 tools/preview/preview.py            # all pages, or e.g.: preview.py presets settings
 MODE=console ROLE=operator python3 tools/preview/preview.py presets
 ```

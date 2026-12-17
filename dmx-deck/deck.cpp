@@ -650,7 +650,8 @@ static void deckTask(void *) {
     s_lockHolding = lockAt && !lockDone;
 
     // Active preset key: short press = recall again; held 2 s = save what's on
-    // stage (master and any live changes) into it, with master back to 100 %.
+    // stage (master and any live changes) into it, with master back to 100 %
+    // (or undo the save just made); let go between 0.4 and 2 s = nothing.
     static uint32_t presetAt = 0;
     const int hk = s_presetHoldKey;
     if (hk >= 0) {
@@ -666,7 +667,10 @@ static void deckTask(void *) {
         }
         s_presetHoldKey = -1; s_presetHolding = false; presetAt = 0;
       } else if (!down) {
-        presets::recall(hk + 1);
+        // A tap recalls again. A hold let go early (the key already showed
+        // "Hold") does nothing, so it doesn't count as a change on stage and
+        // a pending undo stays available.
+        if (held < 400) presets::recall(hk + 1);
         s_presetHoldKey = -1; s_presetHolding = false; presetAt = 0;
       }
     }
