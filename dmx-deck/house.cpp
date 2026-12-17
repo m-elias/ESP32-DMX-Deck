@@ -31,6 +31,11 @@ static Live s_live[LIGHTS];
 // Queued commands (newest wins), sent from loop().
 struct Want { bool pending = false; bool on = false; uint8_t level = 0; uint16_t transDs = 0; };
 static Want s_want[LIGHTS];
+// Dimmer fades are run here: ESPHome only takes whole seconds for "transition",
+// so the deck steps the level itself (FADE_STEP_MS apart) to match the DMX fade.
+constexpr uint32_t FADE_STEP_MS = 200;
+struct Fade { bool active = false; uint8_t from = 0, to = 0; uint32_t start = 0, dur = 0, last = 0; };
+static Fade s_fade[LIGHTS];
 // Dimmers the active preset turned on: their level at master 100 %.
 static int     s_activeLook = 0;
 static bool    s_scaled[LIGHTS];
@@ -161,8 +166,7 @@ static void send(int s, const Want &w) {
   String j;
   if (!w.on || !w.level) j = "{\"state\":\"OFF\"";
   else j = "{\"state\":\"ON\",\"brightness\":" + String(w.level);
-  j += ",\"transition\":" + String(w.transDs / 10.0, 1) + "}";
-  s_broker->publish(t, j);
+  s_broker->publish(t, j + ",\"transition\":0}");
 }
 
 void loop() {
@@ -171,7 +175,19 @@ void loop() {
   Want todo[LIGHTS]; bool any = false;
   {
     std::lock_guard<std::mutex> lk(mtx);
+    const uint32_t now = millis();
     for (int s = 0; s < LIGHTS; s++) {
+      Fade &f = s_fade[s];
+      if (f.active && !s_want[s].pending && now - f.last >= FADE_STEP_MS) {
+        const uint32_t el = now - f.start;
+        const bool done = el >= f.dur;
+        const int lv = done ? f.to : f.from + ((int)f.to - f.from) * (int)el / (int)f.dur;
+        f.last = now;
+        if (done) f.active = false;
+        s_want[s].pending = true; s_want[s].level = (uint8_t)lv;
+        s_want[s].on = lv > 0 || !done;                 // stays on until the fade down ends
+        if (!done && lv == 0) s_want[s].level = 1;
+      }
       todo[s] = s_want[s];
       if (s_want[s].pending) { s_want[s].pending = false; any = true; }
     }
@@ -184,6 +200,17 @@ void loop() {
 // connected is skipped: a stale command arriving later would surprise people.
 static void want(int s, bool on, int level, uint16_t transDs) {
   if (!s_on || !s_dev[s].type || !s_live[s].online) return;
+  s_fade[s].active = false;
+  if (s_dev[s].type == Dimmer && transDs > 0) {            // faded from loop()
+    const int to = on ? constrain(level, 0, 255) : 0;
+    const int from = s_live[s].on ? s_live[s].level : 0;
+    if (from != to) {
+      Fade &f = s_fade[s];
+      f.active = true; f.from = from; f.to = to; f.start = millis(); f.dur = transDs * 100UL; f.last = 0;
+      s_live[s].on = to > 0; if (to) s_live[s].level = to;
+      return;
+    }
+  }
   Want &w = s_want[s];
   w.pending = true; w.on = on && (s_dev[s].type == Switch || level > 0);
   w.level = (uint8_t)constrain(level, 0, 255); w.transDs = transDs;
@@ -304,7 +331,7 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
   bool looksChanged = false;
   for (int s = 0; s < LIGHTS; s++) {
     if (nd[s].type == s_dev[s].type && !strcmp(nd[s].node, s_dev[s].node)) continue;
-    s_live[s] = Live(); s_want[s] = Want(); s_scaled[s] = false;
+    s_live[s] = Live(); s_want[s] = Want(); s_fade[s] = Fade(); s_scaled[s] = false;
     for (Look &l : s_look) if (l.mode[s]) { l.mode[s] = Leave; l.level[s] = 0; looksChanged = true; }
   }
   memcpy(s_dev, nd, sizeof(s_dev));
@@ -380,7 +407,7 @@ void master(int pct) {
   s_master = pct;
   for (int s = 0; s < LIGHTS; s++)
     if (s_scaled[s] && s_dev[s].type == Dimmer)
-      want(s, true, (int)min(255L, lroundf(s_base[s] * pct / 100.0f)), 3);
+      want(s, true, (int)min(255L, lroundf(s_base[s] * pct / 100.0f)), 0);
 }
 
 void activate(int n) {
