@@ -50,7 +50,8 @@ void set(int slot, int value);
 String configJson(bool withPassword);   // broker on/off, login (password only for backups), devices
 // devs: one line per light in page order, "slot|type|node|min|name" (slot -1 = new; min 0-255, dimmers).
 // pass: "" keeps the current one.
-String saveConfig(bool on, const String &user, const String &pass, const String &devs);
+String saveConfig(bool on, const String &user, const String &pass, const String &devs, int stepMs = 0);
+int    stepMs();                         // time between dimmer updates (fades and fader moves)
 
 // Presets (n = 1..8)
 const Look &look(int n);

@@ -13,7 +13,8 @@ Updates over Wi-Fi keep all settings unless a version says otherwise.
 - Preset 1 (Off): admins can set what it does to the house lights (its DMX
   stays fixed at 0).
 - House dimmers: a Lowest level per dimmer (Settings); the fader's 1 % starts there.
-- The MQTT broker and dimmer fades run in their own task.
+- The MQTT broker and dimmer fades run in their own task. Settings: how often
+  dimmers get a new level (default 200 ms; longer if a dimmer stutters).
 - House dimmers fade with the preset (the deck steps them; ESPHome only takes
   whole-second transitions).
 - Preset editor: Preview on stage also previews the house lights; Revert or

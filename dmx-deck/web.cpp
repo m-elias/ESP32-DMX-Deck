@@ -509,7 +509,8 @@ static void addPresetRoutes() {
     String j = presets::json(auth::roleOf(r));             // + the deck's key faces, so the page matches it
     j.remove(j.length() - 1);
     sendJson(r, j + ",\"faces\":" + deck::facesJson() + ",\"locked\":" + (deck::locked() ? "true" : "false") +
-                ",\"hdev\":" + house::devicesJson() + ",\"hs\":" + house::stateJson() + "}");
+                ",\"hdev\":" + house::devicesJson() + ",\"hs\":" + house::stateJson() +
+                ",\"hstep\":" + String(house::stepMs()) + "}");
   });
   server.on("/api/presets/recall", HTTP_POST, [](AsyncWebServerRequest *r) {
     if (deck::locked() && auth::roleOf(r) != auth::Role::Admin) { r->send(423, "text/plain", "The deck is locked."); return; }
@@ -550,7 +551,8 @@ static void addPresetRoutes() {
     sendJson(r, j + ",\"hs\":" + house::stateJson() + "}");
   });
   server.on("/api/house/config", HTTP_POST, [](AsyncWebServerRequest *r) {
-    const String e = house::saveConfig(formArg(r, "on") == "1", formArg(r, "user"), formArg(r, "pass"), formArg(r, "devs"));
+    const String e = house::saveConfig(formArg(r, "on") == "1", formArg(r, "user"), formArg(r, "pass"), formArg(r, "devs"),
+                                      intArg(r, "step", 0));
     if (e.length()) r->send(400, "text/plain", e); else sendJson(r, house::configJson(false));
   });
   server.on("/api/settings/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, presets::settingsJson()); });

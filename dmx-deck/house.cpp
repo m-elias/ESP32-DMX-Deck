@@ -33,7 +33,7 @@ struct Want { bool pending = false; bool on = false; uint8_t level = 0; uint16_t
 static Want s_want[LIGHTS];
 // Dimmer fades are run here: ESPHome only takes whole seconds for "transition",
 // so the deck steps the level itself (FADE_STEP_MS apart) to match the DMX fade.
-constexpr uint32_t FADE_STEP_MS = 200;
+static uint16_t s_stepMs = 200;          // Settings: time between dimmer updates (100-1000 ms)
 struct Fade { bool active = false; uint8_t from = 0, to = 0; uint32_t start = 0, dur = 0, last = 0; };
 static Fade s_fade[LIGHTS];
 // Dimmers the active preset turned on: their level at master 100 %.
@@ -181,6 +181,7 @@ void begin() {
   s_on = prefs.getBool("on", false);
   s_user = prefs.getString("user", "house");
   s_pass = prefs.getString("pass", "");
+  s_stepMs = constrain(prefs.getUShort("step", 200), 100, 1000);
   loadDevs();
   loadLooks();
   int n = 0; for (const Dev &d : s_dev) n += d.type != None;
@@ -215,7 +216,7 @@ static void loopOnce() {
     const uint32_t now = millis();
     for (int s = 0; s < LIGHTS; s++) {
       Fade &f = s_fade[s];
-      if (f.active && !s_want[s].pending && now - f.last >= FADE_STEP_MS) {
+      if (f.active && !s_want[s].pending && now - f.last >= s_stepMs) {
         const uint32_t el = now - f.start;
         const bool done = el >= f.dur;
         const int lv = done ? f.to : f.from + ((int)f.to - f.from) * (int)el / (int)f.dur;
@@ -253,6 +254,8 @@ static void want(int s, bool on, int level, uint16_t transDs) {
   // Show it straight away; the light's own report follows.
   s_live[s].on = w.on; if (s_dev[s].type == Dimmer && w.on) s_live[s].level = w.level;
 }
+
+int stepMs() { return s_stepMs; }
 
 bool any() {
   std::lock_guard<std::mutex> lk(mtx);
@@ -309,7 +312,7 @@ String configJson(bool withPassword) {
   String devs = devicesJson();
   std::lock_guard<std::mutex> lk(mtx);
   String j = "{\"on\":" + String(s_on ? "true" : "false") + ",\"user\":\"" + net::jsonEscape(s_user) + "\"";
-  j += ",\"passSet\":" + String(s_pass.length() ? "true" : "false");
+  j += ",\"passSet\":" + String(s_pass.length() ? "true" : "false") + ",\"step\":" + String(s_stepMs);
   if (withPassword) j += ",\"pass\":\"" + net::jsonEscape(s_pass) + "\"";
   return j + ",\"devices\":" + devs + "}";
 }
@@ -320,11 +323,12 @@ static bool validNode(const String &n) {
   return true;
 }
 
-String saveConfig(bool on, const String &user, const String &pass, const String &devs) {
+String saveConfig(bool on, const String &user, const String &pass, const String &devs, int stepMs) {
   String u = user; u.trim();
   if (on && u.isEmpty()) return "Enter a username for the lights.";
   if (u.length() > 32 || pass.length() > 64) return "Username up to 32 and password up to 64 characters.";
   if (pass.length() && pass.length() < 8) return "Use a password of at least 8 characters.";
+  if (stepMs && (stepMs < 100 || stepMs > 1000)) return "Dimmer updates: 100 to 1000 ms.";
   if (on && pass.isEmpty() && s_pass.isEmpty()) return "Set a password for the lights.";
   // Parse the list first; nothing changes unless all of it is good.
   Dev nd[LIGHTS]; memset(nd, 0, sizeof(nd));
@@ -375,6 +379,7 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
   prefs.putBytes("devs", s_dev, sizeof(s_dev));
   if (looksChanged) for (int n = 1; n <= presets::COUNT; n++) storeLook(n);
   s_user = u; prefs.putString("user", u);
+  if (stepMs) { s_stepMs = stepMs; prefs.putUShort("step", stepMs); }
   if (pass.length()) { s_pass = pass; prefs.putString("pass", pass); }
   const bool wasOn = s_on;
   s_on = on; prefs.putBool("on", on);

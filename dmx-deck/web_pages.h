@@ -703,7 +703,7 @@ async function restoreBackup(f,ui){
     if(b.house){                                          // house lights first: presets refer to them
       note('Restoring house lights…');
       const h=b.house, devs=(h.devices||[]).map(x=>[x.s,x.type,x.node,x.min||0,x.name].join('|')).join('\n');
-      const r0=await post('/api/house/config',{on:h.on&&h.pass?'1':'0',user:h.user||'house',pass:h.pass||'',devs});
+      const r0=await post('/api/house/config',{on:h.on&&h.pass?'1':'0',user:h.user||'house',pass:h.pass||'',devs,step:h.step||''});
       if(!r0.ok) throw 'House lights: '+r0.text;
     }
     note('Restoring settings…');
@@ -959,6 +959,11 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       </div>
     </div>
     <p class="hint">Use a password of its own, not the admin one: every light keeps it in plain text. Put the same login in each light's ESPHome <code>mqtt:</code> section, with <code>broker: </code><code id="hBroker"></code> (this device's IP address: some lights can't find <code>.local</code> names, so give this device a fixed IP).</p>
+    <div class="form-group" style="max-width:260px">
+      <label for="hStep">Dimmer updates every (ms)</label>
+      <input type="number" id="hStep" min="100" max="1000" step="50" inputmode="numeric">
+    </div>
+    <p class="hint">How often a fade or a fader move sends a new level to a dimmer. Shorter is smoother, but if a dimmer stutters or jumps back and forth, make it longer. Default 200.</p>
     <h3 style="margin:18px 0 6px">Lights</h3>
     <p class="hint">In the order they show on the Lights page. ESPHome name = the device's <code>name:</code>. Dimmers need a light called "Dimmer", switches a switch called "Switch". Dimmers' <b>Lowest</b>: the level where the lamps glow steadily; the fader's 1 % starts there.</p>
     <div id="hList"></div>
@@ -1105,7 +1110,7 @@ function hRow(d,i){
 }
 function hDraw(){ $('hList').innerHTML=hDevs.length?hDevs.map(hRow).join(''):'<p class="hint">None yet.</p>'; }
 function hShow(c){
-  $('hOn').checked=c.on; $('hUser').value=c.user; $('hPass').value='';
+  $('hOn').checked=c.on; $('hUser').value=c.user; $('hPass').value=''; $('hStep').value=c.step||200;
   $('hPass').placeholder=c.passSet?'Unchanged':'At least 8 characters';
   hDevs=c.devices.map(d=>({s:d.s,name:d.name,node:d.node,type:d.type,min:d.min||0}));
   hState={}; (c.hs||[]).forEach(x=>hState[x[0]]=x); hDraw();
@@ -1115,7 +1120,7 @@ function hMove(i,d){ const t=hDevs[i]; hDevs[i]=hDevs[i+d]; hDevs[i+d]=t; hDraw(
 function hDel(i){ if(hDevs[i].s>=0&&!confirm('Remove "'+hDevs[i].name+'"? Presets forget what they did with it.')) return; hDevs.splice(i,1); hDraw(); }
 async function hSave(){
   const devs=hDevs.map(d=>[d.s,d.type,d.node,d.type=='dimmer'?d.min||0:0,d.name].join('|')).join('\n');
-  const r=await fetch('/api/house/config',{method:'POST',body:new URLSearchParams({on:$('hOn').checked?'1':'0',user:$('hUser').value,pass:$('hPass').value,devs})});
+  const r=await fetch('/api/house/config',{method:'POST',body:new URLSearchParams({on:$('hOn').checked?'1':'0',user:$('hUser').value,pass:$('hPass').value,devs,step:$('hStep').value})});
   if(!r.ok){ $('hNote').textContent=await r.text(); $('hNote').style.color='#ff8a80'; return; }
   hShow(await r.json()); $('hNote').style.color=''; $('hNote').textContent='Saved.';
   setTimeout(()=>{ if($('hNote').textContent=='Saved.') $('hNote').textContent=''; },2500);
@@ -1650,11 +1655,14 @@ setInterval(()=>{
   if(!ws||ws.readyState!==1) return;
   for(const ch in pending){ ws.send(ch+'='+pending[ch]); delete pending[ch]; }
 },40);
-// House dimmers: every 200 ms (each move goes over Wi-Fi and the dimmer's slow serial link).
+// House dimmers: at most one update per Settings > House lights > Dimmer updates (default 200 ms).
+let hLastSend=0;
 setInterval(()=>{
-  if(!ws||ws.readyState!==1) return;
-  for(const s in hPending){ ws.send('h'+s+'='+hPending[s]); delete hPending[s]; }
-},200);
+  if(!ws||ws.readyState!==1||Date.now()-hLastSend<((data&&data.hstep)||200)) return;
+  let sent=false;
+  for(const s in hPending){ ws.send('h'+s+'='+hPending[s]); delete hPending[s]; sent=true; }
+  if(sent) hLastSend=Date.now();
+},50);
 async function load(){ try{ data=await (await fetch('/api/presets')).json(); if(ed&&!data.presets[ed.n-1].edit&&!data.presets[ed.n-1].hedit) stopEdit(); render(); }catch(e){} }
 function connect(){
   ws=new WebSocket('ws://'+location.host+'/ws');
