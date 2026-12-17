@@ -3,6 +3,7 @@
 #include "presets.h"
 #include "dmx.h"
 #include "net.h"            // jsonEscape
+#include "house.h"
 #include <Preferences.h>
 #include <mutex>
 
@@ -34,6 +35,7 @@ static uint32_t s_undoStage = 0;              // ...as it was at the last save
 // Before saving preset n: keep its old version. Saving the same preset again
 // within 30 s (adjust, save, adjust, save) keeps the version from before the first.
 static void keepForUndo(int n) {
+  house::keepForUndo(n);
   if (!(s_undoN == n && millis() - s_undoAt < 30000)) { s_undoPrev = s_preset[n - 1]; s_undoN = n; }
   s_undoAt = millis();
 }
@@ -251,6 +253,7 @@ void recall(int n) {
   s_active = n; s_manual = false; s_stageChanges++;
   s_masterChangedAt = 0;
   rememberPreset(n);
+  house::recall(n, ds);
   logf("recall preset %d \"%s\", fade %.1f s (%s)%s", n, s.name, ds / 10.0, fadeModeName(),
        dmx::forcedOff() ? " (output is forced off)" : "");
 }
@@ -264,6 +267,8 @@ void saveFromStage(int n, const char *where) {
   portENTER_CRITICAL(&fmux);
   for (int i = 0; i < CHANNELS; i++) lv[i] = (uint16_t)min((long)LEVEL_MAX, lroundf(f_to[i] * m_now / 100.0f));
   portEXIT_CRITICAL(&fmux);
+  house::keepForUndo(n);
+  house::bake(n, s_master);
   {
     std::lock_guard<std::mutex> lk(mtx);
     keepForUndo(n);
@@ -329,6 +334,7 @@ String undo(auth::Role role, const char *where) {
   {
     std::lock_guard<std::mutex> lk(mtx);
     s_preset[n - 1] = s_undoPrev;
+    house::undo(n);
     char key[4]; snprintf(key, sizeof(key), "s%d", n);
     prefs.putBytes(key, &s_preset[n - 1], sizeof(Preset));
     s_undoN = 0;
@@ -361,6 +367,7 @@ void masterStep(int dir) {
     m_from = m_now; s_master = m; m_start = millis(); m_ramping = true;
   }
   portEXIT_CRITICAL(&fmux);
+  house::master(s_master);
   s_masterChangedAt = millis() | 1;
   logf("master %d%%", s_master);
 }
@@ -504,7 +511,7 @@ String json(auth::Role role) {
     j += ",\"levels\":" + levelsJson(s.level);
     j += ",\"fade\":" + (s.fadeDs == FADE_DEFAULT ? String("null") : String(s.fadeDs / 10.0, 1));
     j += ",\"op\":" + String(s.operatorEdit ? "true" : "false");
-    j += ",\"edit\":" + String(canEdit(n, role) ? "true" : "false") + "}";
+    j += ",\"edit\":" + String(canEdit(n, role) ? "true" : "false") + ",\"house\":" + house::lookJson(n) + "}";
   }
   return j + "]}";
 }

@@ -105,6 +105,7 @@
 #include "dmx.h"
 #include "presets.h"
 #include "deck.h"
+#include "house.h"
 
 #ifndef FW_VERSION
 #define FW_VERSION "dev"
@@ -146,6 +147,7 @@ void setup() {
   deck::begin();                  // ESP32-S3: Stream Deck over USB host
   net::begin();
   web::begin();
+  house::begin();                 // house lights: MQTT broker for the wall dimmers/switches
 }
 
 void loop() {
@@ -154,6 +156,7 @@ void loop() {
   auth::loop();
   web::loop();
   presets::loop();
+  house::loop();
   updateLed();
 
 #ifdef OTA_TEST_CRASH

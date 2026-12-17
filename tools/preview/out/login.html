@@ -1,0 +1,58 @@
+<!DOCTYPE html><html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1.0'><meta name='apple-mobile-web-app-capable' content='yes'><meta name='mobile-web-app-capable' content='yes'><meta name='apple-mobile-web-app-title' content='DMX Deck'><link rel='manifest' href='/manifest.json'><link rel='apple-touch-icon' href='/icon-180.png?v=ICONVER0'><link rel='icon' type='image/png' sizes='32x32' href='/tab-32.png'><link rel='icon' type='image/png' sizes='48x48' href='/tab-48.png'><link rel='icon' type='image/png' sizes='192x192' href='/icon-192.png?v=ICONVER0'><title>Sign in - DMX Deck</title><link rel='stylesheet' href='/touch.css?v=preview'><link rel='stylesheet' href='/theme.css'><script src='/nav.js?v=preview' defer></script><script>var quietLost=false;function lostContact(on){let b=document.getElementById('lostBanner');if(!on&&!b)return;if(!b){b=document.createElement('div');b.id='lostBanner';b.className='status error';b.style.cssText='position:sticky;top:0;z-index:9';b.textContent='Lost contact with the device. Retrying…';document.body.prepend(b);}b.style.display=on&&!quietLost?'block':'none';}{const f=window.fetch;window.fetch=async(u,o={})=>{if(!o.signal)o={...o,signal:AbortSignal.timeout(6000)};let r;try{r=await f(u,o);}catch(e){lostContact(true);throw e;}lostContact(false);if(r.status==401&&!location.pathname.startsWith('/login'))location.href='/login?next='+encodeURIComponent(location.pathname);return r;};document.addEventListener('keydown',e=>{const t=e.target;if(e.key!='Enter'||t.tagName!='INPUT'||t.type=='checkbox'||t.type=='file')return;const c=t.closest('.card');if(!c)return;e.preventDefault();const f=[...c.querySelectorAll('input')].filter(i=>i.type!='checkbox'&&i.type!='file'),n=f.indexOf(t);if(n<f.length-1){f[n+1].focus();f[n+1].select();return;}const b=c.querySelector('button.touch-button:not(.secondary):not(.danger)');if(b&&!b.disabled)b.click();});}function steppers(){document.querySelectorAll('input[type=number]:not(.stepped)').forEach(inp=>{inp.classList.add('stepped');const w=document.createElement('div');w.className='stepper';inp.parentNode.insertBefore(w,inp);const dn=document.createElement('button'),up=document.createElement('button');dn.type=up.type='button';dn.textContent='−';up.textContent='+';w.append(dn,inp,up);const step=d=>{const s=parseFloat(inp.dataset.bstep||inp.step)||1,mn=inp.min===''?-1e9:+inp.min,mx=inp.max===''?1e9:+inp.max;let v=inp.value===''?(parseFloat(inp.placeholder)||0):parseFloat(inp.value);v=Math.min(mx,Math.max(mn,Math.round((v+d*s)/s)*s));inp.value=+v.toFixed(3);inp.dispatchEvent(new Event('input',{bubbles:true}));};[[dn,-1],[up,1]].forEach(([b,d])=>{let t=null,on=false,rep=false,x0=0,y0=0;const stop=()=>{on=false;clearTimeout(t);clearInterval(t);t=null;};b.onpointerdown=e=>{if(e.pointerType=='mouse')e.preventDefault();x0=e.clientX;y0=e.clientY;on=true;rep=false;t=setTimeout(()=>{if(!on)return;rep=true;step(d);t=setInterval(()=>step(d),80);},500);};b.onpointermove=e=>{if(on&&Math.hypot(e.clientX-x0,e.clientY-y0)>10)stop();};b.onpointerup=()=>{if(on&&!rep)step(d);stop();};b.onpointerleave=b.onpointercancel=stop;});});}document.addEventListener('DOMContentLoaded',steppers);try{history.scrollRestoration='manual';}catch(e){}addEventListener('pagehide',()=>{try{sessionStorage.setItem('y:'+location.pathname,scrollY);}catch(e){}});addEventListener('load',()=>{let y=0,nav=performance.getEntriesByType('navigation')[0];try{y=+sessionStorage.getItem('y:'+location.pathname)||0;}catch(e){}if(!y||!nav||nav.type!=='back_forward')return;let n=0;const f=()=>{if(document.documentElement.scrollHeight-innerHeight>=y||n++>90){scrollTo(0,y);return;}requestAnimationFrame(f);};f();});function sigHtml(r){if(!r)return '—';const L=r>=-55?['Excellent','#27ae60']:r>=-67?['Good','#7cb342']:r>=-75?['Weak','#f39c12']:['Poor','#e74c3c'];const w=Math.max(5,Math.min(100,(r+90)*2));return '<span class="sig"><span class="sigbar"><i style="width:'+w+'%;background:'+L[1]+'"></i></span>'+L[0]+' · '+r+' dBm</span>';}</script></head>
+<body><div class="container">
+  <h1>DMX Deck</h1>
+  <div id="msg" class="status"></div>
+  <div class="card">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">Sign in</h2>
+    <div class="form-group">
+      <label for="pw">Password</label>
+      <input type="password" id="pw" maxlength="64" autocomplete="current-password">
+      <p class="hint">Admin or operator password.</p>
+    </div>
+    <button class="touch-button" id="go" onclick="login()">Sign in</button>
+  </div>
+  <div class="card" id="apprCard">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">No password?</h2>
+    <p class="hint" id="apprHint">Ask at the booth: press this, then press the flashing <b>Auth sign-in</b> key on the deck within 20 seconds. Signs this device in as operator.</p>
+    <button class="touch-button secondary" id="apprBtn" onclick="ask()">Ask for approval</button>
+  </div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const q=new URLSearchParams(location.search);
+const next=(q.get('next')||'/').startsWith('/')?(q.get('next')||'/'):'/';
+function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'success':'error');m.style.display='block';window.scrollTo(0,0);}
+if(q.get('admin')) msg('That page needs the admin password.',false);
+const ADMIN_PAGES=['/network','/update','/users','/diagnostics','/settings'];
+async function login(){
+  $('go').disabled=true;
+  const r=await fetch('/api/login',{method:'POST',body:new URLSearchParams({pw:$('pw').value})});
+  $('go').disabled=false;
+  if(!r.ok){msg(await r.text(),false);$('pw').select();return;}
+  const role=r.headers.get('X-Role');
+  // Operators go straight to the presets; admins to where they were heading.
+  location.href=(role!='admin'&&ADMIN_PAGES.includes(next))?'/':next;
+}
+let waiting=false;
+async function ask(){
+  if(waiting)return;
+  const r=await fetch('/api/login/approve',{method:'POST'});
+  if(!r.ok){msg(await r.text(),false);return;}
+  const {id}=await r.json();
+  waiting=true; $('apprBtn').disabled=true;
+  const t0=Date.now();
+  const tick=async()=>{
+    const left=20-Math.round((Date.now()-t0)/1000);
+    $('apprBtn').textContent='Waiting for Auth sign-in on the deck… '+Math.max(left,0)+' s';
+    let st='pending';
+    try{st=await (await fetch('/api/login/approve?id='+id,{cache:'no-store'})).text();}catch(e){}
+    if(st=='approved'){ location.href=ADMIN_PAGES.includes(next)?'/':next; return; }
+    if(st=='expired'||left<=0){
+      waiting=false; $('apprBtn').disabled=false; $('apprBtn').textContent='Ask for approval';
+      msg('Not approved in time (or another device asked after you). Try again.',false); return;
+    }
+    setTimeout(tick,1000);
+  };
+  tick();
+}
+</script></body></html>

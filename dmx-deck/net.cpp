@@ -67,6 +67,7 @@ static void startMdns() {
   s_mdnsUp = MDNS.begin(s_host.c_str());
   if (s_mdnsUp) {
     MDNS.addService("http", "tcp", 80);
+    MDNS.addService("mqtt", "tcp", 1883);   // house lights
     logf("mDNS: http://%s.local", s_host.c_str());
   } else {
     logf("mDNS failed to start");

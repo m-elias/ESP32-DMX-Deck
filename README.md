@@ -146,7 +146,7 @@ Keys -   Keys +   Fade     Lock     Ready
 - When the console stops sending, the deck blinks its backlight as it takes over.
 
 **Settings** (admin): presets' first DMX channel, fades, power-up (last preset or Off), console hand-off,
-channel names, accent colour, Stream Deck brightness limit, factory reset.
+channel names, house lights, accent colour, Stream Deck brightness limit, factory reset.
 
 **Lights page:** the deck's 15 keys, live faders and the preset editor.
 Admins get a tab bar: Lights, Settings, Network, Update / Backup, Users, Diagnostics
@@ -154,6 +154,33 @@ Admins get a tab bar: Lights, Settings, Network, Update / Backup, Users, Diagnos
 
 **Diagnostics** (admin): DMX output and console signal, firmware and memory,
 Stream Deck status and USB log.
+
+**House lights** (optional): network wall dimmers and switches running
+[ESPHome](https://esphome.io/), e.g. a Feit DIM/WIFI dimmer flashed with ESPHome.
+The device runs a small MQTT broker (port 1883); each light connects to it.
+Turn it on in Settings > House lights, set a login, and list each light with its
+ESPHome name. They show on the Lights page under the faders: dimmers as faders
+(rows or columns like the stage faders), switches as on/off tiles. A light
+that isn't connected shows as offline; nothing waits for it, so the deck and DMX
+work the same with Wi-Fi down.
+
+Each preset can leave each light alone (the default), turn it off, or turn it
+on (dimmers: at a level, with the preset's fade). Lights −/+ also dims the
+dimmers the active preset turned on.
+
+In each light's ESPHome config (the dimmer's light must be named `Dimmer`,
+a switch's switch `Switch`):
+
+```yaml
+mqtt:
+  broker: dmx-deck.local      # or the device's IP address
+  username: house             # the login from Settings > House lights
+  password: !secret mqtt_password
+  discovery: false
+  reboot_timeout: 0s          # don't restart when the deck is off
+```
+
+Use a password of its own: every light keeps it in plain text.
 
 ## Sign-in
 

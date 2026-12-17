@@ -1,0 +1,414 @@
+// ESP32-DMX-Deck — house lights over MQTT (see house.h)
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "house.h"
+#include "net.h"            // jsonEscape
+#include "presets.h"
+#include <Preferences.h>
+#include <PicoMQTT.h>
+#include <mutex>
+
+namespace house {
+
+static Preferences prefs;
+static std::mutex  mtx;                 // everything below; MQTT itself only from loop()
+static bool   s_begun = false;
+static bool   s_on = false;             // broker enabled
+static String s_user, s_pass;
+static Dev    s_dev[LIGHTS];
+static Look   s_look[presets::COUNT];
+static Look   s_undoLook;
+static int    s_undoN = 0;
+static uint32_t s_undoAt = 0;
+
+// Live state, as the lights report it.
+struct Live {
+  bool     online = false;
+  bool     on = false;
+  uint8_t  level = 0;                   // dimmers: last brightness reported
+  String   client;                      // MQTT client id it connected with
+};
+static Live s_live[LIGHTS];
+// Queued commands (newest wins), sent from loop().
+struct Want { bool pending = false; bool on = false; uint8_t level = 0; uint16_t transDs = 0; };
+static Want s_want[LIGHTS];
+// Dimmers the active preset turned on: their level at master 100 %.
+static int     s_activeLook = 0;
+static bool    s_scaled[LIGHTS];
+static float   s_base[LIGHTS];
+static int     s_master = 100;
+
+static void logf(const char *fmt, ...) {
+  char buf[160];
+  va_list ap; va_start(ap, fmt); vsnprintf(buf, sizeof(buf), fmt, ap); va_end(ap);
+  Serial.printf("[%7.1fs] house: %s\r\n", millis() / 1000.0, buf);
+}
+
+static const char *typeName(uint8_t t) { return t == Dimmer ? "dimmer" : t == Switch ? "switch" : ""; }
+static String base(int s) {
+  return String(s_dev[s].node) + (s_dev[s].type == Dimmer ? "/light/dimmer/" : "/switch/switch/");
+}
+
+// ---- the broker ----
+class Broker : public PicoMQTT::Server {
+ public:
+  using PicoMQTT::Server::Server;
+ protected:
+  PicoMQTT::ConnectReturnCode auth(const char *id, const char *user, const char *pass) override {
+    std::lock_guard<std::mutex> lk(mtx);
+    if (s_pass.isEmpty() || !user || !pass || s_user != user || s_pass != pass) {
+      logf("refused %s: wrong login", id);
+      return PicoMQTT::CRC_BAD_USERNAME_OR_PASSWORD;
+    }
+    return PicoMQTT::CRC_ACCEPTED;
+  }
+  // ESPHome connects as "<node>-<12 hex digits of its MAC>" unless set otherwise.
+  static int slotForClient(const char *id) {
+    const size_t n = strlen(id);
+    for (int s = 0; s < LIGHTS; s++) {
+      if (!s_dev[s].type) continue;
+      const size_t k = strlen(s_dev[s].node);
+      if (n == k && !strcmp(id, s_dev[s].node)) return s;
+      if (n == k + 13 && !strncmp(id, s_dev[s].node, k) && id[k] == '-') return s;
+    }
+    return -1;
+  }
+  void on_connected(const char *id) override {
+    std::lock_guard<std::mutex> lk(mtx);
+    const int s = slotForClient(id);
+    if (s >= 0) { s_live[s].online = true; s_live[s].client = id; logf("%s connected", s_dev[s].name); }
+    else logf("%s connected (not in the list)", id);
+  }
+  void on_disconnected(const char *id) override {
+    std::lock_guard<std::mutex> lk(mtx);
+    for (int s = 0; s < LIGHTS; s++)
+      if (s_live[s].online && s_live[s].client == id) { s_live[s].online = false; logf("%s offline", s_dev[s].name); }
+  }
+};
+static Broker *s_broker = nullptr;
+
+// "<node>/..." -> slot
+static int slotForTopic(const char *topic, const char **rest) {
+  for (int s = 0; s < LIGHTS; s++) {
+    if (!s_dev[s].type) continue;
+    const size_t k = strlen(s_dev[s].node);
+    if (!strncmp(topic, s_dev[s].node, k) && topic[k] == '/') { *rest = topic + k + 1; return s; }
+  }
+  return -1;
+}
+
+static void onMessage(char *topic, char *payload) {
+  std::lock_guard<std::mutex> lk(mtx);
+  const char *rest;
+  const int s = slotForTopic(topic, &rest);
+  if (s < 0) return;
+  Live &l = s_live[s];
+  if (!strcmp(rest, "status")) { l.online = !strcmp(payload, "online"); return; }
+  if (s_dev[s].type == Dimmer && !strcmp(rest, "light/dimmer/state")) {
+    // {"state":"ON","brightness":178,...}
+    l.online = true;
+    l.on = strstr(payload, "\"state\":\"ON\"") != nullptr;
+    const char *b = strstr(payload, "\"brightness\":");
+    if (b) l.level = (uint8_t)constrain(atoi(b + 13), 0, 255);
+  } else if (s_dev[s].type == Switch && !strcmp(rest, "switch/switch/state")) {
+    l.online = true;
+    l.on = !strcmp(payload, "ON");
+  }
+}
+
+// ---- storage ----
+static void loadDevs() {
+  memset(s_dev, 0, sizeof(s_dev));
+  if (prefs.getBytesLength("devs") == sizeof(s_dev)) prefs.getBytes("devs", s_dev, sizeof(s_dev));
+  for (Dev &d : s_dev) { d.name[LABEL_MAX] = 0; d.node[NODE_MAX] = 0; if (d.type > Switch) d.type = None; }
+}
+static void loadLooks() {
+  memset(s_look, 0, sizeof(s_look));
+  for (int n = 2; n <= presets::COUNT; n++) {
+    char key[4]; snprintf(key, sizeof(key), "p%d", n);
+    if (prefs.getBytesLength(key) == sizeof(Look)) prefs.getBytes(key, &s_look[n - 1], sizeof(Look));
+  }
+}
+static void storeLook(int n) {
+  char key[4]; snprintf(key, sizeof(key), "p%d", n);
+  prefs.putBytes(key, &s_look[n - 1], sizeof(Look));
+}
+
+static void startBroker() {
+  if (s_broker || !s_on) return;
+  s_broker = new Broker(1883);
+  s_broker->subscribe("#", onMessage);
+  s_broker->begin();
+  logf("MQTT broker on port 1883");
+}
+
+void begin() {
+  prefs.begin("house", false);
+  s_on = prefs.getBool("on", false);
+  s_user = prefs.getString("user", "house");
+  s_pass = prefs.getString("pass", "");
+  loadDevs();
+  loadLooks();
+  int n = 0; for (const Dev &d : s_dev) n += d.type != None;
+  logf("%d light%s, broker %s", n, n == 1 ? "" : "s", s_on ? "on" : "off");
+  s_begun = true;
+  startBroker();
+}
+
+// ---- sending ----
+static void send(int s, const Want &w) {
+  const String t = base(s) + "command";
+  if (s_dev[s].type == Switch) { s_broker->publish(t, String(w.on ? "ON" : "OFF")); return; }
+  String j;
+  if (!w.on || !w.level) j = "{\"state\":\"OFF\"";
+  else j = "{\"state\":\"ON\",\"brightness\":" + String(w.level);
+  j += ",\"transition\":" + String(w.transDs / 10.0, 1) + "}";
+  s_broker->publish(t, j);
+}
+
+void loop() {
+  if (!s_broker) return;
+  s_broker->loop();
+  Want todo[LIGHTS]; bool any = false;
+  {
+    std::lock_guard<std::mutex> lk(mtx);
+    for (int s = 0; s < LIGHTS; s++) {
+      todo[s] = s_want[s];
+      if (s_want[s].pending) { s_want[s].pending = false; any = true; }
+    }
+  }
+  if (!any) return;
+  for (int s = 0; s < LIGHTS; s++) if (todo[s].pending) send(s, todo[s]);
+}
+
+// Queue a command for a connected light (mtx held). A light that isn't
+// connected is skipped: a stale command arriving later would surprise people.
+static void want(int s, bool on, int level, uint16_t transDs) {
+  if (!s_on || !s_dev[s].type || !s_live[s].online) return;
+  Want &w = s_want[s];
+  w.pending = true; w.on = on && (s_dev[s].type == Switch || level > 0);
+  w.level = (uint8_t)constrain(level, 0, 255); w.transDs = transDs;
+  // Show it straight away; the light's own report follows.
+  s_live[s].on = w.on; if (s_dev[s].type == Dimmer && w.on) s_live[s].level = w.level;
+}
+
+bool any() {
+  std::lock_guard<std::mutex> lk(mtx);
+  for (const Dev &d : s_dev) if (d.type) return true;
+  return false;
+}
+
+// Slots in page order.
+static int ordered(int out[LIGHTS]) {
+  int n = 0;
+  for (int s = 0; s < LIGHTS; s++) if (s_dev[s].type) out[n++] = s;
+  std::sort(out, out + n, [](int a, int b) { return s_dev[a].order < s_dev[b].order; });
+  return n;
+}
+
+String devicesJson() {
+  std::lock_guard<std::mutex> lk(mtx);
+  int o[LIGHTS]; const int n = ordered(o);
+  String j = "[";
+  for (int i = 0; i < n; i++) {
+    const int s = o[i];
+    if (i) j += ',';
+    j += "{\"s\":" + String(s) + ",\"name\":\"" + net::jsonEscape(s_dev[s].name) + "\",\"node\":\"" +
+         net::jsonEscape(s_dev[s].node) + "\",\"type\":\"" + typeName(s_dev[s].type) + "\"}";
+  }
+  return j + "]";
+}
+
+String stateJson() {
+  std::lock_guard<std::mutex> lk(mtx);
+  int o[LIGHTS]; const int n = ordered(o);
+  String j = "[";
+  for (int i = 0; i < n; i++) {
+    const int s = o[i];
+    if (i) j += ',';
+    const Live &l = s_live[s];
+    j += "[" + String(s) + "," + (l.online ? "1" : "0") + "," + (l.on ? "1" : "0") + "," + String(l.level) + "]";
+  }
+  return j + "]";
+}
+
+void set(int slot, int value) {
+  if (slot < 0 || slot >= LIGHTS) return;
+  std::lock_guard<std::mutex> lk(mtx);
+  if (!s_dev[slot].type) return;
+  want(slot, value > 0, value, 0);
+  // A dimmer the preset is scaling: this is its new level at the current master.
+  if (s_dev[slot].type == Dimmer && s_scaled[slot])
+    s_base[slot] = s_master > 0 ? value * 100.0f / s_master : value;
+}
+
+// ---- settings ----
+String configJson(bool withPassword) {
+  String devs = devicesJson();
+  std::lock_guard<std::mutex> lk(mtx);
+  String j = "{\"on\":" + String(s_on ? "true" : "false") + ",\"user\":\"" + net::jsonEscape(s_user) + "\"";
+  j += ",\"passSet\":" + String(s_pass.length() ? "true" : "false");
+  if (withPassword) j += ",\"pass\":\"" + net::jsonEscape(s_pass) + "\"";
+  return j + ",\"devices\":" + devs + "}";
+}
+
+static bool validNode(const String &n) {
+  if (n.isEmpty() || n.length() > NODE_MAX) return false;
+  for (char c : n) if (!(isalnum((unsigned char)c) || c == '-' || c == '_')) return false;
+  return true;
+}
+
+String saveConfig(bool on, const String &user, const String &pass, const String &devs) {
+  String u = user; u.trim();
+  if (on && u.isEmpty()) return "Enter a username for the lights.";
+  if (u.length() > 32 || pass.length() > 64) return "Username up to 32 and password up to 64 characters.";
+  if (pass.length() && pass.length() < 8) return "Use a password of at least 8 characters.";
+  if (on && pass.isEmpty() && s_pass.isEmpty()) return "Set a password for the lights.";
+  // Parse the list first; nothing changes unless all of it is good.
+  Dev nd[LIGHTS]; memset(nd, 0, sizeof(nd));
+  bool used[LIGHTS] = {false};
+  struct Row { int slot; uint8_t type; String node, name; };
+  Row rows[LIGHTS]; int count = 0;
+  int from = 0;
+  while (from < (int)devs.length()) {
+    int nl = devs.indexOf('\n', from); if (nl < 0) nl = devs.length();
+    String line = devs.substring(from, nl); from = nl + 1;
+    line.trim(); if (line.isEmpty()) continue;
+    if (count >= LIGHTS) return "Up to " + String(LIGHTS) + " lights.";
+    const int a = line.indexOf('|'), b = line.indexOf('|', a + 1), c = line.indexOf('|', b + 1);
+    if (a < 0 || b < 0 || c < 0) return "Bad light list.";
+    Row &r = rows[count];
+    r.slot = line.substring(0, a).toInt();
+    const String t = line.substring(a + 1, b);
+    r.type = t == "dimmer" ? Dimmer : t == "switch" ? Switch : None;
+    r.node = line.substring(b + 1, c); r.node.trim();
+    r.name = line.substring(c + 1); r.name.trim();
+    if (!r.type) return "Pick dimmer or switch for each light.";
+    if (r.name.isEmpty() || r.name.length() > LABEL_MAX) return "Light names are 1-" + String(LABEL_MAX) + " characters.";
+    if (!validNode(r.node)) return "\"" + r.node + "\": ESPHome names use letters, numbers, - and _ (up to 31).";
+    for (int k = 0; k < count; k++) if (rows[k].node == r.node) return "\"" + r.node + "\" is in the list twice.";
+    if (r.slot >= 0 && r.slot < LIGHTS && !used[r.slot]) used[r.slot] = true; else r.slot = -1;
+    count++;
+  }
+  for (int i = 0; i < count; i++) {                // new lights take free slots
+    if (rows[i].slot >= 0) continue;
+    for (int s = 0; s < LIGHTS; s++) if (!used[s]) { used[s] = true; rows[i].slot = s; break; }
+  }
+  std::lock_guard<std::mutex> lk(mtx);
+  for (int i = 0; i < count; i++) {
+    Dev &d = nd[rows[i].slot];
+    strlcpy(d.name, rows[i].name.c_str(), sizeof(d.name));
+    strlcpy(d.node, rows[i].node.c_str(), sizeof(d.node));
+    d.type = rows[i].type; d.order = i;
+  }
+  // A slot that's gone, or now a different light, starts fresh in every preset.
+  bool looksChanged = false;
+  for (int s = 0; s < LIGHTS; s++) {
+    if (nd[s].type == s_dev[s].type && !strcmp(nd[s].node, s_dev[s].node)) continue;
+    s_live[s] = Live(); s_want[s] = Want(); s_scaled[s] = false;
+    for (Look &l : s_look) if (l.mode[s]) { l.mode[s] = Leave; l.level[s] = 0; looksChanged = true; }
+  }
+  memcpy(s_dev, nd, sizeof(s_dev));
+  prefs.putBytes("devs", s_dev, sizeof(s_dev));
+  if (looksChanged) for (int n = 2; n <= presets::COUNT; n++) storeLook(n);
+  s_user = u; prefs.putString("user", u);
+  if (pass.length()) { s_pass = pass; prefs.putString("pass", pass); }
+  const bool wasOn = s_on;
+  s_on = on; prefs.putBool("on", on);
+  logf("settings saved: %d light%s, broker %s", count, count == 1 ? "" : "s", on ? "on" : "off");
+  if (on && !wasOn && s_begun) startBroker();
+  // Turning it off takes effect at the next restart (the broker stays up until then
+  // but sends nothing).
+  return "";
+}
+
+// ---- presets ----
+const Look &look(int n) { return s_look[constrain(n, 1, presets::COUNT) - 1]; }
+
+String lookJson(int n) {
+  std::lock_guard<std::mutex> lk(mtx);
+  const Look &l = look(n);
+  String j = "[";
+  for (int s = 0; s < LIGHTS; s++) {
+    if (s) j += ',';
+    j += "[" + String(l.mode[s]) + "," + String(l.level[s]) + "]";
+  }
+  return j + "]";
+}
+
+String saveLook(int n, const String &csv) {
+  if (n < 2 || n > presets::COUNT) return "No such preset.";
+  Look nl; memset(&nl, 0, sizeof(nl));
+  int from = 0;
+  for (int s = 0; s < LIGHTS && from < (int)csv.length(); s++) {
+    int c = csv.indexOf(',', from); if (c < 0) c = csv.length();
+    const String item = csv.substring(from, c); from = c + 1;
+    const int colon = item.indexOf(':');
+    const int m = item.substring(0, colon < 0 ? item.length() : colon).toInt();
+    const int lv = colon < 0 ? 0 : item.substring(colon + 1).toInt();
+    nl.mode[s] = m == Off ? Off : m == On ? On : Leave;
+    nl.level[s] = (uint8_t)constrain(lv, 0, 255);
+  }
+  std::lock_guard<std::mutex> lk(mtx);
+  for (int s = 0; s < LIGHTS; s++) {
+    if (!s_dev[s].type) { nl.mode[s] = Leave; nl.level[s] = 0; }
+    if (s_dev[s].type == Switch || nl.mode[s] != On) nl.level[s] = 0;
+    else if (!nl.level[s]) nl.level[s] = 255;
+  }
+  if (!memcmp(&nl, &s_look[n - 1], sizeof(Look))) return "";
+  s_look[n - 1] = nl;
+  storeLook(n);
+  return "";
+}
+
+void recall(int n, uint16_t fadeDs) {
+  if (!s_begun || n < 1 || n > presets::COUNT) return;
+  std::lock_guard<std::mutex> lk(mtx);
+  const Look &l = s_look[n - 1];
+  s_activeLook = n; s_master = 100;
+  for (int s = 0; s < LIGHTS; s++) {
+    s_scaled[s] = false;
+    if (!s_dev[s].type || l.mode[s] == Leave) continue;
+    const bool on = l.mode[s] == On;
+    want(s, on, s_dev[s].type == Dimmer ? (on ? l.level[s] : 0) : on, min<uint16_t>(fadeDs, 600));
+    if (s_dev[s].type == Dimmer && on) { s_scaled[s] = true; s_base[s] = l.level[s]; }
+  }
+}
+
+void master(int pct) {
+  if (!s_begun) return;
+  std::lock_guard<std::mutex> lk(mtx);
+  s_master = pct;
+  for (int s = 0; s < LIGHTS; s++)
+    if (s_scaled[s] && s_dev[s].type == Dimmer)
+      want(s, true, (int)min(255L, lroundf(s_base[s] * pct / 100.0f)), 3);
+}
+
+void bake(int n, int pct) {
+  if (n < 2 || n > presets::COUNT) return;
+  std::lock_guard<std::mutex> lk(mtx);
+  Look &l = s_look[n - 1];
+  bool changed = false;
+  for (int s = 0; s < LIGHTS; s++) {
+    if (!s_scaled[s]) continue;
+    const uint8_t v = (uint8_t)constrain(lroundf(s_base[s] * s_master / 100.0f), 1, 255);
+    s_base[s] = v;
+    if (l.mode[s] == On && l.level[s] != v) { l.level[s] = v; changed = true; }
+  }
+  s_master = 100;
+  if (changed) storeLook(n);
+}
+
+void keepForUndo(int n) {
+  std::lock_guard<std::mutex> lk(mtx);
+  if (!(s_undoN == n && millis() - s_undoAt < 30000)) { s_undoLook = s_look[n - 1]; s_undoN = n; }
+  s_undoAt = millis();
+}
+
+void undo(int n) {
+  std::lock_guard<std::mutex> lk(mtx);
+  if (s_undoN != n) return;
+  s_look[n - 1] = s_undoLook; s_undoN = 0;
+  storeLook(n);
+}
+
+}  // namespace house

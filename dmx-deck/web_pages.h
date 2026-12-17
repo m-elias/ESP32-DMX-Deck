@@ -700,6 +700,12 @@ async function restoreBackup(f,ui){
                         : await post('/api/setup',{pw});
       if(!r.ok) throw r.text;
     }
+    if(b.house){                                          // house lights first: presets refer to them
+      note('Restoring house lights…');
+      const h=b.house, devs=(h.devices||[]).map(x=>[x.s,x.type,x.node,x.name].join('|')).join('\n');
+      const r0=await post('/api/house/config',{on:h.on&&h.pass?'1':'0',user:h.user||'house',pass:h.pass||'',devs});
+      if(!r0.ok) throw 'House lights: '+r0.text;
+    }
     note('Restoring settings…');
     const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks}; if(s.pwron!=null) d.pwron=s.pwron;
     s.names.forEach((n,i)=>d['n'+i]=n);
@@ -708,7 +714,8 @@ async function restoreBackup(f,ui){
     for(const sc of b.presets){
       if(sc.n<2) continue;                                  // preset 1 (Off) is fixed
       note('Restoring preset '+sc.n+'…');
-      r=await post('/api/presets/save',{n:sc.n,name:sc.name,levels:sc.levels.join(','),fade:sc.fade==null?'':sc.fade,op:sc.op?'1':'0'});
+      r=await post('/api/presets/save',{n:sc.n,name:sc.name,levels:sc.levels.join(','),fade:sc.fade==null?'':sc.fade,op:sc.op?'1':'0',
+        ...(sc.house?{house:sc.house.map(x=>x[0]+':'+x[1]).join(',')}:{})});
       if(!r.ok) throw 'Preset '+sc.n+': '+r.text;
     }
     r=await post('/api/settings/ui',{accent:b.accent||''}); if(!r.ok) throw r.text;
@@ -782,24 +789,31 @@ const char NAV_JS[] PROGMEM = R"rawliteral(
 
 const char FADERS_JS[] PROGMEM = R"rawliteral(
 // ESP32-DMX-Deck fader strips. SPDX-License-Identifier: GPL-3.0-or-later
-// Strips(box, layoutBar, onChange) -> {build(labels), set(i,v), values(), held(), lock(i,on), mark(i,cls,on)}
+// Strips(box, layoutBar, onChange[, follow]) -> {build(labels), set(i,v), values(), held(), lock(i,on), mark(i,cls,on),
+//   cols(), apply(), onLayout(fn)}. With follow (another Strips), rows/columns and size copy that one.
 // Like a physical fader: grab the round handle and slide it; touches elsewhere
 // scroll the page. Moving your finger away from the fader while dragging gives
 // 1/2, 1/4, 1/8 speed. Layout: rows (phone) or columns as 1x16 / 2x8,
 // Auto / Rows / Columns remembered per browser.
-function Strips(box,bar,onChange){
-  const N=16, vals=new Array(N).fill(0), locked=new Array(N).fill(false), rows=[], faders=[];
+function Strips(box,bar,onChange,follow){
+  const N=16, vals=new Array(N).fill(0), locked=new Array(N).fill(false), rows=[], faders=[], hooks=[];
   let held=-1, layout='auto';
   try{ layout=localStorage.getItem('faderLayout')||'auto'; }catch(e){}
   function apply(){
     const w=box.clientWidth, fit16=w>=16*50+15*4, fit8=w>=8*44+7*4;
-    const cols=layout=='cols'||(layout=='auto'&&fit8);
-    box.className='strips '+(cols?'cols'+(fit16?' c16':''):'rows');
-    let k=40, g=52;
-    if(cols){ const n=fit16?16:8, pitch=(w-(n-1)*4)/n; k=Math.max(22,Math.min(40,pitch-8)); g=Math.min(1.5*k,pitch); }
-    else { k=w<500?32:40; g=k+4; }
+    let k=40, g=52, cols;
+    if(follow){                                   // same rows/columns and size as the main faders
+      cols=follow.cols(); box.className='strips '+(cols?'cols':'rows');
+      const st=getComputedStyle(follow.box); k=parseFloat(st.getPropertyValue('--k'))||40; g=parseFloat(st.getPropertyValue('--g'))||52;
+    } else {
+      cols=layout=='cols'||(layout=='auto'&&fit8);
+      box.className='strips '+(cols?'cols'+(fit16?' c16':''):'rows');
+      if(cols){ const n=fit16?16:8, pitch=(w-(n-1)*4)/n; k=Math.max(22,Math.min(40,pitch-8)); g=Math.min(1.5*k,pitch); }
+      else { k=w<500?32:40; g=k+4; }
+    }
     box.style.setProperty('--k',k+'px'); box.style.setProperty('--g',g+'px');
     if(bar) bar.querySelectorAll('button').forEach(b=>b.className=b.dataset.l==layout?'on':'');
+    hooks.forEach(f=>f());
   }
   if(bar) bar.querySelectorAll('button').forEach(b=>b.onclick=()=>{
     layout=b.dataset.l; try{ localStorage.setItem('faderLayout',layout); }catch(e){} apply(); });
@@ -809,6 +823,7 @@ function Strips(box,bar,onChange){
     box.innerHTML=labels.map(l=>`<div class="strip"><div class="lbl"><span class="num">${l.name?l.ch:''}</span>`+
       `<span class="nm">${l.name?esc(l.name):'Ch '+l.ch}</span></div>`+
       `<div class="fader"><div class="fill"></div><div class="knob"></div></div><span class="v">0</span></div>`).join('');
+    rows.length=0; faders.length=0;
     box.querySelectorAll('.strip').forEach((row,i)=>{ rows[i]=row; faders[i]=row.querySelector('.fader'); drag(i); set(i,vals[i]); });
     apply();
   }
@@ -838,7 +853,8 @@ function Strips(box,bar,onChange){
     };
     el.onpointerup=el.onpointercancel=()=>{ if(d) num.textContent=numText; d=null; if(held===i) held=-1; };
   }
-  return { build, set, values:()=>vals.slice(), held:()=>held,
+  return { build, set, values:()=>vals.slice(), held:()=>held, box, apply,
+    cols:()=>box.classList.contains('cols'), onLayout:f=>hooks.push(f),
     lock:(i,on)=>{ locked[i]=on; if(rows[i]) rows[i].classList.toggle('locked',on); },
     mark:(i,cls,on)=>{ if(rows[i]) rows[i].classList.toggle(cls,on); } };
 }
@@ -926,6 +942,31 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     </div>
     <div class="names" id="maxes"></div>
     <p class="ed-note" id="maxNote"></p>
+  </div>
+  <div class="card" id="housecard">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">House lights</h2>
+    <p class="hint">Network wall dimmers and switches running ESPHome. They connect to this device (MQTT, port 1883) with the login below, and show on the Lights page. Presets can switch them too.</p>
+    <div class="status-item"><span>Turned on</span>
+      <label class="toggle-switch"><input type="checkbox" id="hOn"><span class="toggle-slider"></span></label></div>
+    <div class="row" style="gap:12px;flex-wrap:wrap">
+      <div class="form-group" style="flex:1 1 180px">
+        <label for="hUser">Username</label>
+        <input type="text" id="hUser" maxlength="32" autocapitalize="none" autocomplete="off">
+      </div>
+      <div class="form-group" style="flex:1 1 180px">
+        <label for="hPass">Password</label>
+        <input type="password" id="hPass" maxlength="64" autocomplete="new-password">
+      </div>
+    </div>
+    <p class="hint">Use a password of its own, not the admin one: every light keeps it in plain text. Put the same login in each light's ESPHome <code>mqtt:</code> section, with <code>broker: </code><code id="hBroker"></code>.</p>
+    <h3 style="margin:18px 0 6px">Lights</h3>
+    <p class="hint">In the order they show on the Lights page. ESPHome name = the device's <code>name:</code>. Dimmers need a light called "Dimmer", switches a switch called "Switch".</p>
+    <div id="hList"></div>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="touch-button secondary" onclick="hAdd()">Add a light</button>
+      <button class="touch-button" id="hSave" onclick="hSave()">Save house lights</button>
+    </div>
+    <p class="ed-note" id="hNote"></p>
   </div>
   <div class="card-cols top">
   <div class="col">
@@ -1050,6 +1091,36 @@ async function factoryReset(){
   msg('Erasing and restarting. Join the )rawliteral" APP_HOTSPOT_PREFIX R"rawliteral(… hotspot and open http://192.168.4.1/ to set it up again.',true);
 }
 load();
+// ---- house lights ----
+let hDevs=[], hState={};
+function hRow(d,i){
+  const st=hState[d.s], dot=d.s<0?'':st&&st[1]?'<span class="hdot on" title="Connected">●</span>':'<span class="hdot" title="Not connected">●</span>';
+  const e=t=>String(t).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+  return `<div class="hset">${dot}<input type="text" class="hn" maxlength="16" placeholder="Name" value="${e(d.name)}" oninput="hDevs[${i}].name=this.value">`+
+    `<input type="text" class="hnode" maxlength="31" placeholder="ESPHome name" autocapitalize="none" value="${e(d.node)}" oninput="hDevs[${i}].node=this.value.trim()">`+
+    `<select onchange="hDevs[${i}].type=this.value"><option value="switch"${d.type=='switch'?' selected':''}>Switch</option><option value="dimmer"${d.type=='dimmer'?' selected':''}>Dimmer</option></select>`+
+    `<span class="hbtns"><button title="Up" onclick="hMove(${i},-1)" ${i?'':'disabled'}>↑</button><button title="Down" onclick="hMove(${i},1)" ${i<hDevs.length-1?'':'disabled'}>↓</button>`+
+    `<button title="Remove" onclick="hDel(${i})">✕</button></span></div>`;
+}
+function hDraw(){ $('hList').innerHTML=hDevs.length?hDevs.map(hRow).join(''):'<p class="hint">None yet.</p>'; }
+function hShow(c){
+  $('hOn').checked=c.on; $('hUser').value=c.user; $('hPass').value='';
+  $('hPass').placeholder=c.passSet?'Unchanged':'At least 8 characters';
+  hDevs=c.devices.map(d=>({s:d.s,name:d.name,node:d.node,type:d.type}));
+  hState={}; (c.hs||[]).forEach(x=>hState[x[0]]=x); hDraw();
+}
+function hAdd(){ if(hDevs.length>=16){ $('hNote').textContent='Up to 16 lights.'; return; } hDevs.push({s:-1,name:'',node:'',type:'switch'}); hDraw(); }
+function hMove(i,d){ const t=hDevs[i]; hDevs[i]=hDevs[i+d]; hDevs[i+d]=t; hDraw(); }
+function hDel(i){ if(hDevs[i].s>=0&&!confirm('Remove "'+hDevs[i].name+'"? Presets forget what they did with it.')) return; hDevs.splice(i,1); hDraw(); }
+async function hSave(){
+  const devs=hDevs.map(d=>[d.s,d.type,d.node,d.name].join('|')).join('\n');
+  const r=await fetch('/api/house/config',{method:'POST',body:new URLSearchParams({on:$('hOn').checked?'1':'0',user:$('hUser').value,pass:$('hPass').value,devs})});
+  if(!r.ok){ $('hNote').textContent=await r.text(); $('hNote').style.color='#ff8a80'; return; }
+  hShow(await r.json()); $('hNote').style.color=''; $('hNote').textContent='Saved.';
+  setTimeout(()=>{ if($('hNote').textContent=='Saved.') $('hNote').textContent=''; },2500);
+}
+$('hBroker').textContent=location.hostname;
+fetch('/api/house/config').then(r=>r.json()).then(hShow).catch(()=>{});
 let accentDefault='#4a8fcc';
 function previewAccent(){ document.documentElement.style.setProperty('--accent',$('accent').value); }
 function pickAccent(){ $('accentHex').value=$('accent').value; previewAccent(); }
@@ -1220,6 +1291,15 @@ const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral
       <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>
     </div>
   </div>
+  <div class="card house" id="houseCard" style="display:none">
+    <h2 class="hhead"><span>House lights</span><button class="hide-btn" id="hHide" onclick="hToggle()">Hide</button></h2>
+    <div class="hbody" id="hbody"><div id="hdim"></div><div class="tiles" id="hTiles"></div></div>
+  </div>
+  <div class="card house" id="houseEd" style="display:none">
+    <h2>House lights in this preset</h2>
+    <p class="hint">Leave = recalling this preset doesn't touch that light. Lights −/+ also dims the dimmers it turns on.</p>
+    <div class="hrows" id="hEdRows"></div>
+  </div>
 </div>
 <script src="/faders.js?v=)rawliteral" FW_VERSION R"rawliteral("></script>
 <script>
@@ -1265,9 +1345,9 @@ function face(i,k){
 // Update only the keys that changed, in place. Rebuilding the grid (or swapping
 // a key, e.g. "Lights + 100%" -> "max") made Safari jump while a fader moved.
 let keyHtml=[];
-function setKeys(list){
-  const box=$('list');
-  if(box.children.length!==list.length){ box.innerHTML=list.join(''); keyHtml=list; return; }
+function setKeys(list){ keyHtml=morph($('list'),list,keyHtml); }
+function morph(box,list,keyHtml){
+  if(box.children.length!==list.length){ box.innerHTML=list.join(''); return list; }
   // Change the existing element's attributes and text rather than replacing it:
   // Safari scrolls the page when a key element is swapped out.
   const t=document.createElement('template');
@@ -1279,7 +1359,7 @@ function setKeys(list){
     [...nu.attributes].forEach(a=>{ if(old.getAttribute(a.name)!==a.value) old.setAttribute(a.name,a.value); });
     if(old.innerHTML!==nu.innerHTML) old.innerHTML=nu.innerHTML;
   });
-  keyHtml=list;
+  return list;
 }
 function render(){
   const con=data.mode=='console', lo=lockedOut();
@@ -1320,7 +1400,7 @@ function render(){
     }
     return `<button class="dkey other" style="${fc.style}" disabled>${fc.html}</button>`;
   }));
-  renderTools(); renderFaders();
+  renderTools(); renderFaders(); renderHouse();
 }
 function keyTap(n){
   const s=data.presets[n-1];
@@ -1429,7 +1509,8 @@ function choose(n,quiet){
   if(ed&&!quiet&&isDirty()&&!confirm('Discard your unsaved changes to "'+data.presets[ed.n-1].name+'"?')) return;
   if(ed) stopEdit();
   const s=data.presets[n-1];
-  ed={n,orig:{name:s.name,fade:s.fade==null?'':String(s.fade),op:s.op,levels:s.levels.slice()},vals:s.levels.slice()};
+  ed={n,orig:{name:s.name,fade:s.fade==null?'':String(s.fade),op:s.op,levels:s.levels.slice(),house:JSON.stringify(s.house||[])},
+      vals:s.levels.slice(),house:(s.house||[]).map(x=>x.slice())};
   $('name').value=s.name; $('fadeT').value=ed.orig.fade;
   $('fadeHint').textContent='Blank = default ('+data.settings.fade.toFixed(1)+' s).';
   $('fadeT').placeholder=data.settings.fade.toFixed(1);
@@ -1450,7 +1531,8 @@ function isDirty(){
   if(!ed) return false;
   const o=ed.orig;
   return $('name').value!==o.name || $('fadeT').value!==o.fade ||
-    (data.role=='admin'&&$('opEdit').checked!==o.op) || ed.vals.some((v,i)=>v!==o.levels[i]);
+    (data.role=='admin'&&$('opEdit').checked!==o.op) || ed.vals.some((v,i)=>v!==o.levels[i]) ||
+    JSON.stringify(ed.house)!==o.house;
 }
 // Save and Revert only work when something differs from the saved preset.
 function checkDirty(){ const d=isDirty(); $('dirty').style.display=d?'':'none'; $('saveBtn').disabled=!d; $('revertBtn').disabled=!d; }
@@ -1480,6 +1562,7 @@ async function undoSave(){
 async function save(){
   if(!ed) return;
   const d={n:ed.n,name:$('name').value,levels:ed.vals.join(','),fade:$('fadeT').value};
+  if(ed.house.length) d.house=ed.house.map(x=>x[0]+':'+x[1]).join(',');
   if($('prev').checked) d.activate='1';      // previewed on stage: it becomes the active preset
   if(data.role=='admin') d.op=$('opEdit').checked?'1':'0';
   const r=await post('/api/presets/save',d);
@@ -1488,11 +1571,65 @@ async function save(){
   data=await r.json(); choose(n,true); render(); note('Preset '+n+' saved.');
 }
 
+// ---- house lights: network wall dimmers and switches ----
+// Dimmers are faders that follow the main faders' rows/columns; switches are tiles.
+let hHidden=false; try{ hHidden=localStorage.getItem('houseHidden')=='1'; }catch(e){}
+let hDims=[], hBuilt='', hPending={}, hTouched={}, hTileHtml=[], hEdHtml=[];
+const hStrips=Strips($('hdim'),null,(i,v)=>{ const d=hDims[i]; if(!d) return; hPending[d.s]=v; hTouched[d.s]=Date.now(); },strips);
+strips.onLayout(()=>{ hStrips.apply(); hLayout(); });
+function hLayout(){ $('hbody').className='hbody '+(strips.cols()?'hcols':'hrowsl')+(hDims.length?'':' nodim'); }
+function hLive(s){ return (data.hs||[]).find(x=>x[0]==s); }
+function hToggle(){ hHidden=!hHidden; try{ localStorage.setItem('houseHidden',hHidden?'1':'0'); }catch(e){} renderHouse(); }
+function hTap(s,v){ if(ws&&ws.readyState===1) ws.send('h'+s+'='+v); }
+function renderHouse(){
+  const devs=data.hdev||[], edit=mode=='edit'&&!!ed;
+  $('houseCard').style.display=devs.length&&!edit?'':'none';
+  $('houseEd').style.display=devs.length&&edit?'':'none';
+  if(!devs.length) return;
+  $('houseCard').classList.toggle('folded',hHidden); $('hHide').textContent=hHidden?'Show':'Hide';
+  const key=JSON.stringify(devs);
+  if(key!==hBuilt){
+    hBuilt=key; hDims=devs.filter(d=>d.type=='dimmer');
+    hStrips.build(hDims.map(d=>({ch:'',name:d.name}))); hLayout();
+  }
+  const lo=lockedOut(), now=Date.now();
+  hDims.forEach((d,i)=>{
+    const st=hLive(d.s), ol=!!(st&&st[1]);
+    hStrips.lock(i,lo||!ol); hStrips.mark(i,'offline',!ol);
+    if(hStrips.held()!==i&&!(d.s in hPending)&&!(now-(hTouched[d.s]||0)<1500)) hStrips.set(i,ol&&st[2]?st[3]:0);
+  });
+  hTileHtml=morph($('hTiles'),devs.filter(d=>d.type=='switch').map(d=>{
+    const st=hLive(d.s), ol=!!(st&&st[1]), on=ol&&!!st[2];
+    return `<button class="tile${!ol?' off-line':on?' on':''}"${!ol||lo?' disabled':''} onclick="hTap(${d.s},${on?0:1})">${esc(d.name)}<small>${!ol?'Offline':on?'On':'Off'}</small></button>`;
+  }),hTileHtml);
+  if(edit) renderHouseEd();
+}
+// Edit a preset: Leave / Off / On (dimmers: Level, with a fader) for each light.
+function renderHouseEd(){
+  hEdHtml=morph($('hEdRows'),(data.hdev||[]).map(d=>{
+    const h=ed.house[d.s]||[0,0], dim=d.type=='dimmer';
+    const seg=['Leave','Off',dim?'Level':'On'].map((t,m)=>`<button class="${h[0]==m?'on':''}" onclick="hSetMode(${d.s},${m})">${t}</button>`).join('');
+    const lv=dim&&h[0]==2?`<div class="lvl"><input type="range" min="1" max="255" value="${h[1]||255}" oninput="hSetLevel(${d.s},this.value)"><span class="v" id="hv${d.s}">${Math.round((h[1]||255)/2.55)}</span></div>`:'';
+    return `<div class="hrow"><span class="hn">${esc(d.name)}</span><div class="seg">${seg}</div>${lv}</div>`;
+  }),hEdHtml);
+}
+function hSetMode(s,m){
+  const d=(data.hdev||[]).find(x=>x.s==s); if(!d||!ed.house[s]) return;
+  ed.house[s]=[m,m==2&&d.type=='dimmer'?(ed.house[s][1]||255):0];
+  checkDirty(); renderHouseEd();
+}
+function hSetLevel(s,v){ ed.house[s][1]=+v; $('hv'+s).textContent=Math.round(v/2.55); checkDirty(); }
+
 // Fader moves go out over the live connection, newest value per channel, every 40 ms.
 setInterval(()=>{
   if(!ws||ws.readyState!==1) return;
   for(const ch in pending){ ws.send(ch+'='+pending[ch]); delete pending[ch]; }
 },40);
+// House dimmers: every 150 ms (each move goes to the dimmer over Wi-Fi and a slow serial link).
+setInterval(()=>{
+  if(!ws||ws.readyState!==1) return;
+  for(const s in hPending){ ws.send('h'+s+'='+hPending[s]); delete hPending[s]; }
+},150);
 async function load(){ try{ data=await (await fetch('/api/presets')).json(); if(ed&&!data.presets[ed.n-1].edit) stopEdit(); render(); }catch(e){} }
 function connect(){
   ws=new WebSocket('ws://'+location.host+'/ws');
@@ -1507,6 +1644,11 @@ function connect(){
     let re=false;
     if(JSON.stringify(dk)!==JSON.stringify(data.dk)){ data.dk=dk; re=true; }
     if(JSON.stringify(s.faces)!==JSON.stringify(data.faces)){ data.faces=s.faces; re=true; }
+    if(s.hs&&JSON.stringify(s.hs)!==JSON.stringify(data.hs)){
+      const slots=a=>(a||[]).map(x=>x[0]).join();
+      if(slots(s.hs)!==(data.hdev||[]).map(d=>d.s).join()){ data.hs=s.hs; load(); return; }   // lights added/removed in Settings
+      data.hs=s.hs; re=true;
+    }
     if(s.locked!==data.locked||s.manual!==data.manual){ data.locked=s.locked; data.manual=s.manual; re=true; }
     if(s.active!==data.active||s.forced!==data.forced||s.mode!==data.mode||s.held!==data.held||
        s.master!==data.master||s.fmode!==data.fmode||s.hb!==data.hb){

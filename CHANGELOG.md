@@ -2,6 +2,16 @@
 
 Updates over Wi-Fi keep all settings unless a version says otherwise.
 
+## v0.11.0
+- House lights: network wall dimmers and switches running ESPHome connect to a
+  small MQTT broker on the device (Settings > House lights: on/off, login, the
+  list of lights). The Lights page shows dimmers as faders (following the stage
+  faders' rows/columns) and switches as on/off tiles; offline lights are marked.
+- Presets: each house light can be left alone (default), turned off, or turned
+  on (dimmers at a level). Lights −/+ also dims the dimmers the preset turned on.
+  Undo and "hold to save" include them.
+- Backups include the house lights (their password only with the passwords).
+
 ## v0.10.9
 - Deck: letting go of a held preset key early (after "Hold" shows) now does
   nothing. Before, it recalled the preset, which also cancelled a pending undo.

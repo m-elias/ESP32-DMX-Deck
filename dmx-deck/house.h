@@ -1,0 +1,65 @@
+// ESP32-DMX-Deck — house lights: network wall dimmers and switches
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The deck runs a small MQTT broker. Each house light is an ESPHome device
+// (e.g. a flashed Feit dimmer) that connects to it with the login set in
+// Settings, publishes its state, and takes commands:
+//   dimmer: <node>/light/dimmer/state   (JSON)   <node>/light/dimmer/command
+//   switch: <node>/switch/switch/state  (ON/OFF) <node>/switch/switch/command
+// <node> is the device's ESPHome name; the entities are named "Dimmer" / "Switch".
+//
+// Presets can set each light: Leave (default), Off, or On (dimmers: at a
+// level). Lights −/+ scales the dimmers the active preset turned on.
+// Nothing here ever waits on the network: commands are queued and sent from
+// loop(), and a light that isn't connected is simply shown as offline.
+#pragma once
+#include <Arduino.h>
+
+namespace house {
+
+constexpr int LIGHTS = 16;                 // lights (device slots)
+constexpr int LABEL_MAX = 16;
+constexpr int NODE_MAX = 31;            // ESPHome names are up to 31 characters
+enum Type : uint8_t { None = 0, Dimmer = 1, Switch = 2 };
+enum Mode : uint8_t { Leave = 0, Off = 1, On = 2 };
+
+struct Dev {
+  char    name[LABEL_MAX + 1];           // shown on the page
+  char    node[NODE_MAX + 1];           // ESPHome device name = MQTT topic prefix
+  uint8_t type;                         // Type; None = free slot
+  uint8_t order;                        // position on the page
+};
+// What a preset does to each light (by slot).
+struct Look {
+  uint8_t mode[LIGHTS];                    // Mode
+  uint8_t level[LIGHTS];                   // dimmers, when On: 1-255
+};
+
+void begin();                           // after net::begin()
+void loop();                            // from loop(): broker, queued commands
+
+bool any();                             // at least one light set up
+// For the Lights page: the lights in page order, and their live state.
+String devicesJson();                   // [{"s":slot,"name":..,"type":"dimmer"|"switch"}, ...]
+String stateJson();                     // [[slot,online,on,level], ...] in page order
+// Live control from the page: dimmers 0-255 (0 = off), switches 0/1.
+void set(int slot, int value);
+
+// Settings (admin)
+String configJson(bool withPassword);   // broker on/off, login (password only for backups), devices
+// devs: one line per light in page order, "slot|type|node|name" (slot -1 = new).
+// pass: "" keeps the current one.
+String saveConfig(bool on, const String &user, const String &pass, const String &devs);
+
+// Presets (n = 1..8)
+const Look &look(int n);
+String lookJson(int n);                 // [[mode,level], ...] by slot
+// "mode:level,mode:level,..." by slot
+String saveLook(int n, const String &csv);
+void   recall(int n, uint16_t fadeDs);   // a preset was recalled (master back to 100 %)
+void   master(int pct);                  // Lights −/+ moved the master
+void   bake(int n, int pct);             // preset n saved from the stage at master pct
+void   keepForUndo(int n);
+void   undo(int n);
+
+}  // namespace house

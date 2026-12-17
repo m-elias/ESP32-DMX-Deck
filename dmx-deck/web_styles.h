@@ -589,6 +589,52 @@ select { padding-right:48px; cursor:pointer;
 #fadersCard.edit-mode h2 { color:#f0c27b !important; }
 .opt-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:10px 24px; margin-top:16px;
   padding-top:14px; border-top:1px solid #3a4658; align-items:start; }
+/* House lights: dimmer faders follow the main faders; switches are on/off tiles */
+.hhead { display:flex; align-items:center; justify-content:space-between; }
+.hide-btn { border:0; background:none; color:#93a0b3; font-size:.75em; font-weight:600; cursor:pointer; padding:4px 0 4px 12px; }
+.house.folded .hbody { display:none; }
+.house.folded h2 { margin-bottom:0; border-bottom:0; padding-bottom:0; }
+.hbody { margin-top:10px; }
+.hrowsl #hdim { margin-bottom:14px; }
+.hbody.nodim #hdim { display:none; }
+.hcols { display:flex; gap:16px; align-items:stretch; }
+.hcols #hdim { display:flex; gap:4px; flex:none; }
+.hcols #hdim .strip { width:calc(var(--g) + 30px); }
+.tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; flex:1; align-content:start; }
+@media (max-width:600px){ .hrowsl .tiles { grid-template-columns:1fr 1fr; } .hcols .tiles { grid-template-columns:1fr; } }
+@media (min-width:900px){ .hcols .tiles { grid-template-columns:repeat(4, 1fr); grid-auto-rows:1fr; align-content:stretch; } }
+.tile { border:1px solid #3a4658; background:#121a26; color:#d5dbe2; border-radius:10px; padding:12px 10px; text-align:left;
+  font-size:1em; display:flex; flex-direction:column; gap:4px; min-height:64px; cursor:pointer; -webkit-user-select:none; user-select:none; }
+.tile small { font-size:.85em; color:#93a0b3; }
+.tile.on { background:var(--accent-btn); border-color:var(--accent-btn); color:var(--on-color); }
+.tile.on small { color:var(--on-color); }
+.tile:disabled { cursor:default; }
+.tile.off-line { opacity:.5; border-style:dashed; }
+.strip.offline { opacity:.5; }
+.hrows .hrow { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid #2d3848; flex-wrap:wrap; }
+.hrows .hrow:last-child { border-bottom:0; }
+.hrow .hn { flex:1 1 140px; min-width:0; }
+.hrow .seg { flex:0 0 auto; }
+.hrow .seg button { padding:8px 12px; font-size:.95em; }
+.hrow .lvl { flex:1 1 100%; display:flex; align-items:center; gap:12px; }
+.hrow .lvl input { flex:1; }
+.hrow .lvl input::-webkit-slider-runnable-track { background:#3a4658; }
+.hrow .lvl input::-moz-range-track { background:#3a4658; }
+.hrow .lvl .v { width:36px; text-align:right; font-variant-numeric:tabular-nums; }
+#houseEd { box-shadow:inset 0 0 0 2px #e0a030; }
+#houseEd h2 { color:#f0c27b !important; }
+/* Settings: the house lights list */
+.hset { display:grid; grid-template-columns:14px 1fr 1fr 140px auto; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid #2d3848; }
+.hset input, .hset select { margin:0; min-width:0; width:100%; }
+@media (max-width:600px){
+  .hset { grid-template-columns:14px 1fr auto; }
+  .hset .hn { grid-column:2; } .hset select { grid-column:3; grid-row:1; }
+  .hset .hnode { grid-column:2; grid-row:2; } .hset .hbtns { grid-column:3; grid-row:2; }
+}
+.hset .hbtns { display:flex; gap:4px; }
+.hset .hbtns button { width:44px; height:44px; border:1px solid #3a4658; background:#121a26; color:#d5dbe2; border-radius:8px; font-size:1em; }
+.hset .hbtns button:disabled { opacity:.35; }
+.hdot { color:#5a6676; font-size:1.1em; } .hdot.on { color:#2ecc71; }
 /* Page text a touch below pure white (deck keys stay white, like the real deck) */
 body, h1, h2 { color:#dde2e8; }
 )rawliteral";

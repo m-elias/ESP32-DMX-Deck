@@ -11,6 +11,7 @@
 #include "dmx.h"
 #include "presets.h"
 #include "deck.h"
+#include "house.h"
 #include "icons.h"
 #include <Preferences.h>
 #include <LittleFS.h>
@@ -212,6 +213,7 @@ static String dmxJson() {
   }
   j += "],\"raw\":" + presets::rawJson() + ",\"manual\":" + String(presets::manual() ? "true" : "false");
   j += ",\"deck\":" + deck::json() + ",\"faces\":" + deck::facesJson();
+  j += ",\"hs\":" + house::stateJson();
   return j + "}";
 }
 
@@ -237,6 +239,11 @@ static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type
     const bool admin = (auth::Role)(intptr_t)c->_tempObject == auth::Role::Admin;
     if (!strcmp(buf, "l")) { if (admin) deck::setLocked(atoi(eq + 1), "on the web page"); return; }   // "l=1/0"
     if (deck::locked() && !admin && (!strcmp(buf, "r") || !strcmp(buf, "m") || !strcmp(buf, "f"))) return;
+    if (buf[0] == 'h' && isdigit((unsigned char)buf[1])) {          // "h<slot>=<value>": a house light
+      if (deck::locked() && !admin) return;
+      house::set(atoi(buf + 1), atoi(eq + 1));
+      return;
+    }
     if (!strcmp(buf, "r")) presets::recall(atoi(eq + 1));          // "r=<preset>": recall
     else if (!strcmp(buf, "m")) presets::masterStep(atoi(eq + 1)); // "m=1" / "m=-1": master step
     else if (!strcmp(buf, "f")) presets::cycleFadeMode();          // "f=1": Fast / Normal / Slow
@@ -459,9 +466,10 @@ static String backupJson(bool secrets) {
     j += "{\"n\":" + String(n) + ",\"name\":\"" + net::jsonEscape(s.name) + "\",\"levels\":[";
     for (int i = 0; i < presets::CHANNELS; i++) { if (i) j += ','; j += String(s.level[i]); }
     j += "],\"fade\":" + (s.fadeDs == presets::FADE_DEFAULT ? String("null") : String(s.fadeDs / 10.0, 1));
-    j += ",\"op\":" + String(s.operatorEdit ? "true" : "false") + "}";
+    j += ",\"op\":" + String(s.operatorEdit ? "true" : "false") + ",\"house\":" + house::lookJson(n) + "}";
   }
   j += "]";
+  j += ",\"house\":" + house::configJson(secrets);   // the lights' MQTT password only with the secrets
   if (secrets) {
     j += ",\"secrets\":{\"ssid\":\"" + net::jsonEscape(net::savedSsid()) + "\",\"pass\":\"" +
          net::jsonEscape(net::savedPass()) + "\",\"admin\":\"" + auth::adminHash() + "\",\"oper\":\"" +
@@ -500,7 +508,8 @@ static void addPresetRoutes() {
   server.on("/api/presets", HTTP_GET, [](AsyncWebServerRequest *r) {
     String j = presets::json(auth::roleOf(r));             // + the deck's key faces, so the page matches it
     j.remove(j.length() - 1);
-    sendJson(r, j + ",\"faces\":" + deck::facesJson() + ",\"locked\":" + (deck::locked() ? "true" : "false") + "}");
+    sendJson(r, j + ",\"faces\":" + deck::facesJson() + ",\"locked\":" + (deck::locked() ? "true" : "false") +
+                ",\"hdev\":" + house::devicesJson() + ",\"hs\":" + house::stateJson() + "}");
   });
   server.on("/api/presets/recall", HTTP_POST, [](AsyncWebServerRequest *r) {
     if (deck::locked() && auth::roleOf(r) != auth::Role::Admin) { r->send(423, "text/plain", "The deck is locked."); return; }
@@ -522,6 +531,7 @@ static void addPresetRoutes() {
     String op = formArg(r, "op");
     String e = presets::save(intArg(r, "n", 0), formArg(r, "name"), lv, fadeDs,
                             op.isEmpty() ? -1 : (op == "1"), auth::roleOf(r));
+    if (e.isEmpty() && r->hasParam("house", true)) e = house::saveLook(intArg(r, "n", 0), formArg(r, "house"));
     // Saved while previewed on stage: the stage now shows this preset.
     if (e.isEmpty() && formArg(r, "activate") == "1") presets::setActive(intArg(r, "n", 0));
     if (e.length()) r->send(400, "text/plain", e); else sendJson(r, presets::json(auth::roleOf(r)));
@@ -530,6 +540,14 @@ static void addPresetRoutes() {
     if (deck::locked() && auth::roleOf(r) != auth::Role::Admin) { r->send(423, "text/plain", "The deck is locked."); return; }
     const String e = presets::undo(auth::roleOf(r), "on the web");
     if (e.length()) r->send(400, "text/plain", e); else sendJson(r, presets::json(auth::roleOf(r)));
+  });
+  server.on("/api/house/config", HTTP_GET, [](AsyncWebServerRequest *r) {
+    String j = house::configJson(false); j.remove(j.length() - 1);
+    sendJson(r, j + ",\"hs\":" + house::stateJson() + "}");
+  });
+  server.on("/api/house/config", HTTP_POST, [](AsyncWebServerRequest *r) {
+    const String e = house::saveConfig(formArg(r, "on") == "1", formArg(r, "user"), formArg(r, "pass"), formArg(r, "devs"));
+    if (e.length()) r->send(400, "text/plain", e); else sendJson(r, house::configJson(false));
   });
   server.on("/api/settings/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, presets::settingsJson()); });
   server.on("/api/settings/dmx", HTTP_POST, [](AsyncWebServerRequest *r) {
