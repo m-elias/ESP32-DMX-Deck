@@ -33,7 +33,7 @@ struct Want { bool pending = false; bool on = false; uint8_t level = 0; uint16_t
 static Want s_want[LIGHTS];
 // Dimmer fades are run here: ESPHome only takes whole seconds for "transition",
 // so the deck steps the level itself (FADE_STEP_MS apart) to match the DMX fade.
-constexpr uint32_t FADE_STEP_MS = 200;
+constexpr uint32_t FADE_STEP_MS = 400;   // the dimmer chip ramps ~0.5 s itself, which smooths the steps
 struct Fade { bool active = false; uint8_t from = 0, to = 0; uint32_t start = 0, dur = 0, last = 0; };
 static Fade s_fade[LIGHTS];
 // Dimmers the active preset turned on: their level at master 100 %.
@@ -207,8 +207,7 @@ static void want(int s, bool on, int level, uint16_t transDs) {
     if (from != to) {
       Fade &f = s_fade[s];
       f.active = true; f.from = from; f.to = to; f.start = millis(); f.dur = transDs * 100UL; f.last = 0;
-      s_live[s].on = to > 0; if (to) s_live[s].level = to;
-      return;
+      return;                                   // the page follows what the dimmer reports
     }
   }
   Want &w = s_want[s];
