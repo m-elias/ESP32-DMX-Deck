@@ -958,7 +958,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
         <input type="password" id="hPass" maxlength="64" autocomplete="new-password">
       </div>
     </div>
-    <p class="hint">Use a password of its own, not the admin one: every light keeps it in plain text. Put the same login in each light's ESPHome <code>mqtt:</code> section, with <code>broker: </code><code id="hBroker"></code>.</p>
+    <p class="hint">Use a password of its own, not the admin one: every light keeps it in plain text. Put the same login in each light's ESPHome <code>mqtt:</code> section, with <code>broker: </code><code id="hBroker"></code> (this device's IP address: some lights can't find <code>.local</code> names, so give this device a fixed IP).</p>
     <h3 style="margin:18px 0 6px">Lights</h3>
     <p class="hint">In the order they show on the Lights page. ESPHome name = the device's <code>name:</code>. Dimmers need a light called "Dimmer", switches a switch called "Switch".</p>
     <div id="hList"></div>
@@ -1119,7 +1119,7 @@ async function hSave(){
   hShow(await r.json()); $('hNote').style.color=''; $('hNote').textContent='Saved.';
   setTimeout(()=>{ if($('hNote').textContent=='Saved.') $('hNote').textContent=''; },2500);
 }
-$('hBroker').textContent=location.hostname;
+fetch('/api/status').then(r=>r.json()).then(s=>{ $('hBroker').textContent=s.ip||location.hostname; }).catch(()=>{ $('hBroker').textContent=location.hostname; });
 fetch('/api/house/config').then(r=>r.json()).then(hShow).catch(()=>{});
 let accentDefault='#4a8fcc';
 function previewAccent(){ document.documentElement.style.setProperty('--accent',$('accent').value); }

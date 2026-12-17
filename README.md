@@ -173,14 +173,14 @@ a switch's switch `Switch`):
 
 ```yaml
 mqtt:
-  broker: dmx-deck.local      # or the device's IP address
+  broker: 192.168.1.50        # the device's IP: some lights (e.g. BK7231) can't look up .local names
   username: house             # the login from Settings > House lights
   password: !secret mqtt_password
   discovery: false
   reboot_timeout: 0s          # don't restart when the deck is off
 ```
 
-Use a password of its own: every light keeps it in plain text.
+Give the device a fixed IP (a DHCP reservation in the router is best). Use a password of its own: every light keeps it in plain text.
 
 ## Sign-in
 
