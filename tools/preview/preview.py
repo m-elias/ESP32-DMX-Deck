@@ -30,7 +30,7 @@ HLOOK = [[2, 178], [1, 0], [2, 0], [0, 0], [2, 0], [2, 0], [2, 0], [2, 0], [1, 0
 PRESET_NAMES = ["Off", "Sunday band", "Full Stage", "Pulpit only", "Pulpit w/ceil", "Preset 6", "Preset 7", "Preset 8"]
 PRESETS = [{"n": i + 1, "name": nm, "levels": [0] * 16 if i == 0 else (RAW if i == 2 else LEVELS), "fade": None,
            "op": i >= 2, "edit": i > 0 and (ROLE == "admin" or i >= 2),
-            "house": HLOOK if i == 2 else [[0, 0]] * 16} for i, nm in enumerate(PRESET_NAMES)]
+            "house": HLOOK if i == 2 else [[0, 0]] * 16, **({"hedit": True} if i == 0 and ROLE == "admin" else {})} for i, nm in enumerate(PRESET_NAMES)]
 
 CONSOLE = MODE == "console"
 LOCKED = os.environ.get("LOCKED") == "1"

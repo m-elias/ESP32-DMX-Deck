@@ -511,7 +511,8 @@ String json(auth::Role role) {
     j += ",\"levels\":" + levelsJson(s.level);
     j += ",\"fade\":" + (s.fadeDs == FADE_DEFAULT ? String("null") : String(s.fadeDs / 10.0, 1));
     j += ",\"op\":" + String(s.operatorEdit ? "true" : "false");
-    j += ",\"edit\":" + String(canEdit(n, role) ? "true" : "false") + ",\"house\":" + house::lookJson(n) + "}";
+    j += ",\"edit\":" + String(canEdit(n, role) ? "true" : "false") + ",\"house\":" + house::lookJson(n) +
+         (n == 1 && role == auth::Role::Admin && house::any() ? ",\"hedit\":true" : "") + "}";
   }
   return j + "]}";
 }

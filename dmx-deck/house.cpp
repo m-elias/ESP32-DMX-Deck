@@ -128,7 +128,7 @@ static void loadDevs() {
 }
 static void loadLooks() {
   memset(s_look, 0, sizeof(s_look));
-  for (int n = 2; n <= presets::COUNT; n++) {
+  for (int n = 1; n <= presets::COUNT; n++) {
     char key[4]; snprintf(key, sizeof(key), "p%d", n);
     if (prefs.getBytesLength(key) == sizeof(Look)) prefs.getBytes(key, &s_look[n - 1], sizeof(Look));
   }
@@ -336,7 +336,7 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
   }
   memcpy(s_dev, nd, sizeof(s_dev));
   prefs.putBytes("devs", s_dev, sizeof(s_dev));
-  if (looksChanged) for (int n = 2; n <= presets::COUNT; n++) storeLook(n);
+  if (looksChanged) for (int n = 1; n <= presets::COUNT; n++) storeLook(n);
   s_user = u; prefs.putString("user", u);
   if (pass.length()) { s_pass = pass; prefs.putString("pass", pass); }
   const bool wasOn = s_on;
@@ -363,7 +363,7 @@ String lookJson(int n) {
 }
 
 String saveLook(int n, const String &csv) {
-  if (n < 2 || n > presets::COUNT) return "No such preset.";
+  if (n < 1 || n > presets::COUNT) return "No such preset.";
   Look nl; memset(&nl, 0, sizeof(nl));
   int from = 0;
   for (int s = 0; s < LIGHTS && from < (int)csv.length(); s++) {

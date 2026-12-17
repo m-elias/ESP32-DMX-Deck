@@ -1328,7 +1328,8 @@ const strips=Strips($('faders'),$('layout'),(i,v)=>{
 let built='';
 function labels(){ return data.settings.names.map((nm,i)=>({ch:data.settings.first+i,name:nm})); }
 function lockedOut(){ return data.locked&&data.role!='admin'; }
-function canEdit(){ return data.presets.some(s=>s.edit)&&!lockedOut(); }
+function canEdit(){ return data.presets.some(s=>s.edit||s.hedit)&&!lockedOut(); }
+const offOnly=()=>ed&&ed.n==1;   // Off: only its house lights can be edited
 
 // ---- the deck ----
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
@@ -1383,8 +1384,9 @@ function render(){
       fc.style=k[0]=='s'?'background:#101010;color:#5a5a5a;border-color:#2a2f36':'background:#1f2a38;color:#4a4f57;border-color:#1f2a38';
     if(k[0]=='s'){
       const s=data.presets[+k.slice(1)-1];
-      const cls=['dkey',choosing?(s.edit?'can':'no'):'',mode=='edit'&&ed&&ed.n==s.n?'cur':''].join(' ');
-      const title=choosing?(s.edit?(picking?'Save here':'Edit'):s.n==1?'Fixed':'Admin only'):'Recall';
+      const ok=picking?s.edit:(s.edit||s.hedit);
+      const cls=['dkey',choosing?(ok?'can':'no'):'',mode=='edit'&&ed&&ed.n==s.n?'cur':''].join(' ');
+      const title=choosing?(ok?(picking?'Save here':s.edit?'Edit':'House lights only'):s.n==1?'Fixed':'Admin only'):'Recall';
       return `<button class="${cls}" style="${choosing?'':fc.style}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
     }
     if(k=='ip') return `<span class="dkey other stkey" style="${fc.style}">${fc.html}</span>`;
@@ -1405,7 +1407,7 @@ function render(){
 function keyTap(n){
   const s=data.presets[n-1];
   if(picking){ if(s.edit) saveInto(n); return; }
-  if(mode=='edit'){ if(s.edit) choose(n); return; }
+  if(mode=='edit'){ if(s.edit||s.hedit) choose(n); return; }
   if(data.mode=='console'||lockedOut()) return;
   recall(n);
 }
@@ -1435,7 +1437,7 @@ function setMode(m){
   if(mode=='edit') stopEdit();
   pickEnd(true);
   mode=m;
-  if(m=='edit'&&!ed){ const a=data.presets.find(x=>x.n==data.active&&x.edit)||data.presets.find(x=>x.edit); if(a) choose(a.n,true); }
+  if(m=='edit'&&!ed){ const a=data.presets.find(x=>x.n==data.active&&(x.edit||x.hedit))||data.presets.find(x=>x.edit); if(a) choose(a.n,true); }
   render();
 }
 function renderTools(){
@@ -1480,8 +1482,12 @@ function renderFaders(){
   $('edOpts').style.display=edit?'':'none';
   if(edit){
     $('fTitle').textContent='Editing: '+data.presets[ed.n-1].name;
-    $('fHint').textContent=$('prev').checked?'Preview is on: the lights follow these faders.':'The stage doesn\'t change while you edit. Save keeps the changes; Revert goes back to the saved preset.';
-    for(let i=0;i<16;i++) strips.lock(i,false);
+    $('fHint').textContent=offOnly()?'Off keeps every channel at 0: only what it does to the house lights can be changed (below).':
+      $('prev').checked?'Preview is on: the lights follow these faders.':'The stage doesn\'t change while you edit. Save keeps the changes; Revert goes back to the saved preset.';
+    for(let i=0;i<16;i++) strips.lock(i,offOnly());
+    [$('name').closest('.row'),$('fadeT').closest('.form-group'),$('copyFrom').parentElement].forEach(x=>x.style.display=offOnly()?'none':'');
+    if(offOnly()) $('opRow').style.display='none';
+    $('faders').style.display=$('layout').style.display=offOnly()?'none':'';
   } else {
     $('fTitle').textContent='Live';
     $('fHint').textContent=con?'The console is in control: these show what it is sending.':
@@ -1489,6 +1495,7 @@ function renderFaders(){
       data.manual?'Changed by hand since the last preset. Recalling a preset fades over it.':
       'What\'s on stage now. Moving a fader changes the light straight away.';
     for(let i=0;i<16;i++) strips.lock(i,con||lo);
+    $('faders').style.display=$('layout').style.display='';
   }
   checkDirty();
 }
@@ -1647,7 +1654,7 @@ setInterval(()=>{
   if(!ws||ws.readyState!==1) return;
   for(const s in hPending){ ws.send('h'+s+'='+hPending[s]); delete hPending[s]; }
 },150);
-async function load(){ try{ data=await (await fetch('/api/presets')).json(); if(ed&&!data.presets[ed.n-1].edit) stopEdit(); render(); }catch(e){} }
+async function load(){ try{ data=await (await fetch('/api/presets')).json(); if(ed&&!data.presets[ed.n-1].edit&&!data.presets[ed.n-1].hedit) stopEdit(); render(); }catch(e){} }
 function connect(){
   ws=new WebSocket('ws://'+location.host+'/ws');
   ws.onopen=()=>lostContact(false);

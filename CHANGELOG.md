@@ -10,6 +10,10 @@ Updates over Wi-Fi keep all settings unless a version says otherwise.
 - Presets: each house light can be left alone (default), turned off, or turned
   on (dimmers at a level). Lights −/+ also dims the dimmers the preset turned on.
   Undo and "hold to save" include them.
+- Preset 1 (Off): admins can set what it does to the house lights (its DMX
+  stays fixed at 0).
+- House dimmers fade with the preset (the deck steps them; ESPHome only takes
+  whole-second transitions).
 - Preset editor: Preview on stage also previews the house lights; Revert or
   leaving Edit puts them back as they were.
 - Backups include the house lights (their password only with the passwords).

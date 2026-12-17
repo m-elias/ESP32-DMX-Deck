@@ -529,8 +529,12 @@ static void addPresetRoutes() {
     String fade = formArg(r, "fade"); fade.trim();
     uint16_t fadeDs = fade.isEmpty() ? presets::FADE_DEFAULT : (uint16_t)lroundf(fade.toFloat() * 10);
     String op = formArg(r, "op");
-    String e = presets::save(intArg(r, "n", 0), formArg(r, "name"), lv, fadeDs,
-                            op.isEmpty() ? -1 : (op == "1"), auth::roleOf(r));
+    String e;
+    if (intArg(r, "n", 0) == 1) {               // Off: only its house lights can change (admin)
+      if (auth::roleOf(r) != auth::Role::Admin) e = "Only the admin can change preset 1 (Off).";
+      else if (!r->hasParam("house", true)) e = "Preset 1 (Off) can't be changed.";
+    } else e = presets::save(intArg(r, "n", 0), formArg(r, "name"), lv, fadeDs,
+                             op.isEmpty() ? -1 : (op == "1"), auth::roleOf(r));
     if (e.isEmpty() && r->hasParam("house", true)) e = house::saveLook(intArg(r, "n", 0), formArg(r, "house"));
     // Saved while previewed on stage: the stage now shows this preset.
     if (e.isEmpty() && formArg(r, "activate") == "1") presets::setActive(intArg(r, "n", 0));
