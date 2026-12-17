@@ -1650,11 +1650,12 @@ setInterval(()=>{
   if(!ws||ws.readyState!==1) return;
   for(const ch in pending){ ws.send(ch+'='+pending[ch]); delete pending[ch]; }
 },40);
-// House dimmers: every 150 ms (each move goes to the dimmer over Wi-Fi and a slow serial link).
+// House dimmers: every 400 ms. The dimmer chip ramps ~0.5 s to each new level and reports
+// as it goes; faster updates cross with those reports and make it stutter.
 setInterval(()=>{
   if(!ws||ws.readyState!==1) return;
   for(const s in hPending){ ws.send('h'+s+'='+hPending[s]); delete hPending[s]; }
-},150);
+},400);
 async function load(){ try{ data=await (await fetch('/api/presets')).json(); if(ed&&!data.presets[ed.n-1].edit&&!data.presets[ed.n-1].hedit) stopEdit(); render(); }catch(e){} }
 function connect(){
   ws=new WebSocket('ws://'+location.host+'/ws');
