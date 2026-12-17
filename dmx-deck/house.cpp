@@ -171,7 +171,13 @@ static void send(int s, const Want &w) {
 
 void loop() {
   if (!s_broker) return;
+  static uint32_t lastLoop = 0;
+  const uint32_t t0 = millis();
+  if (lastLoop && t0 - lastLoop > 300) logf("loop() wasn't called for %lu ms", (unsigned long)(t0 - lastLoop));
   s_broker->loop();
+  const uint32_t t1 = millis();
+  if (t1 - t0 > 300) logf("broker busy for %lu ms", (unsigned long)(t1 - t0));
+  lastLoop = t1;
   Want todo[LIGHTS]; bool any = false;
   {
     std::lock_guard<std::mutex> lk(mtx);
