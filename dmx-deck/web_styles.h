@@ -628,6 +628,10 @@ input.cred { background:#161d28; color:#9aa6b5; border-color:#323d4e; font-famil
 input.cred:focus { color:#dde2e8; }
 input.cred:-webkit-autofill, input.cred:-webkit-autofill:focus { -webkit-box-shadow:0 0 0 1000px #161d28 inset; -webkit-text-fill-color:#9aa6b5; caret-color:#dde2e8; }
 .hset input:-webkit-autofill { -webkit-box-shadow:0 0 0 1000px #1b2230 inset; -webkit-text-fill-color:#dde2e8; }
+/* Settings > House lights: sections split by a line */
+.hsec { margin:22px 0 6px; padding-top:16px; border-top:1px solid #3a4658; }
+.status-item + .hsec { border-top:0; padding-top:4px; }
+.hsave { margin-top:18px; padding-top:16px; border-top:1px solid #3a4658; }
 /* Settings: the house lights list */
 .hset { display:grid; grid-template-columns:14px 215px 1fr 1fr 165px auto; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid #2d3848; }
 .hset input, .hset select { margin:0; min-width:0; width:100%; }

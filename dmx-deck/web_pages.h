@@ -946,9 +946,22 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
   </div>
   <div class="card" id="housecard">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">House lights</h2>
-    <p class="hint">Network wall dimmers and switches: ESPHome ones connect to this device (MQTT, port 1883) with the login below; TP-Link Kasa switches are reached with the TP-Link login further down. They show on the Lights page, and presets can switch them too.</p>
+    <p class="hint">Network wall dimmers and switches, shown on the Lights page under the faders. Presets can switch them too.</p>
     <div class="status-item"><span>Turned on</span>
       <label class="toggle-switch"><input type="checkbox" id="hOn"><span class="toggle-slider"></span></label></div>
+
+    <h3 class="hsec">Lights</h3>
+    <p class="hint">In the order they show on the Lights page.
+      <b>ESPHome</b> devices: their ESPHome <code>name:</code>; a dimmer needs a light called "Dimmer", a switch a switch called "Switch".
+      <b>Kasa HS200</b>: its IP address (give each a fixed address).
+      Dimmers' <b>Lowest</b>: the level where the lamps glow steadily; the fader's 1 % starts there.</p>
+    <div id="hList"></div>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="touch-button secondary" onclick="hAdd()">Add a light</button>
+    </div>
+
+    <h3 class="hsec">ESPHome devices (MQTT)</h3>
+    <p class="hint">ESPHome lights connect to this device (MQTT, port 1883) with this login. Put it in each one's ESPHome <code>mqtt:</code> section, with <code>broker: </code><code id="hBroker"></code> (this device's IP address: some lights can't find <code>.local</code> names, so give this device a fixed IP). Use a password of its own, not the admin one: every light keeps it in plain text.</p>
     <div class="row" style="gap:12px;flex-wrap:wrap">
       <div class="form-group" style="flex:1 1 180px">
         <label for="hUser">Username</label>
@@ -956,17 +969,17 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       </div>
       <div class="form-group" style="flex:1 1 180px">
         <label for="hPass">Password</label>
-        <input type="password" id="hPass" class="cred" maxlength="64" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore>
+        <input type="password" id="hPass" class="cred" maxlength="64" autocapitalize="none" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore>
       </div>
     </div>
-    <p class="hint">Use a password of its own, not the admin one: every light keeps it in plain text. Put the same login in each light's ESPHome <code>mqtt:</code> section, with <code>broker: </code><code id="hBroker"></code> (this device's IP address: some lights can't find <code>.local</code> names, so give this device a fixed IP).</p>
     <div class="form-group" style="max-width:260px">
       <label for="hStep">Dimmer updates every (ms)</label>
       <input type="number" id="hStep" min="100" max="1000" step="50" inputmode="numeric">
     </div>
-    <p class="hint">How often a fade or a fader move sends a new level to a dimmer. Shorter is smoother, but if a dimmer stutters or jumps back and forth, make it longer. Default 200.</p>
-    <h3 style="margin:18px 0 6px">TP-Link Kasa switches</h3>
-    <p class="hint">Kasa switches (e.g. HS200) are controlled on the local network with the TP-Link account they were set up with. Only a hash of the password is kept. Leave the password empty to keep the saved one; clear the email to forget the login. In the Kasa/Tapo app turn on Third-Party Compatibility, and turn off automatic firmware updates. <span id="kState"></span></p>
+    <p class="hint">How often a fade or a fader move sends a new level to an ESPHome dimmer. Shorter is smoother, but if a dimmer stutters or jumps back and forth, make it longer. Default 200.</p>
+
+    <h3 class="hsec">TP-Link Kasa account</h3>
+    <p class="hint">Kasa HS200 switches are controlled on the local network with the TP-Link account they were set up with. Only a hash of the password is kept. Leave the password empty to keep the saved one; clear the email to forget the login. In the Kasa/Tapo app turn on Third-Party Compatibility, and turn off automatic firmware updates. <span id="kState"></span></p>
     <div class="row" style="gap:12px;flex-wrap:wrap">
       <div class="form-group" style="flex:1 1 180px">
         <label for="kUser">TP-Link email</label>
@@ -974,14 +987,11 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       </div>
       <div class="form-group" style="flex:1 1 180px">
         <label for="kPass">TP-Link password</label>
-        <input type="password" id="kPass" class="cred" maxlength="64" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore>
+        <input type="password" id="kPass" class="cred" maxlength="64" autocapitalize="none" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore>
       </div>
     </div>
-    <h3 style="margin:18px 0 6px">Lights</h3>
-    <p class="hint">In the order they show on the Lights page. ESPHome name = the device's <code>name:</code>. Dimmers need a light called "Dimmer", switches a switch called "Switch". Kasa switches: their IP address (give them fixed addresses). Dimmers' <b>Lowest</b>: the level where the lamps glow steadily; the fader's 1 % starts there.</p>
-    <div id="hList"></div>
-    <div class="btn-row" style="margin-top:10px">
-      <button class="touch-button secondary" onclick="hAdd()">Add a light</button>
+
+    <div class="btn-row hsave">
       <button class="touch-button" id="hSave" onclick="hSave()">Save house lights</button>
     </div>
     <p class="ed-note" id="hNote"></p>
