@@ -42,4 +42,10 @@ struct Session {
   bool decrypt(const std::string &body, int32_t seq, std::string &json);
 };
 
+// Discovery broadcast (UDP port 20002), as python-kasa sends it. The switch answers
+// with its MAC, IP and model in plain JSON; the part it encrypts with the public key
+// below isn't needed (the private half was thrown away).
+std::string discoveryQuery(uint32_t serial);
+uint32_t crc32(const uint8_t *data, size_t len);
+
 }  // namespace klap

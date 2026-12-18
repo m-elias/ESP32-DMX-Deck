@@ -185,7 +185,9 @@ account they were set up with (Settings > House lights; only a hash of the login
 stored). Turn on Third-Party Compatibility in the app and turn off automatic firmware
 updates (e.g. `kasa --host <ip> ... feature auto_update_enabled False` with
 [python-kasa](https://github.com/python-kasa/python-kasa)). The deck asks each one
-its state every 2 s.
+its state every 2 s. Enter a switch by its MAC address (on its label) and the deck finds
+its IP with TP-Link's discovery broadcast (UDP 20002), every 5 minutes and whenever it
+stops answering; or enter a fixed IP.
 
 Give the device a fixed IP (a DHCP reservation in the router is best). Use a password of its own: every light keeps it in plain text. For dimmers, set
 **Lowest** in Settings to where the lamps glow steadily; the fader's 1 % starts there

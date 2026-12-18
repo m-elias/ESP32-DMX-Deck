@@ -54,6 +54,7 @@ static const char *typeName(uint8_t t) { return t == Dimmer ? "dimmer" : t == Sw
 static inline bool onOff(uint8_t t) { return t == Switch || t == Kasa; }   // on/off only
 // Kasa: hash of the TP-Link login (never the password itself).
 static uint8_t s_kasaAuth[32];
+static String  s_kip[LIGHTS];         // Kasa switches entered by MAC: the IP discovery found
 static bool    s_kasaSet = false;
 static String  s_kasaUser;            // the TP-Link email (shown in Settings)
 static String base(int s) {
@@ -186,13 +187,50 @@ static void task(void *) {
 // ---- Kasa switches: their own task (HTTP calls block for up to ~1.5 s) ----
 static kasa::Conn s_kconn[LIGHTS];
 static uint8_t    s_kfail[LIGHTS];
+constexpr uint32_t DISCOVER_EVERY_MS = 5 * 60000UL, DISCOVER_RETRY_MS = 30000;
+
+static void kasaDiscover() {
+  kasa::Found f[LIGHTS];
+  const int n = kasa::discover(f, LIGHTS, 1500);
+  std::lock_guard<std::mutex> lk(mtx);
+  for (int i = 0; i < n; i++) {
+    bool ours = false;
+    for (int s = 0; s < LIGHTS; s++) {
+      if (s_dev[s].type != Kasa || f[i].mac != s_dev[s].node) continue;
+      ours = true;
+      if (s_kip[s] != f[i].ip) logf("%s found at %s (%s)", s_dev[s].name, f[i].ip.c_str(), f[i].model.c_str());
+      s_kip[s] = f[i].ip;
+    }
+    if (!ours) logf("Kasa %s at %s (%s) answered; not in the list", f[i].mac.c_str(), f[i].ip.c_str(), f[i].model.c_str());
+  }
+  if (!n) logf("Kasa discovery: no switch answered");
+}
 constexpr uint32_t KASA_POLL_MS = 2000;     // each switch is asked its state this often
 
 static void kasaTask(void *) {
   uint32_t lastPoll[LIGHTS] = {0};
+  uint32_t lastDiscover = 0; bool discovered = false;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(50));
     if (!s_on || !s_kasaSet || !WiFi.isConnected()) continue;
+    // Find switches entered by MAC: at start, every 5 min, and every 30 s while one is
+    // missing or not answering.
+    {
+      bool anyMac = false, missing = false;
+      {
+        std::lock_guard<std::mutex> lk(mtx);
+        for (int s = 0; s < LIGHTS; s++)
+          if (s_dev[s].type == Kasa && kasa::normMac(s_dev[s].node).length()) {
+            anyMac = true;
+            missing |= s_kip[s].isEmpty() || !s_live[s].online;
+          }
+      }
+      const uint32_t since = millis() - lastDiscover;
+      if (anyMac && (!discovered || since >= DISCOVER_EVERY_MS || (missing && since >= DISCOVER_RETRY_MS))) {
+        kasaDiscover();
+        lastDiscover = millis(); discovered = true;
+      }
+    }
     // Pick one job: a queued command first, else the switch that was polled longest ago.
     int slot = -1; bool cmd = false, wantOn = false;
     uint8_t auth[32]; String host;
@@ -206,9 +244,18 @@ static void kasaTask(void *) {
         const uint32_t age = millis() - lastPoll[s];
         if (age >= KASA_POLL_MS && age >= oldest) { oldest = age; slot = s; }
       }
-      if (slot >= 0) host = s_dev[slot].node;
+      if (slot >= 0) {
+        host = s_dev[slot].node;
+        if (kasa::normMac(host).length()) host = s_kip[slot];     // entered by MAC: where it was found
+      }
     }
     if (slot < 0) continue;
+    if (host.isEmpty()) {                                         // not found yet
+      lastPoll[slot] = millis();
+      std::lock_guard<std::mutex> lk(mtx);
+      if (s_live[slot].online) { s_live[slot].online = false; logf("%s offline (not found on the network)", s_dev[slot].name); }
+      continue;
+    }
     kasa::Conn &c = s_kconn[slot];
     if (c.host != host) { c = kasa::Conn(); c.host = host; }
     String err; bool ok, on = wantOn;
@@ -216,7 +263,7 @@ static void kasaTask(void *) {
     else ok = kasa::getOn(c, auth, on, err);
     lastPoll[slot] = millis();
     std::lock_guard<std::mutex> lk(mtx);
-    if (s_dev[slot].type != Kasa || host != s_dev[slot].node) continue;   // list changed meanwhile
+    if (s_dev[slot].type != Kasa) continue;                              // list changed meanwhile
     Live &l = s_live[slot];
     if (ok) {
       if (!l.online) logf("%s connected (Kasa %s)", s_dev[slot].name, host.c_str());
@@ -337,7 +384,8 @@ String devicesJson() {
     const int s = o[i];
     if (i) j += ',';
     j += "{\"s\":" + String(s) + ",\"name\":\"" + net::jsonEscape(s_dev[s].name) + "\",\"node\":\"" +
-         net::jsonEscape(s_dev[s].node) + "\",\"type\":\"" + typeName(s_dev[s].type) + "\",\"min\":" + String(s_dev[s].minLevel) + "}";
+         net::jsonEscape(s_dev[s].node) + "\",\"type\":\"" + typeName(s_dev[s].type) + "\",\"min\":" + String(s_dev[s].minLevel) +
+         (s_dev[s].type == Kasa && s_kip[s].length() ? ",\"at\":\"" + s_kip[s] + "\"" : String("")) + "}";
   }
   return j + "]";
 }
@@ -421,7 +469,12 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
     r.name = line.substring(d + 1); r.name.trim();
     if (!r.type) return "Pick dimmer or switch for each light.";
     if (r.name.isEmpty() || r.name.length() > LABEL_MAX) return "Light names are 1-" + String(LABEL_MAX) + " characters.";
-    if (r.type == Kasa) { IPAddress ip; if (!ip.fromString(r.node)) return "\"" + r.name + "\": enter the Kasa switch's IP address."; }
+    if (r.type == Kasa) {
+      IPAddress ip;
+      const String mac = kasa::normMac(r.node);
+      if (mac.length()) r.node = mac;
+      else if (!ip.fromString(r.node)) return "\"" + r.name + "\": enter the Kasa switch's IP or MAC address.";
+    }
     else if (!validNode(r.node)) return "\"" + r.node + "\": ESPHome names use letters, numbers, - and _ (up to 31).";
     for (int k = 0; k < count; k++) if (rows[k].node == r.node) return "\"" + r.node + "\" is in the list twice.";
     if (r.slot >= 0 && r.slot < LIGHTS && !used[r.slot]) used[r.slot] = true; else r.slot = -1;
@@ -445,7 +498,7 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
   bool looksChanged = false;
   for (int s = 0; s < LIGHTS; s++) {
     if (nd[s].type == s_dev[s].type && !strcmp(nd[s].node, s_dev[s].node)) continue;
-    s_live[s] = Live(); s_want[s] = Want(); s_fade[s] = Fade(); s_scaled[s] = false;
+    s_live[s] = Live(); s_want[s] = Want(); s_fade[s] = Fade(); s_scaled[s] = false; s_kip[s] = "";
     for (Look &l : s_look) if (l.mode[s]) { l.mode[s] = Leave; l.level[s] = 0; looksChanged = true; }
   }
   memcpy(s_dev, nd, sizeof(s_dev));

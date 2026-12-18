@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "kasa.h"
 #include <WiFi.h>
+#include <WiFiUdp.h>
 #include <esp_random.h>
 #include <lwip/sockets.h>
 
@@ -132,6 +133,58 @@ bool getOn(Conn &c, const uint8_t auth[32], bool &on, String &err) {
 bool setOn(Conn &c, const uint8_t auth[32], bool on, String &err) {
   String r;
   return call(c, auth, "set_device_info", on ? "{\"device_on\":true}" : "{\"device_on\":false}", r, err);
+}
+
+String normMac(const String &s) {
+  String hex;
+  for (char ch : s) {
+    if (isxdigit((unsigned char)ch)) hex += (char)toupper((unsigned char)ch);
+    else if (ch != ':' && ch != '-' && ch != '.' && ch != ' ') return "";
+  }
+  if (hex.length() != 12) return "";
+  String m;
+  for (int i = 0; i < 12; i += 2) { if (i) m += ':'; m += hex.substring(i, i + 2); }
+  return m;
+}
+
+static String jsonField(const String &j, const char *key) {
+  const String k = String("\"") + key + "\":\"";
+  const int i = j.indexOf(k);
+  if (i < 0) return "";
+  const int s = i + k.length(), e = j.indexOf('"', s);
+  return e < 0 ? "" : j.substring(s, e);
+}
+
+int discover(Found *out, int max, uint32_t waitMs) {
+  WiFiUDP udp;
+  if (!udp.begin(0)) return 0;
+  const std::string q = klap::discoveryQuery(esp_random());
+  IPAddress bc = WiFi.broadcastIP();
+  for (int i = 0; i < 2; i++) {                      // UDP can drop one; send twice
+    udp.beginPacket(bc, 20002);
+    udp.write((const uint8_t *)q.data(), q.size());
+    udp.endPacket();
+    delay(30);
+  }
+  int n = 0;
+  const uint32_t t0 = millis();
+  static uint8_t buf[2048];
+  while (millis() - t0 < waitMs) {
+    const int len = udp.parsePacket();
+    if (len <= 0) { delay(10); continue; }
+    const int r = udp.read(buf, sizeof(buf) - 1);
+    if (r <= 16) continue;
+    buf[r] = 0;
+    const String j((const char *)buf + 16);
+    Found f{normMac(jsonField(j, "mac")), jsonField(j, "ip"), jsonField(j, "device_model")};
+    if (!f.mac.length()) continue;
+    if (!f.ip.length()) f.ip = udp.remoteIP().toString();
+    bool dup = false;
+    for (int k = 0; k < n; k++) dup |= out[k].mac == f.mac;
+    if (!dup && n < max) out[n++] = f;
+  }
+  udp.stop();
+  return n;
 }
 
 }  // namespace kasa

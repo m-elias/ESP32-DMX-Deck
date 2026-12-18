@@ -243,4 +243,27 @@ bool Session::decrypt(const std::string &body, int32_t s, std::string &json) {
   return kcrypto::aes128cbcDecrypt(key, iv, body.substr(32), json);
 }
 
+static const char DISCOVERY_PAYLOAD[] = "{\"params\":{\"rsa_key\":\"-----BEGIN PUBLIC KEY-----\\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7ePzPIZ8qFCosQERdeBx\\n1cYT4p6sQxoxVwZskSHR0khTRNC7giWTyXA5gbGYaR66o+dImZ7qnKkRMjtZXVEx\\nw2hhalBsJRwBuUjioGjG3lMVA30LEr10aCtaujXGSwDpDJpnszcDJ6PkThDneKQw\\nJohFNc9ydSFoJSu/Oy/qSR1Di0IwyqAQffyOfT0m0iu9haRrA0b9lE636igUoyrl\\ne3l1tGRuDtAepyxVAUHG9FrVWpmRpxEWG5iwAi8X9x14gQc2IKbI5GCYz1JnY1Up\\neqeBA6ZKgVzmSG/iwaa5aJ4ysUOE+v1QfY0Wz7ufElYhLHswPhn87AP2pfhBtwTs\\n6wIDAQAB\\n-----END PUBLIC KEY-----\\n\\n\"}}";
+
+uint32_t crc32(const uint8_t *data, size_t len) {
+  uint32_t c = 0xFFFFFFFF;
+  for (size_t i = 0; i < len; i++) {
+    c ^= data[i];
+    for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320 & (0 - (c & 1)));
+  }
+  return ~c;
+}
+
+std::string discoveryQuery(uint32_t serial) {
+  const size_t n = sizeof(DISCOVERY_PAYLOAD) - 1;
+  uint8_t hdr[16] = {2, 0, 0, 1, (uint8_t)(n >> 8), (uint8_t)n, 17, 0,
+                     (uint8_t)(serial >> 24), (uint8_t)(serial >> 16), (uint8_t)(serial >> 8), (uint8_t)serial,
+                     0x5A, 0x6B, 0x7C, 0x8D};
+  std::string q((const char *)hdr, 16);
+  q.append(DISCOVERY_PAYLOAD, n);
+  const uint32_t crc = crc32((const uint8_t *)q.data(), q.size());
+  q[12] = (char)(crc >> 24); q[13] = (char)(crc >> 16); q[14] = (char)(crc >> 8); q[15] = (char)crc;
+  return q;
+}
+
 }  // namespace klap

@@ -25,4 +25,12 @@ bool getOn(Conn &c, const uint8_t auth[32], bool &on, String &err);
 // Switch on/off.
 bool setOn(Conn &c, const uint8_t auth[32], bool on, String &err);
 
+// "E4:43:CF:2A:C9:AC" from any common way of writing a MAC address, or "" if it isn't one.
+String normMac(const String &s);
+
+// Broadcast a discovery query and collect answers for waitMs. Returns how many
+// switches answered.
+struct Found { String mac, ip, model; };
+int discover(Found *out, int max, uint32_t waitMs);
+
 }  // namespace kasa
