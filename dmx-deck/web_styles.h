@@ -623,6 +623,11 @@ select { padding-right:48px; cursor:pointer;
 .hrow .lvl .v { width:36px; text-align:right; font-variant-numeric:tabular-nums; }
 #houseEd { box-shadow:inset 0 0 0 2px #e0a030; }
 #houseEd h2 { color:#f0c27b !important; }
+/* Logins (house lights): muted, so they read as "set once, leave alone" */
+input.cred { background:#161d28; color:#9aa6b5; border-color:#323d4e; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:.95em; }
+input.cred:focus { color:#dde2e8; }
+input.cred:-webkit-autofill, input.cred:-webkit-autofill:focus { -webkit-box-shadow:0 0 0 1000px #161d28 inset; -webkit-text-fill-color:#9aa6b5; caret-color:#dde2e8; }
+.hset input:-webkit-autofill { -webkit-box-shadow:0 0 0 1000px #1b2230 inset; -webkit-text-fill-color:#dde2e8; }
 /* Settings: the house lights list */
 .hset { display:grid; grid-template-columns:14px 215px 1fr 1fr 165px auto; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid #2d3848; }
 .hset input, .hset select { margin:0; min-width:0; width:100%; }

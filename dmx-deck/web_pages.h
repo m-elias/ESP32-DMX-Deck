@@ -952,11 +952,11 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <div class="row" style="gap:12px;flex-wrap:wrap">
       <div class="form-group" style="flex:1 1 180px">
         <label for="hUser">Username</label>
-        <input type="text" id="hUser" maxlength="32" autocapitalize="none" autocomplete="off">
+        <input type="text" id="hUser" class="cred" maxlength="32" autocapitalize="none" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore>
       </div>
       <div class="form-group" style="flex:1 1 180px">
         <label for="hPass">Password</label>
-        <input type="password" id="hPass" maxlength="64" autocomplete="new-password">
+        <input type="password" id="hPass" class="cred" maxlength="64" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore>
       </div>
     </div>
     <p class="hint">Use a password of its own, not the admin one: every light keeps it in plain text. Put the same login in each light's ESPHome <code>mqtt:</code> section, with <code>broker: </code><code id="hBroker"></code> (this device's IP address: some lights can't find <code>.local</code> names, so give this device a fixed IP).</p>
@@ -970,11 +970,11 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <div class="row" style="gap:12px;flex-wrap:wrap">
       <div class="form-group" style="flex:1 1 180px">
         <label for="kUser">TP-Link email</label>
-        <input type="text" inputmode="email" id="kUser" maxlength="64" autocapitalize="none" autocomplete="off">
+        <input type="text" inputmode="email" id="kUser" class="cred" maxlength="64" autocapitalize="none" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore>
       </div>
       <div class="form-group" style="flex:1 1 180px">
         <label for="kPass">TP-Link password</label>
-        <input type="password" id="kPass" maxlength="64" autocomplete="new-password">
+        <input type="password" id="kPass" class="cred" maxlength="64" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore>
       </div>
     </div>
     <h3 style="margin:18px 0 6px">Lights</h3>
@@ -1116,8 +1116,8 @@ function hRow(d,i){
   const e=t=>String(t).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
   return `<div class="hset">${dot}`+
     `<select onchange="hDevs[${i}].type=this.value;hDraw()"><option value="dimmer"${d.type=='dimmer'?' selected':''}>ESPHome dimmer</option><option value="switch"${d.type=='switch'?' selected':''}>ESPHome switch</option><option value="kasa"${d.type=='kasa'?' selected':''}>Kasa switch</option></select>`+
-    `<input type="text" class="hn" maxlength="16" placeholder="Name on the Lights page" value="${e(d.name)}" oninput="hDevs[${i}].name=this.value">`+
-    `<input type="text" class="hnode" maxlength="31" placeholder="${d.type=='kasa'?'IP address':'ESPHome name'}" autocapitalize="none"${d.type=='kasa'?' inputmode="decimal"':''} value="${e(d.node)}" oninput="hDevs[${i}].node=this.value.trim()">`+
+    `<input type="text" class="hn" maxlength="16" placeholder="Name on the Lights page" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore value="${e(d.name)}" oninput="hDevs[${i}].name=this.value">`+
+    `<input type="text" class="hnode" maxlength="31" placeholder="${d.type=='kasa'?'IP address':'ESPHome name'}" autocapitalize="none" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore${d.type=='kasa'?' inputmode="decimal"':''} value="${e(d.node)}" oninput="hDevs[${i}].node=this.value.trim()">`+
     (d.type=='dimmer'?`<label class="hmin" title="The dimmer level the fader's 1 % gives: the lowest steady glow">Lowest <input type="number" min="0" max="50" step="1" inputmode="numeric" value="${Math.round((d.min||0)/2.55)}" oninput="hDevs[${i}].min=Math.round(Math.min(50,Math.max(0,+this.value||0))*2.55)"> %</label>`:'<span class="hmin"></span>')+
     `<span class="hbtns"><button title="Up" onclick="hMove(${i},-1)" ${i?'':'disabled'}>↑</button><button title="Down" onclick="hMove(${i},1)" ${i<hDevs.length-1?'':'disabled'}>↓</button>`+
     `<button title="Remove" onclick="hDel(${i})">✕</button></span></div>`;
