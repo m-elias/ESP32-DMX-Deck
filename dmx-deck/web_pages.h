@@ -1115,7 +1115,7 @@ function hRow(d,i){
   const st=hState[d.s], dot=d.s<0?'<span class="hdot"></span>':`<span class="hdot${st&&st[1]?' on':''}" data-s="${d.s}" title="${st&&st[1]?'Connected':'Not connected'}">●</span>`;
   const e=t=>String(t).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
   return `<div class="hset">${dot}`+
-    `<select onchange="hDevs[${i}].type=this.value;hDraw()"><option value="dimmer"${d.type=='dimmer'?' selected':''}>ESPHome dimmer</option><option value="switch"${d.type=='switch'?' selected':''}>ESPHome switch</option><option value="kasa"${d.type=='kasa'?' selected':''}>Kasa switch</option></select>`+
+    `<select onchange="hDevs[${i}].type=this.value;hDraw()"><option value="dimmer"${d.type=='dimmer'?' selected':''}>ESPHome dimmer</option><option value="switch"${d.type=='switch'?' selected':''}>ESPHome switch</option><option value="kasa"${d.type=='kasa'?' selected':''}>Kasa HS200</option></select>`+
     `<input type="text" class="hn" maxlength="16" placeholder="Name on the Lights page" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore value="${e(d.name)}" oninput="hDevs[${i}].name=this.value">`+
     `<input type="text" class="hnode" maxlength="31" placeholder="${d.type=='kasa'?'IP address':'ESPHome name'}" autocapitalize="none" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore${d.type=='kasa'?' inputmode="decimal"':''} value="${e(d.node)}" oninput="hDevs[${i}].node=this.value.trim()">`+
     (d.type=='dimmer'?`<label class="hmin" title="The dimmer level the fader's 1 % gives: the lowest steady glow">Lowest <input type="number" min="0" max="50" step="1" inputmode="numeric" value="${Math.round((d.min||0)/2.55)}" oninput="hDevs[${i}].min=Math.round(Math.min(50,Math.max(0,+this.value||0))*2.55)"> %</label>`:'<span class="hmin"></span>')+
@@ -1130,7 +1130,7 @@ function hShow(c){
   hDevs=c.devices.map(d=>({s:d.s,name:d.name,node:d.node,type:d.type,min:d.min||0}));
   hState={}; (c.hs||[]).forEach(x=>hState[x[0]]=x); hDraw();
 }
-function hAdd(){ if(hDevs.length>=16){ $('hNote').textContent='Up to 16 lights.'; return; } hDevs.push({s:-1,name:'',node:'',type:'dimmer',min:0}); hDraw(); }
+function hAdd(){ if(hDevs.length>=16){ $('hNote').textContent='Up to 16 lights.'; return; } hDevs.push({s:-1,name:'',node:'',type:hDevs.length?hDevs[hDevs.length-1].type:'kasa',min:0}); hDraw(); }   // same type as the last one
 function hMove(i,d){ const t=hDevs[i]; hDevs[i]=hDevs[i+d]; hDevs[i+d]=t; hDraw(); }
 function hDel(i){ if(hDevs[i].s>=0&&!confirm('Remove "'+hDevs[i].name+'"? Presets forget what they did with it.')) return; hDevs.splice(i,1); hDraw(); }
 async function hSave(){
