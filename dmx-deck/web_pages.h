@@ -1185,9 +1185,11 @@ setInterval(()=>{
   if(document.hidden||!document.querySelector('#hList .hdot[data-s]')) return;
   fetch('/api/house/config').then(r=>r.json()).then(c=>{
     hState={}; (c.hs||[]).forEach(x=>hState[x[0]]=x);
+    const at={}; (c.devices||[]).forEach(d=>{ if(d.at) at[d.s]=d.at; });
     document.querySelectorAll('#hList .hdot[data-s]').forEach(el=>{
       const st=hState[el.dataset.s], on=!!(st&&st[1]);
-      el.classList.toggle('on',on); el.title=on?'Connected':'Not connected';
+      el.classList.toggle('on',on);
+      el.title=(on?'Connected':'Not connected')+(at[el.dataset.s]?' (at '+at[el.dataset.s]+')':'');
     });
   }).catch(()=>{});
 },3000);

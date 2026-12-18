@@ -649,7 +649,7 @@ input.cred:-webkit-autofill, input.cred:-webkit-autofill:focus { -webkit-box-sha
 .hset .hbtns button:disabled { opacity:.35; }
 .hset .hmin { display:flex; align-items:center; gap:6px; white-space:nowrap; color:#93a0b3; }
 .hset .hmin input { width:78px; flex:none; padding-left:12px; padding-right:8px; }
-.hdot { color:#5a6676; font-size:1.1em; } .hdot.on { color:#2ecc71; }
+.hdot { color:#5a6676; font-size:1.1em; cursor:default; } .hdot.on { color:#2ecc71; }
 /* Page text a touch below pure white (deck keys stay white, like the real deck) */
 body, h1, h2 { color:#dde2e8; }
 )rawliteral";
