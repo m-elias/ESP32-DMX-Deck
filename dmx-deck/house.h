@@ -20,12 +20,12 @@ namespace house {
 constexpr int LIGHTS = 16;                 // lights (device slots)
 constexpr int LABEL_MAX = 16;
 constexpr int NODE_MAX = 31;            // ESPHome names are up to 31 characters
-enum Type : uint8_t { None = 0, Dimmer = 1, Switch = 2 };
+enum Type : uint8_t { None = 0, Dimmer = 1, Switch = 2, Kasa = 3 };   // Kasa: TP-Link switch, node = its IP
 enum Mode : uint8_t { Leave = 0, Off = 1, On = 2 };
 
 struct Dev {
   char    name[LABEL_MAX + 1];           // shown on the page
-  char    node[NODE_MAX + 1];           // ESPHome device name = MQTT topic prefix
+  char    node[NODE_MAX + 1];           // ESPHome device name = MQTT topic prefix (Kasa: IP address)
   uint8_t type;                         // Type; None = free slot
   uint8_t order;                        // position on the page
   uint8_t minLevel;                     // dimmers: level (0-255) the fader's 1 % maps to (lowest steady glow)
@@ -50,7 +50,8 @@ void set(int slot, int value);
 String configJson(bool withPassword);   // broker on/off, login (password only for backups), devices
 // devs: one line per light in page order, "slot|type|node|min|name" (slot -1 = new; min 0-255, dimmers).
 // pass: "" keeps the current one.
-String saveConfig(bool on, const String &user, const String &pass, const String &devs, int stepMs = 0);
+String saveConfig(bool on, const String &user, const String &pass, const String &devs, int stepMs = 0,
+                  const String &kasaUser = "", const String &kasaPass = "", bool kasaClear = false);
 int    stepMs();                         // time between dimmer updates (fades and fader moves)
 
 // Presets (n = 1..8)

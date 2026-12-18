@@ -23,7 +23,7 @@ SETTINGS = {"first": 1, "fade": 1.5, "fast": 0.5, "slow": 4.0, "mstep": 10, "hba
 # House lights: 2 dimmers and 7 switches (slots as the device numbers them)
 HDEV = [{"s": 0, "name": "Track Left", "node": "feit-dimmer-1", "type": "dimmer", "min": 31},
         {"s": 1, "name": "Track Right", "node": "feit-dimmer-2", "type": "dimmer", "min": 31}] + \
-       [{"s": i + 2, "name": nm, "node": "feit-switch-%d" % (i + 1), "type": "switch", "min": 0} for i, nm in enumerate(
+       [{"s": i + 2, "name": nm, "node": "192.168.12.%d" % (217 + i), "type": "kasa", "min": 0} for i, nm in enumerate(
         ["Under balcony", "Above balcony", "East inner", "East outer", "West inner", "West outer", "Stage wall"])]
 HS = [[0, 1, 1, 178], [1, 1, 1, 115], [2, 1, 1, 0], [3, 1, 0, 0], [4, 1, 1, 0], [5, 1, 1, 0], [6, 1, 1, 0], [7, 1, 1, 0], [8, 0, 0, 0]]
 HLOOK = [[2, 178], [1, 0], [2, 0], [0, 0], [2, 0], [2, 0], [2, 0], [2, 0], [1, 0]] + [[0, 0]] * 7
@@ -62,7 +62,7 @@ API = {
                     "master": 100, "fmode": "Normal", "mode": MODE, "held": False, "hb": 0,
                     "settings": SETTINGS, "stage": LEVELS, "raw": RAW, "undo": 3, "presets": PRESETS, "faces": faces(), "locked": LOCKED,
                     "hdev": HDEV, "hs": HS},
-    "/api/house/config": {"on": True, "user": "house", "passSet": True, "devices": HDEV, "hs": HS},
+    "/api/house/config": {"on": True, "user": "house", "passSet": True, "kasaSet": True, "step": 200, "devices": HDEV, "hs": HS},
     "/api/fw": {"version": "preview", "built": "Dec 2 2026 20:00:00", "chip": "ESP32-D0WD", "pendingVerify": False,
                 "running": {"label": "app0", "version": "preview", "state": "valid"},
                 "other": {"label": "app1", "size": 6553600, "hasImage": True, "version": "v0.7.1",

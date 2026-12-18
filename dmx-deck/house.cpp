@@ -5,6 +5,8 @@
 #include "presets.h"
 #include <Preferences.h>
 #include <PicoMQTT.h>
+#include <WiFi.h>
+#include "kasa.h"
 #include <mutex>
 
 namespace house {
@@ -48,7 +50,11 @@ static void logf(const char *fmt, ...) {
   Serial.printf("[%7.1fs] house: %s\r\n", millis() / 1000.0, buf);
 }
 
-static const char *typeName(uint8_t t) { return t == Dimmer ? "dimmer" : t == Switch ? "switch" : ""; }
+static const char *typeName(uint8_t t) { return t == Dimmer ? "dimmer" : t == Switch ? "switch" : t == Kasa ? "kasa" : ""; }
+static inline bool onOff(uint8_t t) { return t == Switch || t == Kasa; }   // on/off only
+// Kasa: hash of the TP-Link login (never the password itself).
+static uint8_t s_kasaAuth[32];
+static bool    s_kasaSet = false;
 static String base(int s) {
   return String(s_dev[s].node) + (s_dev[s].type == Dimmer ? "/light/dimmer/" : "/switch/switch/");
 }
@@ -85,7 +91,7 @@ class Broker : public PicoMQTT::Server {
   static int slotForClient(const char *id) {
     const size_t n = strlen(id);
     for (int s = 0; s < LIGHTS; s++) {
-      if (!s_dev[s].type) continue;
+      if (!s_dev[s].type || s_dev[s].type == Kasa) continue;
       const size_t k = strlen(s_dev[s].node);
       if (n == k && !strcmp(id, s_dev[s].node)) return s;
       if (n == k + 13 && !strncmp(id, s_dev[s].node, k) && id[k] == '-') return s;
@@ -109,7 +115,7 @@ static Broker *s_broker = nullptr;
 // "<node>/..." -> slot
 static int slotForTopic(const char *topic, const char **rest) {
   for (int s = 0; s < LIGHTS; s++) {
-    if (!s_dev[s].type) continue;
+    if (!s_dev[s].type || s_dev[s].type == Kasa) continue;
     const size_t k = strlen(s_dev[s].node);
     if (!strncmp(topic, s_dev[s].node, k) && topic[k] == '/') { *rest = topic + k + 1; return s; }
   }
@@ -145,7 +151,7 @@ static void loadDevs() {
     DevV1 old[LIGHTS]; prefs.getBytes("devs", old, sizeof(old));
     for (int s = 0; s < LIGHTS; s++) memcpy(&s_dev[s], &old[s], sizeof(DevV1));
   }
-  for (Dev &d : s_dev) { d.name[LABEL_MAX] = 0; d.node[NODE_MAX] = 0; if (d.type > Switch) d.type = None; }
+  for (Dev &d : s_dev) { d.name[LABEL_MAX] = 0; d.node[NODE_MAX] = 0; if (d.type > Kasa) d.type = None; }
 }
 static void loadLooks() {
   memset(s_look, 0, sizeof(s_look));
@@ -176,18 +182,65 @@ static void task(void *) {
   }
 }
 
+// ---- Kasa switches: their own task (HTTP calls block for up to ~1.5 s) ----
+static kasa::Conn s_kconn[LIGHTS];
+static uint8_t    s_kfail[LIGHTS];
+constexpr uint32_t KASA_POLL_MS = 2000;     // each switch is asked its state this often
+
+static void kasaTask(void *) {
+  uint32_t lastPoll[LIGHTS] = {0};
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(50));
+    if (!s_on || !s_kasaSet || !WiFi.isConnected()) continue;
+    // Pick one job: a queued command first, else the switch that was polled longest ago.
+    int slot = -1; bool cmd = false, wantOn = false;
+    uint8_t auth[32]; String host;
+    {
+      std::lock_guard<std::mutex> lk(mtx);
+      memcpy(auth, s_kasaAuth, 32);
+      uint32_t oldest = 0;
+      for (int s = 0; s < LIGHTS; s++) {
+        if (s_dev[s].type != Kasa) continue;
+        if (s_want[s].pending) { slot = s; cmd = true; wantOn = s_want[s].on; s_want[s].pending = false; break; }
+        const uint32_t age = millis() - lastPoll[s];
+        if (age >= KASA_POLL_MS && age >= oldest) { oldest = age; slot = s; }
+      }
+      if (slot >= 0) host = s_dev[slot].node;
+    }
+    if (slot < 0) continue;
+    kasa::Conn &c = s_kconn[slot];
+    if (c.host != host) { c = kasa::Conn(); c.host = host; }
+    String err; bool ok, on = wantOn;
+    if (cmd) ok = kasa::setOn(c, auth, wantOn, err);
+    else ok = kasa::getOn(c, auth, on, err);
+    lastPoll[slot] = millis();
+    std::lock_guard<std::mutex> lk(mtx);
+    if (s_dev[slot].type != Kasa || host != s_dev[slot].node) continue;   // list changed meanwhile
+    Live &l = s_live[slot];
+    if (ok) {
+      if (!l.online) logf("%s connected (Kasa %s)", s_dev[slot].name, host.c_str());
+      s_kfail[slot] = 0; l.online = true; l.on = on;
+    } else if (++s_kfail[slot] >= 2 && l.online) {       // one miss can be Wi-Fi; two = offline
+      l.online = false;
+      logf("%s offline (Kasa %s: %s)", s_dev[slot].name, host.c_str(), err.c_str());
+    } else if (!l.online && s_kfail[slot] == 2) logf("%s: %s", s_dev[slot].name, err.c_str());
+  }
+}
+
 void begin() {
   prefs.begin("house", false);
   s_on = prefs.getBool("on", false);
   s_user = prefs.getString("user", "house");
   s_pass = prefs.getString("pass", "");
   s_stepMs = constrain(prefs.getUShort("step", 200), 100, 1000);
+  s_kasaSet = prefs.getBytesLength("kauth") == 32 && prefs.getBytes("kauth", s_kasaAuth, 32) == 32;
   loadDevs();
   loadLooks();
   int n = 0; for (const Dev &d : s_dev) n += d.type != None;
   logf("%d light%s, broker %s", n, n == 1 ? "" : "s", s_on ? "on" : "off");
   s_begun = true;
   xTaskCreatePinnedToCore(task, "house", 6144, nullptr, 1, nullptr, 1);
+  xTaskCreatePinnedToCore(kasaTask, "kasa", 8192, nullptr, 1, nullptr, 1);
 }
 
 // ---- sending ----
@@ -226,6 +279,7 @@ static void loopOnce() {
         s_want[s].on = lv > 0 || !done;                 // stays on until the fade down ends
         if (!done && lv == 0) s_want[s].level = 1;
       }
+      if (s_dev[s].type == Kasa) { todo[s].pending = false; continue; }   // the Kasa task sends these
       todo[s] = s_want[s];
       if (s_want[s].pending) { s_want[s].pending = false; any = true; }
     }
@@ -249,7 +303,7 @@ static void want(int s, bool on, int level, uint16_t transDs) {
     }
   }
   Want &w = s_want[s];
-  w.pending = true; w.on = on && (s_dev[s].type == Switch || level > 0);
+  w.pending = true; w.on = on && (onOff(s_dev[s].type) || level > 0);
   w.level = (uint8_t)constrain(level, 0, 255); w.transDs = transDs;
   // Show it straight away; the light's own report follows.
   s_live[s].on = w.on; if (s_dev[s].type == Dimmer && w.on) s_live[s].level = w.level;
@@ -313,6 +367,12 @@ String configJson(bool withPassword) {
   std::lock_guard<std::mutex> lk(mtx);
   String j = "{\"on\":" + String(s_on ? "true" : "false") + ",\"user\":\"" + net::jsonEscape(s_user) + "\"";
   j += ",\"passSet\":" + String(s_pass.length() ? "true" : "false") + ",\"step\":" + String(s_stepMs);
+  j += ",\"kasaSet\":" + String(s_kasaSet ? "true" : "false");
+  if (withPassword && s_kasaSet) {                     // backups: the login's hash, so a restore keeps working
+    j += ",\"kauth\":\"";
+    for (uint8_t b : s_kasaAuth) { char x[3]; snprintf(x, sizeof(x), "%02x", b); j += x; }
+    j += "\"";
+  }
   if (withPassword) j += ",\"pass\":\"" + net::jsonEscape(s_pass) + "\"";
   return j + ",\"devices\":" + devs + "}";
 }
@@ -323,7 +383,8 @@ static bool validNode(const String &n) {
   return true;
 }
 
-String saveConfig(bool on, const String &user, const String &pass, const String &devs, int stepMs) {
+String saveConfig(bool on, const String &user, const String &pass, const String &devs, int stepMs,
+                  const String &kasaUser, const String &kasaPass, bool kasaClear) {
   String u = user; u.trim();
   if (on && u.isEmpty()) return "Enter a username for the lights.";
   if (u.length() > 32 || pass.length() > 64) return "Username up to 32 and password up to 64 characters.";
@@ -346,13 +407,14 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
     Row &r = rows[count];
     r.slot = line.substring(0, a).toInt();
     const String t = line.substring(a + 1, b);
-    r.type = t == "dimmer" ? Dimmer : t == "switch" ? Switch : None;
+    r.type = t == "dimmer" ? Dimmer : t == "switch" ? Switch : t == "kasa" ? Kasa : None;
     r.node = line.substring(b + 1, c); r.node.trim();
     r.minLevel = (uint8_t)constrain(line.substring(c + 1, d).toInt(), 0, 128);
     r.name = line.substring(d + 1); r.name.trim();
     if (!r.type) return "Pick dimmer or switch for each light.";
     if (r.name.isEmpty() || r.name.length() > LABEL_MAX) return "Light names are 1-" + String(LABEL_MAX) + " characters.";
-    if (!validNode(r.node)) return "\"" + r.node + "\": ESPHome names use letters, numbers, - and _ (up to 31).";
+    if (r.type == Kasa) { IPAddress ip; if (!ip.fromString(r.node)) return "\"" + r.name + "\": enter the Kasa switch's IP address."; }
+    else if (!validNode(r.node)) return "\"" + r.node + "\": ESPHome names use letters, numbers, - and _ (up to 31).";
     for (int k = 0; k < count; k++) if (rows[k].node == r.node) return "\"" + r.node + "\" is in the list twice.";
     if (r.slot >= 0 && r.slot < LIGHTS && !used[r.slot]) used[r.slot] = true; else r.slot = -1;
     count++;
@@ -380,6 +442,14 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
   if (looksChanged) for (int n = 1; n <= presets::COUNT; n++) storeLook(n);
   s_user = u; prefs.putString("user", u);
   if (stepMs) { s_stepMs = stepMs; prefs.putUShort("step", stepMs); }
+  if (kasaClear) { s_kasaSet = false; memset(s_kasaAuth, 0, 32); prefs.remove("kauth"); }
+  else if (kasaUser.length() == 64 && kasaPass == "#hash") {         // restore from a backup
+    for (int i = 0; i < 32; i++) s_kasaAuth[i] = (uint8_t)strtol(kasaUser.substring(2 * i, 2 * i + 2).c_str(), nullptr, 16);
+    s_kasaSet = true; prefs.putBytes("kauth", s_kasaAuth, 32);
+  } else if (kasaUser.length() && kasaPass.length()) {
+    klap::authHash(std::string(kasaUser.c_str()), std::string(kasaPass.c_str()), s_kasaAuth);
+    s_kasaSet = true; prefs.putBytes("kauth", s_kasaAuth, 32);
+  }
   if (pass.length()) { s_pass = pass; prefs.putString("pass", pass); }
   const bool wasOn = s_on;
   s_on = on; prefs.putBool("on", on);
@@ -419,7 +489,7 @@ String saveLook(int n, const String &csv) {
   std::lock_guard<std::mutex> lk(mtx);
   for (int s = 0; s < LIGHTS; s++) {
     if (!s_dev[s].type) { nl.mode[s] = Leave; nl.level[s] = 0; }
-    if (s_dev[s].type == Switch || nl.mode[s] != On) nl.level[s] = 0;
+    if (onOff(s_dev[s].type) || nl.mode[s] != On) nl.level[s] = 0;
     else if (!nl.level[s]) nl.level[s] = 255;
   }
   if (!memcmp(&nl, &s_look[n - 1], sizeof(Look))) return "";

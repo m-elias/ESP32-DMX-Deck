@@ -703,7 +703,8 @@ async function restoreBackup(f,ui){
     if(b.house){                                          // house lights first: presets refer to them
       note('Restoring house lights…');
       const h=b.house, devs=(h.devices||[]).map(x=>[x.s,x.type,x.node,x.min||0,x.name].join('|')).join('\n');
-      const r0=await post('/api/house/config',{on:h.on&&h.pass?'1':'0',user:h.user||'house',pass:h.pass||'',devs,step:h.step||''});
+      const r0=await post('/api/house/config',{on:h.on&&h.pass?'1':'0',user:h.user||'house',pass:h.pass||'',devs,step:h.step||'',
+        ...(h.kauth?{kuser:h.kauth,kpass:'#hash'}:{})});
       if(!r0.ok) throw 'House lights: '+r0.text;
     }
     note('Restoring settings…');
@@ -964,8 +965,20 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <input type="number" id="hStep" min="100" max="1000" step="50" inputmode="numeric">
     </div>
     <p class="hint">How often a fade or a fader move sends a new level to a dimmer. Shorter is smoother, but if a dimmer stutters or jumps back and forth, make it longer. Default 200.</p>
+    <h3 style="margin:18px 0 6px">TP-Link Kasa switches</h3>
+    <p class="hint">Kasa switches (e.g. HS200) are controlled on the local network with the TP-Link account they were set up with. Only a hash of the login is kept, never the password. In the Kasa/Tapo app turn on Third-Party Compatibility, and turn off automatic firmware updates. <span id="kState"></span></p>
+    <div class="row" style="gap:12px;flex-wrap:wrap">
+      <div class="form-group" style="flex:1 1 180px">
+        <label for="kUser">TP-Link email</label>
+        <input type="text" inputmode="email" id="kUser" maxlength="64" autocapitalize="none" autocomplete="off">
+      </div>
+      <div class="form-group" style="flex:1 1 180px">
+        <label for="kPass">TP-Link password</label>
+        <input type="password" id="kPass" maxlength="64" autocomplete="new-password">
+      </div>
+    </div>
     <h3 style="margin:18px 0 6px">Lights</h3>
-    <p class="hint">In the order they show on the Lights page. ESPHome name = the device's <code>name:</code>. Dimmers need a light called "Dimmer", switches a switch called "Switch". Dimmers' <b>Lowest</b>: the level where the lamps glow steadily; the fader's 1 % starts there.</p>
+    <p class="hint">In the order they show on the Lights page. ESPHome name = the device's <code>name:</code>. Dimmers need a light called "Dimmer", switches a switch called "Switch". Kasa switches: their IP address (give them fixed addresses). Dimmers' <b>Lowest</b>: the level where the lamps glow steadily; the fader's 1 % starts there.</p>
     <div id="hList"></div>
     <div class="btn-row" style="margin-top:10px">
       <button class="touch-button secondary" onclick="hAdd()">Add a light</button>
@@ -1102,8 +1115,8 @@ function hRow(d,i){
   const st=hState[d.s], dot=d.s<0?'<span class="hdot"></span>':st&&st[1]?'<span class="hdot on" title="Connected">●</span>':'<span class="hdot" title="Not connected">●</span>';
   const e=t=>String(t).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
   return `<div class="hset">${dot}<input type="text" class="hn" maxlength="16" placeholder="Name" value="${e(d.name)}" oninput="hDevs[${i}].name=this.value">`+
-    `<input type="text" class="hnode" maxlength="31" placeholder="ESPHome name" autocapitalize="none" value="${e(d.node)}" oninput="hDevs[${i}].node=this.value.trim()">`+
-    `<select onchange="hDevs[${i}].type=this.value;hDraw()"><option value="switch"${d.type=='switch'?' selected':''}>Switch</option><option value="dimmer"${d.type=='dimmer'?' selected':''}>Dimmer</option></select>`+
+    `<input type="text" class="hnode" maxlength="31" placeholder="${d.type=='kasa'?'IP address':'ESPHome name'}" autocapitalize="none"${d.type=='kasa'?' inputmode="decimal"':''} value="${e(d.node)}" oninput="hDevs[${i}].node=this.value.trim()">`+
+    `<select onchange="hDevs[${i}].type=this.value;hDraw()"><option value="switch"${d.type=='switch'?' selected':''}>Switch</option><option value="dimmer"${d.type=='dimmer'?' selected':''}>Dimmer</option><option value="kasa"${d.type=='kasa'?' selected':''}>Kasa switch</option></select>`+
     (d.type=='dimmer'?`<label class="hmin" title="The dimmer level the fader's 1 % gives: the lowest steady glow">Lowest <input type="number" min="0" max="50" step="1" inputmode="numeric" value="${Math.round((d.min||0)/2.55)}" oninput="hDevs[${i}].min=Math.round(Math.min(50,Math.max(0,+this.value||0))*2.55)"> %</label>`:'<span class="hmin"></span>')+
     `<span class="hbtns"><button title="Up" onclick="hMove(${i},-1)" ${i?'':'disabled'}>↑</button><button title="Down" onclick="hMove(${i},1)" ${i<hDevs.length-1?'':'disabled'}>↓</button>`+
     `<button title="Remove" onclick="hDel(${i})">✕</button></span></div>`;
@@ -1111,6 +1124,7 @@ function hRow(d,i){
 function hDraw(){ $('hList').innerHTML=hDevs.length?hDevs.map(hRow).join(''):'<p class="hint">None yet.</p>'; }
 function hShow(c){
   $('hOn').checked=c.on; $('hUser').value=c.user; $('hPass').value=''; $('hStep').value=c.step||200;
+  $('kUser').value=''; $('kPass').value=''; $('kState').textContent=c.kasaSet?'Login saved; enter both to replace it.':'No login saved yet.';
   $('hPass').placeholder=c.passSet?'Unchanged':'At least 8 characters';
   hDevs=c.devices.map(d=>({s:d.s,name:d.name,node:d.node,type:d.type,min:d.min||0}));
   hState={}; (c.hs||[]).forEach(x=>hState[x[0]]=x); hDraw();
@@ -1119,8 +1133,10 @@ function hAdd(){ if(hDevs.length>=16){ $('hNote').textContent='Up to 16 lights.'
 function hMove(i,d){ const t=hDevs[i]; hDevs[i]=hDevs[i+d]; hDevs[i+d]=t; hDraw(); }
 function hDel(i){ if(hDevs[i].s>=0&&!confirm('Remove "'+hDevs[i].name+'"? Presets forget what they did with it.')) return; hDevs.splice(i,1); hDraw(); }
 async function hSave(){
+  if(!!$('kUser').value.trim()!==!!$('kPass').value){ $('hNote').textContent='Enter both the TP-Link email and password (or neither).'; $('hNote').style.color='#ff8a80'; return; }
   const devs=hDevs.map(d=>[d.s,d.type,d.node,d.type=='dimmer'?d.min||0:0,d.name].join('|')).join('\n');
-  const r=await fetch('/api/house/config',{method:'POST',body:new URLSearchParams({on:$('hOn').checked?'1':'0',user:$('hUser').value,pass:$('hPass').value,devs,step:$('hStep').value})});
+  const r=await fetch('/api/house/config',{method:'POST',body:new URLSearchParams({on:$('hOn').checked?'1':'0',user:$('hUser').value,pass:$('hPass').value,devs,step:$('hStep').value,
+    kuser:$('kUser').value.trim(),kpass:$('kPass').value})});
   if(!r.ok){ $('hNote').textContent=await r.text(); $('hNote').style.color='#ff8a80'; return; }
   hShow(await r.json()); $('hNote').style.color=''; $('hNote').textContent='Saved.';
   setTimeout(()=>{ if($('hNote').textContent=='Saved.') $('hNote').textContent=''; },2500);
@@ -1613,7 +1629,7 @@ function renderHouse(){
     hStrips.lock(i,lo||!ol); hStrips.mark(i,'offline',!ol);
     if(hStrips.held()!==i&&!(d.s in hPending)&&!(now-(hTouched[d.s]||0)<1500)) hStrips.set(i,ol&&st[2]?st[3]:0);
   });
-  hTileHtml=morph($('hTiles'),devs.filter(d=>d.type=='switch').map(d=>{
+  hTileHtml=morph($('hTiles'),devs.filter(d=>d.type!='dimmer').map(d=>{
     const st=hLive(d.s), ol=!!(st&&st[1]), on=ol&&!!st[2];
     return `<button class="tile${!ol?' off-line':on?' on':''}"${!ol||lo?' disabled':''} onclick="hTap(${d.s},${on?0:1})">${esc(d.name)}<small>${!ol?'Offline':on?'On':'Off'}</small></button>`;
   }),hTileHtml);

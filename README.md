@@ -156,7 +156,7 @@ Admins get a tab bar: Lights, Settings, Network, Update / Backup, Users, Diagnos
 Stream Deck status and USB log.
 
 **House lights** (optional): network wall dimmers and switches running
-[ESPHome](https://esphome.io/), e.g. a Feit DIM/WIFI dimmer flashed with ESPHome.
+[ESPHome](https://esphome.io/), and TP-Link Kasa "SMART" switches such as the HS200 (hardware 5.x), e.g. a Feit DIM/WIFI dimmer flashed with ESPHome.
 The device runs a small MQTT broker (port 1883); each light connects to it.
 Turn it on in Settings > House lights, set a login, and list each light with its
 ESPHome name. They show on the Lights page under the faders: dimmers as faders
@@ -179,6 +179,13 @@ mqtt:
   discovery: false
   reboot_timeout: 0s          # don't restart when the deck is off
 ```
+
+Kasa switches are controlled locally over TP-Link's KLAP protocol with the TP-Link
+account they were set up with (Settings > House lights; only a hash of the login is
+stored). Turn on Third-Party Compatibility in the app and turn off automatic firmware
+updates (e.g. `kasa --host <ip> ... feature auto_update_enabled False` with
+[python-kasa](https://github.com/python-kasa/python-kasa)). The deck asks each one
+its state every 2 s.
 
 Give the device a fixed IP (a DHCP reservation in the router is best). Use a password of its own: every light keeps it in plain text. For dimmers, set
 **Lowest** in Settings to where the lamps glow steadily; the fader's 1 % starts there

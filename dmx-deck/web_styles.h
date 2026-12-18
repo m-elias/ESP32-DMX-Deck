@@ -624,7 +624,7 @@ select { padding-right:48px; cursor:pointer;
 #houseEd { box-shadow:inset 0 0 0 2px #e0a030; }
 #houseEd h2 { color:#f0c27b !important; }
 /* Settings: the house lights list */
-.hset { display:grid; grid-template-columns:14px 1fr 1fr 140px 165px auto; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid #2d3848; }
+.hset { display:grid; grid-template-columns:14px 1fr 1fr 150px 165px auto; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid #2d3848; }
 .hset input, .hset select { margin:0; min-width:0; width:100%; }
 @media (max-width:600px){
   .hset { grid-template-columns:14px 1fr auto; }

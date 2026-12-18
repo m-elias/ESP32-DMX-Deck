@@ -12,6 +12,8 @@ Updates over Wi-Fi keep all settings unless a version says otherwise.
   Undo and "hold to save" include them.
 - Preset 1 (Off): admins can set what it does to the house lights (its DMX
   stays fixed at 0).
+- House lights: TP-Link Kasa SMART switches (e.g. HS200 5.x) over KLAP v2, with the
+  TP-Link login (only its hash is stored); polled every 2 s.
 - House dimmers: a Lowest level per dimmer (Settings); the fader's 1 % starts there.
 - The MQTT broker and dimmer fades run in their own task. Settings: how often
   dimmers get a new level (default 200 ms; longer if a dimmer stutters).
