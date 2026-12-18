@@ -55,6 +55,7 @@ static inline bool onOff(uint8_t t) { return t == Switch || t == Kasa; }   // on
 // Kasa: hash of the TP-Link login (never the password itself).
 static uint8_t s_kasaAuth[32];
 static bool    s_kasaSet = false;
+static String  s_kasaUser;            // the TP-Link email (shown in Settings)
 static String base(int s) {
   return String(s_dev[s].node) + (s_dev[s].type == Dimmer ? "/light/dimmer/" : "/switch/switch/");
 }
@@ -234,6 +235,7 @@ void begin() {
   s_pass = prefs.getString("pass", "");
   s_stepMs = constrain(prefs.getUShort("step", 200), 100, 1000);
   s_kasaSet = prefs.getBytesLength("kauth") == 32 && prefs.getBytes("kauth", s_kasaAuth, 32) == 32;
+  s_kasaUser = prefs.getString("kuser", "");
   loadDevs();
   loadLooks();
   int n = 0; for (const Dev &d : s_dev) n += d.type != None;
@@ -367,7 +369,7 @@ String configJson(bool withPassword) {
   std::lock_guard<std::mutex> lk(mtx);
   String j = "{\"on\":" + String(s_on ? "true" : "false") + ",\"user\":\"" + net::jsonEscape(s_user) + "\"";
   j += ",\"passSet\":" + String(s_pass.length() ? "true" : "false") + ",\"step\":" + String(s_stepMs);
-  j += ",\"kasaSet\":" + String(s_kasaSet ? "true" : "false");
+  j += ",\"kasaSet\":" + String(s_kasaSet ? "true" : "false") + ",\"kuser\":\"" + net::jsonEscape(s_kasaUser) + "\"";
   if (withPassword && s_kasaSet) {                     // backups: the login's hash, so a restore keeps working
     j += ",\"kauth\":\"";
     for (uint8_t b : s_kasaAuth) { char x[3]; snprintf(x, sizeof(x), "%02x", b); j += x; }
@@ -384,7 +386,12 @@ static bool validNode(const String &n) {
 }
 
 String saveConfig(bool on, const String &user, const String &pass, const String &devs, int stepMs,
-                  const String &kasaUser, const String &kasaPass, bool kasaClear) {
+                  const String &kasaUser0, const String &kasaPass, const String &kasaHash) {
+  String kasaUser = kasaUser0; kasaUser.trim();
+  if (kasaHash.length() && kasaHash.length() != 64) return "Bad TP-Link login in the backup.";
+  if (!kasaHash.length() && !kasaPass.length() && kasaUser.length() && kasaUser != s_kasaUser)
+    return "Enter the TP-Link password for that email.";
+  if (kasaPass.length() && !kasaUser.length()) return "Enter the TP-Link email too.";
   String u = user; u.trim();
   if (on && u.isEmpty()) return "Enter a username for the lights.";
   if (u.length() > 32 || pass.length() > 64) return "Username up to 32 and password up to 64 characters.";
@@ -442,13 +449,17 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
   if (looksChanged) for (int n = 1; n <= presets::COUNT; n++) storeLook(n);
   s_user = u; prefs.putString("user", u);
   if (stepMs) { s_stepMs = stepMs; prefs.putUShort("step", stepMs); }
-  if (kasaClear) { s_kasaSet = false; memset(s_kasaAuth, 0, 32); prefs.remove("kauth"); }
-  else if (kasaUser.length() == 64 && kasaPass == "#hash") {         // restore from a backup
-    for (int i = 0; i < 32; i++) s_kasaAuth[i] = (uint8_t)strtol(kasaUser.substring(2 * i, 2 * i + 2).c_str(), nullptr, 16);
+  if (kasaHash.length() == 64) {                                    // restore from a backup
+    for (int i = 0; i < 32; i++) s_kasaAuth[i] = (uint8_t)strtol(kasaHash.substring(2 * i, 2 * i + 2).c_str(), nullptr, 16);
     s_kasaSet = true; prefs.putBytes("kauth", s_kasaAuth, 32);
-  } else if (kasaUser.length() && kasaPass.length()) {
+    s_kasaUser = kasaUser; prefs.putString("kuser", kasaUser);
+  } else if (kasaPass.length()) {                                     // new or changed login
     klap::authHash(std::string(kasaUser.c_str()), std::string(kasaPass.c_str()), s_kasaAuth);
     s_kasaSet = true; prefs.putBytes("kauth", s_kasaAuth, 32);
+    s_kasaUser = kasaUser; prefs.putString("kuser", kasaUser);
+  } else if (!kasaUser.length() && s_kasaSet) {                       // email cleared: forget the login
+    s_kasaSet = false; memset(s_kasaAuth, 0, 32); prefs.remove("kauth");
+    s_kasaUser = ""; prefs.remove("kuser");
   }
   if (pass.length()) { s_pass = pass; prefs.putString("pass", pass); }
   const bool wasOn = s_on;

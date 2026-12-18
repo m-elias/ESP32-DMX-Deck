@@ -704,7 +704,7 @@ async function restoreBackup(f,ui){
       note('Restoring house lights…');
       const h=b.house, devs=(h.devices||[]).map(x=>[x.s,x.type,x.node,x.min||0,x.name].join('|')).join('\n');
       const r0=await post('/api/house/config',{on:h.on&&h.pass?'1':'0',user:h.user||'house',pass:h.pass||'',devs,step:h.step||'',
-        ...(h.kauth?{kuser:h.kauth,kpass:'#hash'}:{})});
+        ...(h.kauth?{kuser:h.kuser||'',khash:h.kauth}:{})});
       if(!r0.ok) throw 'House lights: '+r0.text;
     }
     note('Restoring settings…');
@@ -946,7 +946,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
   </div>
   <div class="card" id="housecard">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">House lights</h2>
-    <p class="hint">Network wall dimmers and switches running ESPHome. They connect to this device (MQTT, port 1883) with the login below, and show on the Lights page. Presets can switch them too.</p>
+    <p class="hint">Network wall dimmers and switches: ESPHome ones connect to this device (MQTT, port 1883) with the login below; TP-Link Kasa switches are reached with the TP-Link login further down. They show on the Lights page, and presets can switch them too.</p>
     <div class="status-item"><span>Turned on</span>
       <label class="toggle-switch"><input type="checkbox" id="hOn"><span class="toggle-slider"></span></label></div>
     <div class="row" style="gap:12px;flex-wrap:wrap">
@@ -966,7 +966,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     </div>
     <p class="hint">How often a fade or a fader move sends a new level to a dimmer. Shorter is smoother, but if a dimmer stutters or jumps back and forth, make it longer. Default 200.</p>
     <h3 style="margin:18px 0 6px">TP-Link Kasa switches</h3>
-    <p class="hint">Kasa switches (e.g. HS200) are controlled on the local network with the TP-Link account they were set up with. Only a hash of the login is kept, never the password. In the Kasa/Tapo app turn on Third-Party Compatibility, and turn off automatic firmware updates. <span id="kState"></span></p>
+    <p class="hint">Kasa switches (e.g. HS200) are controlled on the local network with the TP-Link account they were set up with. Only a hash of the password is kept. Leave the password empty to keep the saved one; clear the email to forget the login. In the Kasa/Tapo app turn on Third-Party Compatibility, and turn off automatic firmware updates. <span id="kState"></span></p>
     <div class="row" style="gap:12px;flex-wrap:wrap">
       <div class="form-group" style="flex:1 1 180px">
         <label for="kUser">TP-Link email</label>
@@ -1124,7 +1124,7 @@ function hRow(d,i){
 function hDraw(){ $('hList').innerHTML=hDevs.length?hDevs.map(hRow).join(''):'<p class="hint">None yet.</p>'; }
 function hShow(c){
   $('hOn').checked=c.on; $('hUser').value=c.user; $('hPass').value=''; $('hStep').value=c.step||200;
-  $('kUser').value=''; $('kPass').value=''; $('kState').textContent=c.kasaSet?'Login saved; enter both to replace it.':'No login saved yet.';
+  $('kUser').value=c.kuser||''; $('kPass').value=''; $('kPass').placeholder=c.kasaSet?'Unchanged':''; $('kState').textContent='';
   $('hPass').placeholder=c.passSet?'Unchanged':'At least 8 characters';
   hDevs=c.devices.map(d=>({s:d.s,name:d.name,node:d.node,type:d.type,min:d.min||0}));
   hState={}; (c.hs||[]).forEach(x=>hState[x[0]]=x); hDraw();
@@ -1133,7 +1133,6 @@ function hAdd(){ if(hDevs.length>=16){ $('hNote').textContent='Up to 16 lights.'
 function hMove(i,d){ const t=hDevs[i]; hDevs[i]=hDevs[i+d]; hDevs[i+d]=t; hDraw(); }
 function hDel(i){ if(hDevs[i].s>=0&&!confirm('Remove "'+hDevs[i].name+'"? Presets forget what they did with it.')) return; hDevs.splice(i,1); hDraw(); }
 async function hSave(){
-  if(!!$('kUser').value.trim()!==!!$('kPass').value){ $('hNote').textContent='Enter both the TP-Link email and password (or neither).'; $('hNote').style.color='#ff8a80'; return; }
   const devs=hDevs.map(d=>[d.s,d.type,d.node,d.type=='dimmer'?d.min||0:0,d.name].join('|')).join('\n');
   const r=await fetch('/api/house/config',{method:'POST',body:new URLSearchParams({on:$('hOn').checked?'1':'0',user:$('hUser').value,pass:$('hPass').value,devs,step:$('hStep').value,
     kuser:$('kUser').value.trim(),kpass:$('kPass').value})});

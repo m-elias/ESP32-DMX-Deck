@@ -51,7 +51,8 @@ String configJson(bool withPassword);   // broker on/off, login (password only f
 // devs: one line per light in page order, "slot|type|node|min|name" (slot -1 = new; min 0-255, dimmers).
 // pass: "" keeps the current one.
 String saveConfig(bool on, const String &user, const String &pass, const String &devs, int stepMs = 0,
-                  const String &kasaUser = "", const String &kasaPass = "", bool kasaClear = false);
+                  const String &kasaUser = "", const String &kasaPass = "", const String &kasaHash = "");
+// kasaUser: TP-Link email (same as saved + no password = unchanged; empty = forget the login)
 int    stepMs();                         // time between dimmer updates (fades and fader moves)
 
 // Presets (n = 1..8)

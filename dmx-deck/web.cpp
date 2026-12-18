@@ -553,7 +553,7 @@ static void addPresetRoutes() {
   server.on("/api/house/config", HTTP_POST, [](AsyncWebServerRequest *r) {
     const String e = house::saveConfig(formArg(r, "on") == "1", formArg(r, "user"), formArg(r, "pass"), formArg(r, "devs"),
                                       intArg(r, "step", 0), formArg(r, "kuser"), formArg(r, "kpass"),
-                                      formArg(r, "kclear") == "1");
+                                      formArg(r, "khash"));
     if (e.length()) r->send(400, "text/plain", e); else sendJson(r, house::configJson(false));
   });
   server.on("/api/settings/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, presets::settingsJson()); });
