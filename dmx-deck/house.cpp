@@ -8,6 +8,7 @@
 #include <WiFi.h>
 #include "kasa.h"
 #include <mutex>
+#include <map>
 
 namespace house {
 
@@ -100,14 +101,21 @@ class Broker : public PicoMQTT::Server {
     }
     return -1;
   }
+  std::map<String, int> conns;                 // open connections per client ID
   void on_connected(const char *id) override {
     std::lock_guard<std::mutex> lk(mtx);
+    ++conns[id];
     const int s = slotForClient(id);
     if (s >= 0) { s_live[s].online = true; s_live[s].client = id; logf("%s connected", s_dev[s].name); }
     else logf("%s connected (not in the list)", id);
   }
   void on_disconnected(const char *id) override {
     std::lock_guard<std::mutex> lk(mtx);
+    // A light that restarts reconnects with the same ID before the broker
+    // notices its old connection is gone; only the last one closing counts.
+    auto c = conns.find(id);
+    if (c != conns.end() && --c->second > 0) return;
+    if (c != conns.end()) conns.erase(c);
     for (int s = 0; s < LIGHTS; s++)
       if (s_live[s].online && s_live[s].client == id) { s_live[s].online = false; logf("%s offline", s_dev[s].name); }
   }
