@@ -1112,7 +1112,7 @@ load();
 // ---- house lights ----
 let hDevs=[], hState={};
 function hRow(d,i){
-  const st=hState[d.s], dot=d.s<0?'<span class="hdot"></span>':st&&st[1]?'<span class="hdot on" title="Connected">●</span>':'<span class="hdot" title="Not connected">●</span>';
+  const st=hState[d.s], dot=d.s<0?'<span class="hdot"></span>':`<span class="hdot${st&&st[1]?' on':''}" data-s="${d.s}" title="${st&&st[1]?'Connected':'Not connected'}">●</span>`;
   const e=t=>String(t).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
   return `<div class="hset">${dot}<input type="text" class="hn" maxlength="16" placeholder="Name" value="${e(d.name)}" oninput="hDevs[${i}].name=this.value">`+
     `<input type="text" class="hnode" maxlength="31" placeholder="${d.type=='kasa'?'IP address':'ESPHome name'}" autocapitalize="none"${d.type=='kasa'?' inputmode="decimal"':''} value="${e(d.node)}" oninput="hDevs[${i}].node=this.value.trim()">`+
@@ -1142,6 +1142,17 @@ async function hSave(){
 }
 fetch('/api/status').then(r=>r.json()).then(s=>{ $('hBroker').textContent=s.ip||location.hostname; }).catch(()=>{ $('hBroker').textContent=location.hostname; });
 fetch('/api/house/config').then(r=>r.json()).then(hShow).catch(()=>{});
+// Keep the connected dots current (only the dots: nothing being typed is touched).
+setInterval(()=>{
+  if(document.hidden||!document.querySelector('#hList .hdot[data-s]')) return;
+  fetch('/api/house/config').then(r=>r.json()).then(c=>{
+    hState={}; (c.hs||[]).forEach(x=>hState[x[0]]=x);
+    document.querySelectorAll('#hList .hdot[data-s]').forEach(el=>{
+      const st=hState[el.dataset.s], on=!!(st&&st[1]);
+      el.classList.toggle('on',on); el.title=on?'Connected':'Not connected';
+    });
+  }).catch(()=>{});
+},3000);
 let accentDefault='#4a8fcc';
 function previewAccent(){ document.documentElement.style.setProperty('--accent',$('accent').value); }
 function pickAccent(){ $('accentHex').value=$('accent').value; previewAccent(); }
