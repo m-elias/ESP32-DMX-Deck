@@ -146,7 +146,7 @@ Keys -   Keys +   Fade     Lock     Ready
 - When the console stops sending, the deck blinks its backlight as it takes over.
 
 **Settings** (admin): presets' first DMX channel, fades, power-up (last preset or Off), console hand-off,
-channel names, accent colour, Stream Deck brightness limit, factory reset.
+channel names, house lights, accent colour, Stream Deck brightness limit, factory reset.
 
 **Lights page:** the deck's 15 keys, live faders and the preset editor.
 Admins get a tab bar: Lights, Settings, Network, Update / Backup, Users, Diagnostics
@@ -154,6 +154,44 @@ Admins get a tab bar: Lights, Settings, Network, Update / Backup, Users, Diagnos
 
 **Diagnostics** (admin): DMX output and console signal, firmware and memory,
 Stream Deck status and USB log.
+
+**House lights** (optional): network wall dimmers and switches running
+[ESPHome](https://esphome.io/), and TP-Link Kasa "SMART" switches such as the HS200 (hardware 5.x), e.g. a Feit DIM/WIFI dimmer flashed with ESPHome.
+The device runs a small MQTT broker (port 1883); each light connects to it.
+Turn it on in Settings > House lights, set a login, and list each light with its
+ESPHome name. They show on the Lights page under the faders: dimmers as faders
+(rows or columns like the stage faders), switches as on/off tiles. A light
+that isn't connected shows as offline; nothing waits for it, so the deck and DMX
+work the same with Wi-Fi down.
+
+Each preset can leave each light alone (the default), turn it off, or turn it
+on (dimmers: at a level, with the preset's fade). Lights −/+ also dims the
+dimmers the active preset turned on.
+
+In each light's ESPHome config (the dimmer's light must be named `Dimmer`,
+a switch's switch `Switch`):
+
+```yaml
+mqtt:
+  broker: 192.168.1.50        # the device's IP: some lights (e.g. BK7231) can't look up .local names
+  username: house             # the login from Settings > House lights
+  password: !secret mqtt_password
+  discovery: false
+  reboot_timeout: 0s          # don't restart when the deck is off
+```
+
+Kasa switches are controlled locally over TP-Link's KLAP protocol with the TP-Link
+account they were set up with (Settings > House lights; only a hash of the login is
+stored). Turn on Third-Party Compatibility in the app and turn off automatic firmware
+updates (e.g. `kasa --host <ip> ... feature auto_update_enabled False` with
+[python-kasa](https://github.com/python-kasa/python-kasa)). The deck asks each one
+its state every 2 s. Enter a switch by its MAC address (on its label) and the deck finds
+its IP with TP-Link's discovery broadcast (UDP 20002), every 5 minutes and whenever it
+stops answering; or enter a fixed IP.
+
+Give the device a fixed IP (a DHCP reservation in the router is best). Use a password of its own: every light keeps it in plain text. For dimmers, set
+**Lowest** in Settings to where the lamps glow steadily; the fader's 1 % starts there
+(leave the ESPHome light's `min_value` low).
 
 ## Sign-in
 

@@ -4,3 +4,4 @@ ESP Async WebServer@3.12.1
 Adafruit BusIO@1.17.4
 Adafruit GFX Library@2.0.0
 JPEGENC@1.1.0
+PicoMQTT@1.3.0

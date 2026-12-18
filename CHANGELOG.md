@@ -2,6 +2,28 @@
 
 Updates over Wi-Fi keep all settings unless a version says otherwise.
 
+## v0.11.0
+- House lights: network wall dimmers and switches running ESPHome connect to a
+  small MQTT broker on the device (Settings > House lights: on/off, login, the
+  list of lights). The Lights page shows dimmers as faders (following the stage
+  faders' rows/columns) and switches as on/off tiles; offline lights are marked.
+- Presets: each house light can be left alone (default), turned off, or turned
+  on (dimmers at a level). Lights −/+ also dims the dimmers the preset turned on.
+  Undo and "hold to save" include them.
+- Preset 1 (Off): admins can set what it does to the house lights (its DMX
+  stays fixed at 0).
+- House lights: TP-Link Kasa SMART switches (e.g. HS200 5.x) over KLAP v2, with the
+  TP-Link login (only its hash is stored); polled every 2 s. Entered by MAC address
+  (found on the network by discovery, so its IP can change) or by IP.
+- House dimmers: a Lowest level per dimmer (Settings); the fader's 1 % starts there.
+- The MQTT broker and dimmer fades run in their own task. Settings: how often
+  dimmers get a new level (default 200 ms; longer if a dimmer stutters).
+- House dimmers fade with the preset (the deck steps them; ESPHome only takes
+  whole-second transitions).
+- Preset editor: Preview on stage also previews the house lights; Revert or
+  leaving Edit puts them back as they were.
+- Backups include the house lights (their password only with the passwords).
+
 ## v0.10.9
 - Deck: letting go of a held preset key early (after "Hold" shows) now does
   nothing. Before, it recalled the preset, which also cancelled a pending undo.

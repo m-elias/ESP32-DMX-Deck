@@ -700,6 +700,13 @@ async function restoreBackup(f,ui){
                         : await post('/api/setup',{pw});
       if(!r.ok) throw r.text;
     }
+    if(b.house){                                          // house lights first: presets refer to them
+      note('Restoring house lights…');
+      const h=b.house, devs=(h.devices||[]).map(x=>[x.s,x.type,x.node,x.min||0,x.name].join('|')).join('\n');
+      const r0=await post('/api/house/config',{on:h.on&&h.pass?'1':'0',user:h.user||'house',pass:h.pass||'',devs,step:h.step||'',
+        ...(h.kauth?{kuser:h.kuser||'',khash:h.kauth}:{})});
+      if(!r0.ok) throw 'House lights: '+r0.text;
+    }
     note('Restoring settings…');
     const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks}; if(s.pwron!=null) d.pwron=s.pwron;
     s.names.forEach((n,i)=>d['n'+i]=n);
@@ -708,7 +715,8 @@ async function restoreBackup(f,ui){
     for(const sc of b.presets){
       if(sc.n<2) continue;                                  // preset 1 (Off) is fixed
       note('Restoring preset '+sc.n+'…');
-      r=await post('/api/presets/save',{n:sc.n,name:sc.name,levels:sc.levels.join(','),fade:sc.fade==null?'':sc.fade,op:sc.op?'1':'0'});
+      r=await post('/api/presets/save',{n:sc.n,name:sc.name,levels:sc.levels.join(','),fade:sc.fade==null?'':sc.fade,op:sc.op?'1':'0',
+        ...(sc.house?{house:sc.house.map(x=>x[0]+':'+x[1]).join(',')}:{})});
       if(!r.ok) throw 'Preset '+sc.n+': '+r.text;
     }
     r=await post('/api/settings/ui',{accent:b.accent||''}); if(!r.ok) throw r.text;
@@ -782,24 +790,31 @@ const char NAV_JS[] PROGMEM = R"rawliteral(
 
 const char FADERS_JS[] PROGMEM = R"rawliteral(
 // ESP32-DMX-Deck fader strips. SPDX-License-Identifier: GPL-3.0-or-later
-// Strips(box, layoutBar, onChange) -> {build(labels), set(i,v), values(), held(), lock(i,on), mark(i,cls,on)}
+// Strips(box, layoutBar, onChange[, follow]) -> {build(labels), set(i,v), values(), held(), lock(i,on), mark(i,cls,on),
+//   cols(), apply(), onLayout(fn)}. With follow (another Strips), rows/columns and size copy that one.
 // Like a physical fader: grab the round handle and slide it; touches elsewhere
 // scroll the page. Moving your finger away from the fader while dragging gives
 // 1/2, 1/4, 1/8 speed. Layout: rows (phone) or columns as 1x16 / 2x8,
 // Auto / Rows / Columns remembered per browser.
-function Strips(box,bar,onChange){
-  const N=16, vals=new Array(N).fill(0), locked=new Array(N).fill(false), rows=[], faders=[];
+function Strips(box,bar,onChange,follow){
+  const N=16, vals=new Array(N).fill(0), locked=new Array(N).fill(false), rows=[], faders=[], hooks=[];
   let held=-1, layout='auto';
   try{ layout=localStorage.getItem('faderLayout')||'auto'; }catch(e){}
   function apply(){
     const w=box.clientWidth, fit16=w>=16*50+15*4, fit8=w>=8*44+7*4;
-    const cols=layout=='cols'||(layout=='auto'&&fit8);
-    box.className='strips '+(cols?'cols'+(fit16?' c16':''):'rows');
-    let k=40, g=52;
-    if(cols){ const n=fit16?16:8, pitch=(w-(n-1)*4)/n; k=Math.max(22,Math.min(40,pitch-8)); g=Math.min(1.5*k,pitch); }
-    else { k=w<500?32:40; g=k+4; }
+    let k=40, g=52, cols;
+    if(follow){                                   // same rows/columns and size as the main faders
+      cols=follow.cols(); box.className='strips '+(cols?'cols':'rows');
+      const st=getComputedStyle(follow.box); k=parseFloat(st.getPropertyValue('--k'))||40; g=parseFloat(st.getPropertyValue('--g'))||52;
+    } else {
+      cols=layout=='cols'||(layout=='auto'&&fit8);
+      box.className='strips '+(cols?'cols'+(fit16?' c16':''):'rows');
+      if(cols){ const n=fit16?16:8, pitch=(w-(n-1)*4)/n; k=Math.max(22,Math.min(40,pitch-8)); g=Math.min(1.5*k,pitch); }
+      else { k=w<500?32:40; g=k+4; }
+    }
     box.style.setProperty('--k',k+'px'); box.style.setProperty('--g',g+'px');
     if(bar) bar.querySelectorAll('button').forEach(b=>b.className=b.dataset.l==layout?'on':'');
+    hooks.forEach(f=>f());
   }
   if(bar) bar.querySelectorAll('button').forEach(b=>b.onclick=()=>{
     layout=b.dataset.l; try{ localStorage.setItem('faderLayout',layout); }catch(e){} apply(); });
@@ -809,6 +824,7 @@ function Strips(box,bar,onChange){
     box.innerHTML=labels.map(l=>`<div class="strip"><div class="lbl"><span class="num">${l.name?l.ch:''}</span>`+
       `<span class="nm">${l.name?esc(l.name):'Ch '+l.ch}</span></div>`+
       `<div class="fader"><div class="fill"></div><div class="knob"></div></div><span class="v">0</span></div>`).join('');
+    rows.length=0; faders.length=0;
     box.querySelectorAll('.strip').forEach((row,i)=>{ rows[i]=row; faders[i]=row.querySelector('.fader'); drag(i); set(i,vals[i]); });
     apply();
   }
@@ -838,7 +854,8 @@ function Strips(box,bar,onChange){
     };
     el.onpointerup=el.onpointercancel=()=>{ if(d) num.textContent=numText; d=null; if(held===i) held=-1; };
   }
-  return { build, set, values:()=>vals.slice(), held:()=>held,
+  return { build, set, values:()=>vals.slice(), held:()=>held, box, apply,
+    cols:()=>box.classList.contains('cols'), onLayout:f=>hooks.push(f),
     lock:(i,on)=>{ locked[i]=on; if(rows[i]) rows[i].classList.toggle('locked',on); },
     mark:(i,cls,on)=>{ if(rows[i]) rows[i].classList.toggle(cls,on); } };
 }
@@ -926,6 +943,60 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     </div>
     <div class="names" id="maxes"></div>
     <p class="ed-note" id="maxNote"></p>
+  </div>
+  <div class="card" id="housecard">
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">House lights</h2>
+    <p class="hint">Network wall dimmers and switches, shown on the Lights page under the faders. Presets can switch them too.</p>
+    <div class="status-item"><span>Turned on</span>
+      <label class="toggle-switch"><input type="checkbox" id="hOn"><span class="toggle-slider"></span></label></div>
+    <p class="hint">On: the lights below show on the Lights page, presets switch them, and this device runs the MQTT broker for ESPHome lights. Off: they're hidden and get no commands; their wall switches keep working as normal. Saved as soon as you switch it. <span class="ed-note" id="hNoteOn"></span></p>
+
+    <h3 class="hsec">Lights</h3>
+    <p class="hint">In the order they show on the Lights page.
+      <b>ESPHome</b> devices: their ESPHome <code>name:</code>; a dimmer needs a light called "Dimmer", a switch a switch called "Switch".
+      <b>Kasa HS200</b>: its MAC address (on its label; the device finds its IP, even if it changes) or a fixed IP address.
+      Dimmers' <b>Lowest</b>: the level where the lamps glow steadily; the fader's 1 % starts there.</p>
+    <div id="hList"></div>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="touch-button secondary" onclick="hAdd()">Add a light</button>
+      <button class="touch-button" id="hSaveL" onclick="hSave('L')" disabled>Save lights</button>
+    </div>
+    <p class="ed-note" id="hNoteL"></p>
+
+    <h3 class="hsec">ESPHome devices (MQTT)</h3>
+    <p class="hint">ESPHome lights connect to this device (MQTT, port 1883) with this login. Put it in each one's ESPHome <code>mqtt:</code> section, with <code>broker: </code><code id="hBroker"></code> (this device's IP address: some lights can't find <code>.local</code> names, so give this device a fixed IP). Use a password of its own, not the admin one: every light keeps it in plain text.</p>
+    <div class="row" style="gap:12px;flex-wrap:wrap">
+      <div class="form-group" style="flex:1 1 180px">
+        <label for="hUser">Username</label>
+        <input type="text" id="hUser" class="cred" maxlength="32" autocapitalize="none" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore>
+      </div>
+      <div class="form-group" style="flex:1 1 180px">
+        <label for="hPass">Password</label>
+        <input type="password" id="hPass" class="cred" maxlength="64" autocapitalize="none" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore>
+      </div>
+    </div>
+    <div class="form-group" style="max-width:260px">
+      <label for="hStep">Dimmer updates every (ms)</label>
+      <input type="number" id="hStep" min="100" max="1000" step="50" inputmode="numeric">
+    </div>
+    <p class="hint">How often a fade or a fader move sends a new level to an ESPHome dimmer. Shorter is smoother, but if a dimmer stutters or jumps back and forth, make it longer. Default 200.</p>
+    <div class="btn-row"><button class="touch-button" id="hSaveM" onclick="hSave('M')" disabled>Save ESPHome settings</button></div>
+    <p class="ed-note" id="hNoteM"></p>
+
+    <h3 class="hsec">TP-Link Kasa account</h3>
+    <p class="hint">Kasa HS200 switches are controlled on the local network with the TP-Link account they were set up with. Only a hash of the password is kept. Leave the password empty to keep the saved one; clear the email to forget the login. In the Kasa/Tapo app turn on Third-Party Compatibility, and turn off automatic firmware updates. <span id="kState"></span></p>
+    <div class="row" style="gap:12px;flex-wrap:wrap">
+      <div class="form-group" style="flex:1 1 180px">
+        <label for="kUser">TP-Link email</label>
+        <input type="text" inputmode="email" id="kUser" class="cred" maxlength="64" autocapitalize="none" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore>
+      </div>
+      <div class="form-group" style="flex:1 1 180px">
+        <label for="kPass">TP-Link password</label>
+        <input type="password" id="kPass" class="cred" maxlength="64" autocapitalize="none" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore>
+      </div>
+    </div>
+    <div class="btn-row"><button class="touch-button" id="kSave" onclick="hSave('K')" disabled>Save Kasa account</button></div>
+    <p class="ed-note" id="kNote"></p>
   </div>
   <div class="card-cols top">
   <div class="col">
@@ -1050,6 +1121,78 @@ async function factoryReset(){
   msg('Erasing and restarting. Join the )rawliteral" APP_HOTSPOT_PREFIX R"rawliteral(… hotspot and open http://192.168.4.1/ to set it up again.',true);
 }
 load();
+// ---- house lights ----
+let hDevs=[], hState={};
+function hRow(d,i){
+  const st=hState[d.s], dot=d.s<0?'<span class="hdot"></span>':`<span class="hdot${st&&st[1]?' on':''}" data-s="${d.s}" title="${st&&st[1]?'Connected':'Not connected'}${d.at?' (at '+d.at+')':''}">●</span>`;
+  const e=t=>String(t).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+  return `<div class="hset">${dot}`+
+    `<select onchange="hDevs[${i}].type=this.value;hDraw()"><option value="dimmer"${d.type=='dimmer'?' selected':''}>ESPHome dimmer</option><option value="switch"${d.type=='switch'?' selected':''}>ESPHome switch</option><option value="kasa"${d.type=='kasa'?' selected':''}>Kasa HS200</option></select>`+
+    `<input type="text" class="hn" maxlength="16" placeholder="Name" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore value="${e(d.name)}" oninput="hDevs[${i}].name=this.value;hDirty()">`+
+    `<input type="text" class="hnode" maxlength="31" placeholder="${d.type=='kasa'?'IP or MAC address':'ESPHome name'}" autocapitalize="none" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore value="${e(d.node)}" oninput="hDevs[${i}].node=this.value.trim();hDirty()">`+
+    (d.type=='dimmer'?`<label class="hmin" title="The dimmer level the fader's 1 % gives: the lowest steady glow">Lowest <input type="number" min="0" max="50" step="1" inputmode="numeric" value="${Math.round((d.min||0)/2.55)}" oninput="hDevs[${i}].min=Math.round(Math.min(50,Math.max(0,+this.value||0))*2.55);hDirty()"> %</label>`:'<span class="hmin"></span>')+
+    `<span class="hbtns"><button title="Up" onclick="hMove(${i},-1)" ${i?'':'disabled'}>↑</button><button title="Down" onclick="hMove(${i},1)" ${i<hDevs.length-1?'':'disabled'}>↓</button>`+
+    `<button title="Remove" onclick="hDel(${i})">✕</button></span></div>`;
+}
+function hDraw(){ $('hList').innerHTML=hDevs.length?hDevs.map(hRow).join(''):'<p class="hint">None yet.</p>'; hDirty(); }
+// What was last saved; each section's Save sends its own changes and the saved values of the others.
+let hSaved=null;
+const hDevsStr=l=>l.map(d=>[d.s,d.type,d.node,d.type=='dimmer'?d.min||0:0,d.name].join('|')).join('\n');
+function hDirty(){
+  if(!hSaved) return;
+  $('hSaveL').disabled=hDevsStr(hDevs)===hDevsStr(hSaved.devices);
+  $('hSaveM').disabled=$('hUser').value===hSaved.user&&!$('hPass').value&&+$('hStep').value===+(hSaved.step||200);
+  $('kSave').disabled=$('kUser').value.trim()===(hSaved.kuser||'')&&!$('kPass').value;
+}
+function hShow(c){
+  $('hOn').checked=c.on; $('hUser').value=c.user; $('hPass').value=''; $('hStep').value=c.step||200;
+  $('kUser').value=c.kuser||''; $('kPass').value=''; $('kPass').placeholder=c.kasaSet?'Unchanged':''; $('kState').textContent='';
+  $('hPass').placeholder=c.passSet?'Unchanged':'At least 8 characters';
+  hDevs=c.devices.map(d=>({s:d.s,name:d.name,node:d.node,type:d.type,min:d.min||0,at:d.at||''}));
+  hSaved={on:c.on,user:c.user,step:c.step||200,kuser:c.kuser||'',devices:hDevs.map(d=>({...d}))};
+  hState={}; (c.hs||[]).forEach(x=>hState[x[0]]=x); hDraw();
+}
+function hAdd(){ if(hDevs.length>=16){ $('hNoteL').textContent='Up to 16 lights.'; return; } hDevs.push({s:-1,name:'',node:'',type:hDevs.length?hDevs[hDevs.length-1].type:'kasa',min:0}); hDraw(); }   // same type as the last one
+function hMove(i,d){ const t=hDevs[i]; hDevs[i]=hDevs[i+d]; hDevs[i+d]=t; hDraw(); }
+function hDel(i){ if(hDevs[i].s>=0&&!confirm('Remove "'+hDevs[i].name+'"? Presets forget what they did with it.')) return; hDevs.splice(i,1); hDraw(); }
+// part: 'L' lights, 'M' ESPHome/MQTT, 'K' Kasa account, 'on' the on/off switch.
+async function hSave(part){
+  const S=hSaved, note=$({L:'hNoteL',M:'hNoteM',K:'kNote',on:'hNoteOn'}[part]);
+  const body={on:(part=='on'?$('hOn').checked:S.on)?'1':'0',
+    devs:hDevsStr(part=='L'?hDevs:S.devices),
+    user:part=='M'?$('hUser').value:S.user, pass:part=='M'?$('hPass').value:'', step:part=='M'?$('hStep').value:S.step,
+    kuser:part=='K'?$('kUser').value.trim():S.kuser, kpass:part=='K'?$('kPass').value:''};
+  const r=await fetch('/api/house/config',{method:'POST',body:new URLSearchParams(body)});
+  if(!r.ok){ note.textContent=await r.text(); note.style.color='#ff8a80'; if(part=='on') $('hOn').checked=S.on; return; }
+  const c=await r.json();
+  // Keep what's being edited in the other sections; only this one takes the saved values.
+  const keep={devs:hDevs.map(d=>({...d})),user:$('hUser').value,pass:$('hPass').value,step:$('hStep').value,ku:$('kUser').value,kp:$('kPass').value};
+  hShow(c);
+  if(part!='L'){ hDevs=keep.devs; hDraw(); }
+  if(part!='M'){ $('hUser').value=keep.user; $('hPass').value=keep.pass; $('hStep').value=keep.step; }
+  if(part!='K'){ $('kUser').value=keep.ku; $('kPass').value=keep.kp; }
+  hDirty();
+  note.style.color=''; note.textContent='Saved.';
+  setTimeout(()=>{ if(note.textContent=='Saved.') note.textContent=''; },2500);
+}
+['hUser','hPass','hStep','kUser','kPass'].forEach(id=>$(id).addEventListener('input',hDirty));
+$('hStep').addEventListener('change',hDirty);
+$('hOn').addEventListener('change',()=>hSave('on'));
+fetch('/api/status').then(r=>r.json()).then(s=>{ $('hBroker').textContent=s.ip||location.hostname; }).catch(()=>{ $('hBroker').textContent=location.hostname; });
+fetch('/api/house/config').then(r=>r.json()).then(hShow).catch(()=>{});
+// Keep the connected dots current (only the dots: nothing being typed is touched).
+setInterval(()=>{
+  if(document.hidden||!document.querySelector('#hList .hdot[data-s]')) return;
+  fetch('/api/house/config').then(r=>r.json()).then(c=>{
+    hState={}; (c.hs||[]).forEach(x=>hState[x[0]]=x);
+    const at={}; (c.devices||[]).forEach(d=>{ if(d.at) at[d.s]=d.at; });
+    document.querySelectorAll('#hList .hdot[data-s]').forEach(el=>{
+      const st=hState[el.dataset.s], on=!!(st&&st[1]);
+      el.classList.toggle('on',on);
+      el.title=(on?'Connected':'Not connected')+(at[el.dataset.s]?' (at '+at[el.dataset.s]+')':'');
+    });
+  }).catch(()=>{});
+},3000);
 let accentDefault='#4a8fcc';
 function previewAccent(){ document.documentElement.style.setProperty('--accent',$('accent').value); }
 function pickAccent(){ $('accentHex').value=$('accent').value; previewAccent(); }
@@ -1204,7 +1347,7 @@ const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral
         <div>
           <div class="status-item"><span>Preview on stage</span>
             <label class="toggle-switch"><input type="checkbox" id="prev" onchange="setPreview()"><span class="toggle-slider"></span></label></div>
-          <p class="hint">Off: the stage doesn't change while you edit. On: the lights follow the faders; Revert or leaving Edit puts the stage back.</p>
+          <p class="hint">Off: the stage doesn't change while you edit. On: the lights (house lights too) follow the preset; Revert or leaving Edit puts them back.</p>
           <label class="row" id="opRow" style="justify-content:space-between;cursor:pointer;margin-top:10px">
             <span>Operators can edit this preset</span>
             <input type="checkbox" id="opEdit" onchange="checkDirty()" style="width:28px;height:28px;flex:none">
@@ -1219,6 +1362,15 @@ const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral
     <div class="seg" id="layout" style="margin:16px auto 0;max-width:420px">
       <button data-l="auto">Auto</button><button data-l="rows">Rows</button><button data-l="cols">Columns</button>
     </div>
+  </div>
+  <div class="card house" id="houseCard" style="display:none">
+    <h2 class="hhead"><span>House lights</span><button class="hide-btn" id="hHide" onclick="hToggle()">Hide</button></h2>
+    <div class="hbody" id="hbody"><div id="hdim"></div><div class="tiles" id="hTiles"></div></div>
+  </div>
+  <div class="card house" id="houseEd" style="display:none">
+    <h2>House lights in this preset</h2>
+    <p class="hint">Leave = recalling this preset doesn't touch that light. Lights −/+ also dims the dimmers it turns on.</p>
+    <div class="hrows" id="hEdRows"></div>
   </div>
 </div>
 <script src="/faders.js?v=)rawliteral" FW_VERSION R"rawliteral("></script>
@@ -1248,7 +1400,8 @@ const strips=Strips($('faders'),$('layout'),(i,v)=>{
 let built='';
 function labels(){ return data.settings.names.map((nm,i)=>({ch:data.settings.first+i,name:nm})); }
 function lockedOut(){ return data.locked&&data.role!='admin'; }
-function canEdit(){ return data.presets.some(s=>s.edit)&&!lockedOut(); }
+function canEdit(){ return data.presets.some(s=>s.edit||s.hedit)&&!lockedOut(); }
+const offOnly=()=>ed&&ed.n==1;   // Off: only its house lights can be edited
 
 // ---- the deck ----
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
@@ -1265,9 +1418,9 @@ function face(i,k){
 // Update only the keys that changed, in place. Rebuilding the grid (or swapping
 // a key, e.g. "Lights + 100%" -> "max") made Safari jump while a fader moved.
 let keyHtml=[];
-function setKeys(list){
-  const box=$('list');
-  if(box.children.length!==list.length){ box.innerHTML=list.join(''); keyHtml=list; return; }
+function setKeys(list){ keyHtml=morph($('list'),list,keyHtml); }
+function morph(box,list,keyHtml){
+  if(box.children.length!==list.length){ box.innerHTML=list.join(''); return list; }
   // Change the existing element's attributes and text rather than replacing it:
   // Safari scrolls the page when a key element is swapped out.
   const t=document.createElement('template');
@@ -1279,7 +1432,7 @@ function setKeys(list){
     [...nu.attributes].forEach(a=>{ if(old.getAttribute(a.name)!==a.value) old.setAttribute(a.name,a.value); });
     if(old.innerHTML!==nu.innerHTML) old.innerHTML=nu.innerHTML;
   });
-  keyHtml=list;
+  return list;
 }
 function render(){
   const con=data.mode=='console', lo=lockedOut();
@@ -1303,8 +1456,9 @@ function render(){
       fc.style=k[0]=='s'?'background:#101010;color:#5a5a5a;border-color:#2a2f36':'background:#1f2a38;color:#4a4f57;border-color:#1f2a38';
     if(k[0]=='s'){
       const s=data.presets[+k.slice(1)-1];
-      const cls=['dkey',choosing?(s.edit?'can':'no'):'',mode=='edit'&&ed&&ed.n==s.n?'cur':''].join(' ');
-      const title=choosing?(s.edit?(picking?'Save here':'Edit'):s.n==1?'Fixed':'Admin only'):'Recall';
+      const ok=picking?s.edit:(s.edit||s.hedit);
+      const cls=['dkey',choosing?(ok?'can':'no'):'',mode=='edit'&&ed&&ed.n==s.n?'cur':''].join(' ');
+      const title=choosing?(ok?(picking?'Save here':s.edit?'Edit':'House lights only'):s.n==1?'Fixed':'Admin only'):'Recall';
       return `<button class="${cls}" style="${choosing?'':fc.style}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
     }
     if(k=='ip') return `<span class="dkey other stkey" style="${fc.style}">${fc.html}</span>`;
@@ -1320,12 +1474,12 @@ function render(){
     }
     return `<button class="dkey other" style="${fc.style}" disabled>${fc.html}</button>`;
   }));
-  renderTools(); renderFaders();
+  renderTools(); renderFaders(); renderHouse();
 }
 function keyTap(n){
   const s=data.presets[n-1];
   if(picking){ if(s.edit) saveInto(n); return; }
-  if(mode=='edit'){ if(s.edit) choose(n); return; }
+  if(mode=='edit'){ if(s.edit||s.hedit) choose(n); return; }
   if(data.mode=='console'||lockedOut()) return;
   recall(n);
 }
@@ -1355,7 +1509,7 @@ function setMode(m){
   if(mode=='edit') stopEdit();
   pickEnd(true);
   mode=m;
-  if(m=='edit'&&!ed){ const a=data.presets.find(x=>x.n==data.active&&x.edit)||data.presets.find(x=>x.edit); if(a) choose(a.n,true); }
+  if(m=='edit'&&!ed){ const a=data.presets.find(x=>x.n==data.active&&(x.edit||x.hedit))||data.presets.find(x=>x.edit); if(a) choose(a.n,true); }
   render();
 }
 function renderTools(){
@@ -1400,8 +1554,12 @@ function renderFaders(){
   $('edOpts').style.display=edit?'':'none';
   if(edit){
     $('fTitle').textContent='Editing: '+data.presets[ed.n-1].name;
-    $('fHint').textContent=$('prev').checked?'Preview is on: the lights follow these faders.':'The stage doesn\'t change while you edit. Save keeps the changes; Revert goes back to the saved preset.';
-    for(let i=0;i<16;i++) strips.lock(i,false);
+    $('fHint').textContent=offOnly()?'Off keeps every channel at 0: only what it does to the house lights can be changed (below).':
+      $('prev').checked?'Preview is on: the lights follow these faders.':'The stage doesn\'t change while you edit. Save keeps the changes; Revert goes back to the saved preset.';
+    for(let i=0;i<16;i++) strips.lock(i,offOnly());
+    [$('name').closest('.row'),$('fadeT').closest('.form-group'),$('copyFrom').parentElement].forEach(x=>x.style.display=offOnly()?'none':'');
+    if(offOnly()) $('opRow').style.display='none';
+    $('faders').style.display=$('layout').style.display=offOnly()?'none':'';
   } else {
     $('fTitle').textContent='Live';
     $('fHint').textContent=con?'The console is in control: these show what it is sending.':
@@ -1409,6 +1567,7 @@ function renderFaders(){
       data.manual?'Changed by hand since the last preset. Recalling a preset fades over it.':
       'What\'s on stage now. Moving a fader changes the light straight away.';
     for(let i=0;i<16;i++) strips.lock(i,con||lo);
+    $('faders').style.display=$('layout').style.display='';
   }
   checkDirty();
 }
@@ -1429,7 +1588,8 @@ function choose(n,quiet){
   if(ed&&!quiet&&isDirty()&&!confirm('Discard your unsaved changes to "'+data.presets[ed.n-1].name+'"?')) return;
   if(ed) stopEdit();
   const s=data.presets[n-1];
-  ed={n,orig:{name:s.name,fade:s.fade==null?'':String(s.fade),op:s.op,levels:s.levels.slice()},vals:s.levels.slice()};
+  ed={n,orig:{name:s.name,fade:s.fade==null?'':String(s.fade),op:s.op,levels:s.levels.slice(),house:JSON.stringify(s.house||[])},
+      vals:s.levels.slice(),house:(s.house||[]).map(x=>x.slice())};
   $('name').value=s.name; $('fadeT').value=ed.orig.fade;
   $('fadeHint').textContent='Blank = default ('+data.settings.fade.toFixed(1)+' s).';
   $('fadeT').placeholder=data.settings.fade.toFixed(1);
@@ -1443,6 +1603,7 @@ function choose(n,quiet){
 }
 function stopEdit(){
   if(snapshot) sendLevels(snapshot);    // put the stage back after a preview
+  hRestore();
   snapshot=null; $('prev').checked=false; ed=null;
 }
 // Unsaved = anything differs from the saved preset (moving a fader and back isn't a change).
@@ -1450,7 +1611,8 @@ function isDirty(){
   if(!ed) return false;
   const o=ed.orig;
   return $('name').value!==o.name || $('fadeT').value!==o.fade ||
-    (data.role=='admin'&&$('opEdit').checked!==o.op) || ed.vals.some((v,i)=>v!==o.levels[i]);
+    (data.role=='admin'&&$('opEdit').checked!==o.op) || ed.vals.some((v,i)=>v!==o.levels[i]) ||
+    JSON.stringify(ed.house)!==o.house;
 }
 // Save and Revert only work when something differs from the saved preset.
 function checkDirty(){ const d=isDirty(); $('dirty').style.display=d?'':'none'; $('saveBtn').disabled=!d; $('revertBtn').disabled=!d; }
@@ -1465,7 +1627,8 @@ function setPreview(){
   if($('prev').checked){
     if(data.forced||data.mode=='console') note('DMX isn\'t being sent right now, so the preview won\'t reach the lights.');
     snapshot=data.stage.slice(); sendLevels(ed.vals);
-  } else if(snapshot){ sendLevels(snapshot); snapshot=null; }
+    hSnap={}; hPreview();
+  } else { if(snapshot){ sendLevels(snapshot); snapshot=null; } hRestore(); }
   renderFaders();
 }
 function revertEdit(){ if(!ed||!isDirty()) return; const n=ed.n; stopEdit(); choose(n,true); render(); note('Back to the saved preset.'); }
@@ -1480,20 +1643,93 @@ async function undoSave(){
 async function save(){
   if(!ed) return;
   const d={n:ed.n,name:$('name').value,levels:ed.vals.join(','),fade:$('fadeT').value};
+  if(ed.house.length) d.house=ed.house.map(x=>x[0]+':'+x[1]).join(',');
   if($('prev').checked) d.activate='1';      // previewed on stage: it becomes the active preset
   if(data.role=='admin') d.op=$('opEdit').checked?'1':'0';
   const r=await post('/api/presets/save',d);
   if(!r.ok){ note(await r.text()); return; }
-  const n=ed.n; snapshot=null; $('prev').checked=false; ed=null;
+  const n=ed.n; snapshot=null; hSnap=null; $('prev').checked=false; ed=null;
   data=await r.json(); choose(n,true); render(); note('Preset '+n+' saved.');
 }
+
+// ---- house lights: network wall dimmers and switches ----
+// Dimmers are faders that follow the main faders' rows/columns; switches are tiles.
+let hHidden=false; try{ hHidden=localStorage.getItem('houseHidden')=='1'; }catch(e){}
+let hDims=[], hBuilt='', hPending={}, hTouched={}, hTileHtml=[], hEdHtml=[];
+const hStrips=Strips($('hdim'),null,(i,v)=>{ const d=hDims[i]; if(!d) return; hPending[d.s]=v; hTouched[d.s]=Date.now(); },strips);
+strips.onLayout(()=>{ hStrips.apply(); hLayout(); });
+function hLayout(){ $('hbody').className='hbody '+(strips.cols()?'hcols':'hrowsl')+(hDims.length?'':' nodim'); }
+function hLive(s){ return (data.hs||[]).find(x=>x[0]==s); }
+function hToggle(){ hHidden=!hHidden; try{ localStorage.setItem('houseHidden',hHidden?'1':'0'); }catch(e){} renderHouse(); }
+function hTap(s,v){ if(ws&&ws.readyState===1) ws.send('h'+s+'='+v); }
+function renderHouse(){
+  const devs=data.hdev||[], edit=mode=='edit'&&!!ed;
+  $('houseCard').style.display=devs.length&&!edit?'':'none';
+  $('houseEd').style.display=devs.length&&edit?'':'none';
+  if(!devs.length) return;
+  $('houseCard').classList.toggle('folded',hHidden); $('hHide').textContent=hHidden?'Show':'Hide';
+  const key=JSON.stringify(devs);
+  if(key!==hBuilt){
+    hBuilt=key; hDims=devs.filter(d=>d.type=='dimmer');
+    hStrips.build(hDims.map(d=>({ch:'',name:d.name}))); hLayout();
+  }
+  const lo=lockedOut(), now=Date.now();
+  hDims.forEach((d,i)=>{
+    const st=hLive(d.s), ol=!!(st&&st[1]);
+    hStrips.lock(i,lo||!ol); hStrips.mark(i,'offline',!ol);
+    if(hStrips.held()!==i&&!(d.s in hPending)&&!(now-(hTouched[d.s]||0)<1500)) hStrips.set(i,ol&&st[2]?st[3]:0);
+  });
+  hTileHtml=morph($('hTiles'),devs.filter(d=>d.type!='dimmer').map(d=>{
+    const st=hLive(d.s), ol=!!(st&&st[1]), on=ol&&!!st[2];
+    return `<button class="tile${!ol?' off-line':on?' on':''}"${!ol||lo?' disabled':''} onclick="hTap(${d.s},${on?0:1})">${esc(d.name)}<small>${!ol?'Offline':on?'On':'Off'}</small></button>`;
+  }),hTileHtml);
+  if(edit) renderHouseEd();
+}
+// Edit a preset: Leave / Off / On (dimmers: Level, with a fader) for each light.
+function renderHouseEd(){
+  hEdHtml=morph($('hEdRows'),(data.hdev||[]).map(d=>{
+    const h=ed.house[d.s]||[0,0], dim=d.type=='dimmer';
+    const seg=['Leave','Off',dim?'Level':'On'].map((t,m)=>`<button class="${h[0]==m?'on':''}" onclick="hSetMode(${d.s},${m})">${t}</button>`).join('');
+    const lv=dim&&h[0]==2?`<div class="lvl"><input type="range" min="1" max="255" value="${h[1]||255}" oninput="hSetLevel(${d.s},this.value)"><span class="v" id="hv${d.s}">${Math.round((h[1]||255)/2.55)}</span></div>`:'';
+    return `<div class="hrow"><span class="hn">${esc(d.name)}</span><div class="seg">${seg}</div>${lv}</div>`;
+  }),hEdHtml);
+}
+function hSetMode(s,m){
+  const d=(data.hdev||[]).find(x=>x.s==s); if(!d||!ed.house[s]) return;
+  ed.house[s]=[m,m==2&&d.type=='dimmer'?(ed.house[s][1]||255):0];
+  checkDirty(); renderHouseEd(); hPreview();
+}
+function hSetLevel(s,v){ ed.house[s][1]=+v; $('hv'+s).textContent=Math.round(v/2.55); checkDirty(); hPreview(); }
+// Preview on stage: house lights follow the preset being edited too. hSnap keeps how
+// each light was before the preview changed it, to put it back afterwards.
+let hSnap=null;
+function hPreview(){
+  if(!hSnap||!ed||!$('prev').checked) return;
+  (data.hdev||[]).forEach(d=>{
+    const h=ed.house[d.s]; if(!h) return;
+    if(!(d.s in hSnap)){
+      if(h[0]==0) return;                     // Leave: not touched
+      const st=hLive(d.s); hSnap[d.s]=st&&st[1]&&st[2]?(d.type=='dimmer'?st[3]:1):0;
+    }
+    hPending[d.s]=h[0]==0?hSnap[d.s]:h[0]==1?0:d.type=='dimmer'?(h[1]||255):1;
+  });
+}
+function hRestore(){ if(hSnap) for(const s in hSnap) hPending[s]=hSnap[s]; hSnap=null; }
 
 // Fader moves go out over the live connection, newest value per channel, every 40 ms.
 setInterval(()=>{
   if(!ws||ws.readyState!==1) return;
   for(const ch in pending){ ws.send(ch+'='+pending[ch]); delete pending[ch]; }
 },40);
-async function load(){ try{ data=await (await fetch('/api/presets')).json(); if(ed&&!data.presets[ed.n-1].edit) stopEdit(); render(); }catch(e){} }
+// House dimmers: at most one update per Settings > House lights > Dimmer updates (default 200 ms).
+let hLastSend=0;
+setInterval(()=>{
+  if(!ws||ws.readyState!==1||Date.now()-hLastSend<((data&&data.hstep)||200)) return;
+  let sent=false;
+  for(const s in hPending){ ws.send('h'+s+'='+hPending[s]); delete hPending[s]; sent=true; }
+  if(sent) hLastSend=Date.now();
+},50);
+async function load(){ try{ data=await (await fetch('/api/presets')).json(); if(ed&&!data.presets[ed.n-1].edit&&!data.presets[ed.n-1].hedit) stopEdit(); render(); }catch(e){} }
 function connect(){
   ws=new WebSocket('ws://'+location.host+'/ws');
   ws.onopen=()=>lostContact(false);
@@ -1507,6 +1743,11 @@ function connect(){
     let re=false;
     if(JSON.stringify(dk)!==JSON.stringify(data.dk)){ data.dk=dk; re=true; }
     if(JSON.stringify(s.faces)!==JSON.stringify(data.faces)){ data.faces=s.faces; re=true; }
+    if(s.hs&&JSON.stringify(s.hs)!==JSON.stringify(data.hs)){
+      const slots=a=>(a||[]).map(x=>x[0]).join();
+      if(slots(s.hs)!==(data.hdev||[]).map(d=>d.s).join()){ data.hs=s.hs; load(); return; }   // lights added/removed in Settings
+      data.hs=s.hs; re=true;
+    }
     if(s.locked!==data.locked||s.manual!==data.manual){ data.locked=s.locked; data.manual=s.manual; re=true; }
     if(s.active!==data.active||s.forced!==data.forced||s.mode!==data.mode||s.held!==data.held||
        s.master!==data.master||s.fmode!==data.fmode||s.hb!==data.hb){

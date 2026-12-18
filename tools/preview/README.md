@@ -7,6 +7,7 @@ UI changes before building or flashing.
 tools/preview/build.sh                     # compile the pages out of the firmware
 python3 tools/preview/preview.py            # all pages, or e.g.: preview.py presets settings
 MODE=console ROLE=operator python3 tools/preview/preview.py presets
+LAYOUT=cols EDIT=1 python3 tools/preview/preview.py presets   # fader layout, preset editor open
 ```
 
 Needs `g++`, Python with Playwright, and Chrome (`/usr/bin/google-chrome`).

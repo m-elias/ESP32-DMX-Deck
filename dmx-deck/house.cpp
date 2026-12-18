@@ -1,0 +1,642 @@
+// ESP32-DMX-Deck — house lights over MQTT (see house.h)
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "house.h"
+#include "net.h"            // jsonEscape
+#include "presets.h"
+#include <Preferences.h>
+#include <PicoMQTT.h>
+#include <WiFi.h>
+#include "kasa.h"
+#include <mutex>
+#include <map>
+
+namespace house {
+
+static Preferences prefs;
+static std::mutex  mtx;                 // everything below; MQTT itself only from loop()
+static bool   s_begun = false;
+static bool   s_on = false;             // broker enabled
+static String s_user, s_pass;
+static Dev    s_dev[LIGHTS];
+static Look   s_look[presets::COUNT];
+static Look   s_undoLook;
+static int    s_undoN = 0;
+static uint32_t s_undoAt = 0;
+
+// Live state, as the lights report it.
+struct Live {
+  bool     online = false;
+  bool     on = false;
+  uint8_t  level = 0;                   // dimmers: last brightness reported
+  String   client;                      // MQTT client id it connected with
+};
+static Live s_live[LIGHTS];
+// Queued commands (newest wins), sent from loop().
+struct Want { bool pending = false; bool on = false; uint8_t level = 0; uint16_t transDs = 0; };
+static Want s_want[LIGHTS];
+// Dimmer fades are run here: ESPHome only takes whole seconds for "transition",
+// so the deck steps the level itself (FADE_STEP_MS apart) to match the DMX fade.
+static uint16_t s_stepMs = 200;          // Settings: time between dimmer updates (100-1000 ms)
+struct Fade { bool active = false; uint8_t from = 0, to = 0; uint32_t start = 0, dur = 0, last = 0; };
+static Fade s_fade[LIGHTS];
+// Dimmers the active preset turned on: their level at master 100 %.
+static int     s_activeLook = 0;
+static bool    s_scaled[LIGHTS];
+static float   s_base[LIGHTS];
+static int     s_master = 100;
+
+static void logf(const char *fmt, ...) {
+  char buf[160];
+  va_list ap; va_start(ap, fmt); vsnprintf(buf, sizeof(buf), fmt, ap); va_end(ap);
+  Serial.printf("[%7.1fs] house: %s\r\n", millis() / 1000.0, buf);
+}
+
+static const char *typeName(uint8_t t) { return t == Dimmer ? "dimmer" : t == Switch ? "switch" : t == Kasa ? "kasa" : ""; }
+static inline bool onOff(uint8_t t) { return t == Switch || t == Kasa; }   // on/off only
+// Kasa: hash of the TP-Link login (never the password itself).
+static uint8_t s_kasaAuth[32];
+static String  s_kip[LIGHTS];         // Kasa switches entered by MAC: the IP discovery found
+static bool    s_kasaSet = false;
+static String  s_kasaUser;            // the TP-Link email (shown in Settings)
+static String base(int s) {
+  return String(s_dev[s].node) + (s_dev[s].type == Dimmer ? "/light/dimmer/" : "/switch/switch/");
+}
+
+// Dimmers: the deck's levels (fader 1-255) spread over minLevel..255 on the dimmer.
+static uint8_t toDevice(int s, int v) {
+  const int m = s_dev[s].minLevel;
+  if (v <= 0) return 0;
+  if (!m) return (uint8_t)min(v, 255);
+  return (uint8_t)(m + (long)(min(v, 255) - 1) * (255 - m) / 254);
+}
+static uint8_t fromDevice(int s, int d) {
+  const int m = s_dev[s].minLevel;
+  if (d <= 0) return 0;
+  if (!m) return (uint8_t)min(d, 255);
+  if (d <= m) return 1;
+  return (uint8_t)min(255L, 1 + (long)(d - m) * 254 / (255 - m));
+}
+
+// ---- the broker ----
+class Broker : public PicoMQTT::Server {
+ public:
+  using PicoMQTT::Server::Server;
+ protected:
+  PicoMQTT::ConnectReturnCode auth(const char *id, const char *user, const char *pass) override {
+    std::lock_guard<std::mutex> lk(mtx);
+    if (s_pass.isEmpty() || !user || !pass || s_user != user || s_pass != pass) {
+      logf("refused %s: wrong login", id);
+      return PicoMQTT::CRC_BAD_USERNAME_OR_PASSWORD;
+    }
+    return PicoMQTT::CRC_ACCEPTED;
+  }
+  // ESPHome connects as "<node>-<12 hex digits of its MAC>" unless set otherwise.
+  static int slotForClient(const char *id) {
+    const size_t n = strlen(id);
+    for (int s = 0; s < LIGHTS; s++) {
+      if (!s_dev[s].type || s_dev[s].type == Kasa) continue;
+      const size_t k = strlen(s_dev[s].node);
+      if (n == k && !strcmp(id, s_dev[s].node)) return s;
+      if (n == k + 13 && !strncmp(id, s_dev[s].node, k) && id[k] == '-') return s;
+    }
+    return -1;
+  }
+  std::map<String, int> conns;                 // open connections per client ID
+  void on_connected(const char *id) override {
+    std::lock_guard<std::mutex> lk(mtx);
+    ++conns[id];
+    const int s = slotForClient(id);
+    if (s >= 0) { s_live[s].online = true; s_live[s].client = id; logf("%s connected", s_dev[s].name); }
+    else logf("%s connected (not in the list)", id);
+  }
+  void on_disconnected(const char *id) override {
+    std::lock_guard<std::mutex> lk(mtx);
+    // A light that restarts reconnects with the same ID before the broker
+    // notices its old connection is gone; only the last one closing counts.
+    auto c = conns.find(id);
+    if (c != conns.end() && --c->second > 0) return;
+    if (c != conns.end()) conns.erase(c);
+    for (int s = 0; s < LIGHTS; s++)
+      if (s_live[s].online && s_live[s].client == id) { s_live[s].online = false; logf("%s offline", s_dev[s].name); }
+  }
+};
+static Broker *s_broker = nullptr;
+
+// "<node>/..." -> slot
+static int slotForTopic(const char *topic, const char **rest) {
+  for (int s = 0; s < LIGHTS; s++) {
+    if (!s_dev[s].type || s_dev[s].type == Kasa) continue;
+    const size_t k = strlen(s_dev[s].node);
+    if (!strncmp(topic, s_dev[s].node, k) && topic[k] == '/') { *rest = topic + k + 1; return s; }
+  }
+  return -1;
+}
+
+static void onMessage(char *topic, char *payload) {
+  std::lock_guard<std::mutex> lk(mtx);
+  const char *rest;
+  const int s = slotForTopic(topic, &rest);
+  if (s < 0) return;
+  Live &l = s_live[s];
+  if (!strcmp(rest, "status")) { l.online = !strcmp(payload, "online"); return; }
+  if (s_dev[s].type == Dimmer && !strcmp(rest, "light/dimmer/state")) {
+    // {"state":"ON","brightness":178,...}
+    l.online = true;
+    l.on = strstr(payload, "\"state\":\"ON\"") != nullptr;
+    const char *b = strstr(payload, "\"brightness\":");
+    if (b) l.level = fromDevice(s, constrain(atoi(b + 13), 0, 255));
+  } else if (s_dev[s].type == Switch && !strcmp(rest, "switch/switch/state")) {
+    l.online = true;
+    l.on = !strcmp(payload, "ON");
+  }
+}
+
+// ---- storage ----
+struct DevV1 { char name[LABEL_MAX + 1]; char node[NODE_MAX + 1]; uint8_t type; uint8_t order; };
+static void loadDevs() {
+  memset(s_dev, 0, sizeof(s_dev));
+  const size_t len = prefs.getBytesLength("devs");
+  if (len == sizeof(s_dev)) prefs.getBytes("devs", s_dev, sizeof(s_dev));
+  else if (len == sizeof(DevV1) * LIGHTS) {           // saved before the lowest level existed
+    DevV1 old[LIGHTS]; prefs.getBytes("devs", old, sizeof(old));
+    for (int s = 0; s < LIGHTS; s++) memcpy(&s_dev[s], &old[s], sizeof(DevV1));
+  }
+  for (Dev &d : s_dev) { d.name[LABEL_MAX] = 0; d.node[NODE_MAX] = 0; if (d.type > Kasa) d.type = None; }
+}
+static void loadLooks() {
+  memset(s_look, 0, sizeof(s_look));
+  for (int n = 1; n <= presets::COUNT; n++) {
+    char key[4]; snprintf(key, sizeof(key), "p%d", n);
+    if (prefs.getBytesLength(key) == sizeof(Look)) prefs.getBytes(key, &s_look[n - 1], sizeof(Look));
+  }
+}
+static void storeLook(int n) {
+  char key[4]; snprintf(key, sizeof(key), "p%d", n);
+  prefs.putBytes(key, &s_look[n - 1], sizeof(Look));
+}
+
+static void loopOnce();
+// The broker and the dimmer fades run in their own task, so nothing else in loop()
+// can delay a fade step (and a slow light can't hold up loop()).
+static void task(void *) {
+  for (;;) {
+    if (!s_broker && s_on) {
+      s_broker = new Broker(1883);
+      s_broker->socket_timeout_millis = 1000;
+      s_broker->subscribe("#", onMessage);
+      s_broker->begin();
+      logf("MQTT broker on port 1883");
+    }
+    if (s_broker) loopOnce();
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+
+// ---- Kasa switches: their own task (HTTP calls block for up to ~1.5 s) ----
+static kasa::Conn s_kconn[LIGHTS];
+static uint8_t    s_kfail[LIGHTS];
+constexpr uint32_t DISCOVER_EVERY_MS = 5 * 60000UL, DISCOVER_RETRY_MS = 30000;
+
+static void kasaDiscover() {
+  kasa::Found f[LIGHTS];
+  const int n = kasa::discover(f, LIGHTS, 1500);
+  std::lock_guard<std::mutex> lk(mtx);
+  for (int i = 0; i < n; i++) {
+    bool ours = false;
+    for (int s = 0; s < LIGHTS; s++) {
+      if (s_dev[s].type != Kasa || f[i].mac != s_dev[s].node) continue;
+      ours = true;
+      if (s_kip[s] != f[i].ip) logf("%s found at %s (%s)", s_dev[s].name, f[i].ip.c_str(), f[i].model.c_str());
+      s_kip[s] = f[i].ip;
+    }
+    if (!ours) logf("Kasa %s at %s (%s) answered; not in the list", f[i].mac.c_str(), f[i].ip.c_str(), f[i].model.c_str());
+  }
+  if (!n) logf("Kasa discovery: no switch answered");
+}
+constexpr uint32_t KASA_POLL_MS = 2000;     // each switch is asked its state this often
+
+static void kasaTask(void *) {
+  uint32_t lastPoll[LIGHTS] = {0};
+  uint32_t lastDiscover = 0; bool discovered = false;
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(50));
+    if (!s_on || !s_kasaSet || !WiFi.isConnected()) continue;
+    // Find switches entered by MAC: at start, every 5 min, and every 30 s while one is
+    // missing or not answering.
+    {
+      bool anyMac = false, missing = false;
+      {
+        std::lock_guard<std::mutex> lk(mtx);
+        for (int s = 0; s < LIGHTS; s++)
+          if (s_dev[s].type == Kasa && kasa::normMac(s_dev[s].node).length()) {
+            anyMac = true;
+            missing |= s_kip[s].isEmpty() || !s_live[s].online;
+          }
+      }
+      const uint32_t since = millis() - lastDiscover;
+      if (anyMac && (!discovered || since >= DISCOVER_EVERY_MS || (missing && since >= DISCOVER_RETRY_MS))) {
+        kasaDiscover();
+        lastDiscover = millis(); discovered = true;
+      }
+    }
+    // Pick one job: a queued command first, else the switch that was polled longest ago.
+    int slot = -1; bool cmd = false, wantOn = false;
+    uint8_t auth[32]; String host;
+    {
+      std::lock_guard<std::mutex> lk(mtx);
+      memcpy(auth, s_kasaAuth, 32);
+      uint32_t oldest = 0;
+      for (int s = 0; s < LIGHTS; s++) {
+        if (s_dev[s].type != Kasa) continue;
+        if (s_want[s].pending) { slot = s; cmd = true; wantOn = s_want[s].on; s_want[s].pending = false; break; }
+        const uint32_t age = millis() - lastPoll[s];
+        if (age >= KASA_POLL_MS && age >= oldest) { oldest = age; slot = s; }
+      }
+      if (slot >= 0) {
+        host = s_dev[slot].node;
+        if (kasa::normMac(host).length()) host = s_kip[slot];     // entered by MAC: where it was found
+      }
+    }
+    if (slot < 0) continue;
+    if (host.isEmpty()) {                                         // not found yet
+      lastPoll[slot] = millis();
+      std::lock_guard<std::mutex> lk(mtx);
+      if (s_live[slot].online) { s_live[slot].online = false; logf("%s offline (not found on the network)", s_dev[slot].name); }
+      continue;
+    }
+    kasa::Conn &c = s_kconn[slot];
+    if (c.host != host) { c = kasa::Conn(); c.host = host; }
+    String err; bool ok, on = wantOn;
+    if (cmd) ok = kasa::setOn(c, auth, wantOn, err);
+    else ok = kasa::getOn(c, auth, on, err);
+    lastPoll[slot] = millis();
+    std::lock_guard<std::mutex> lk(mtx);
+    if (s_dev[slot].type != Kasa) continue;                              // list changed meanwhile
+    Live &l = s_live[slot];
+    if (ok) {
+      if (!l.online) logf("%s connected (Kasa %s)", s_dev[slot].name, host.c_str());
+      s_kfail[slot] = 0; l.online = true; l.on = on;
+    } else if (++s_kfail[slot] >= 2 && l.online) {       // one miss can be Wi-Fi; two = offline
+      l.online = false;
+      logf("%s offline (Kasa %s: %s)", s_dev[slot].name, host.c_str(), err.c_str());
+    } else if (!l.online && s_kfail[slot] == 2) logf("%s: %s", s_dev[slot].name, err.c_str());
+  }
+}
+
+void begin() {
+  prefs.begin("house", false);
+  s_on = prefs.getBool("on", false);
+  s_user = prefs.getString("user", "house");
+  s_pass = prefs.getString("pass", "");
+  s_stepMs = constrain(prefs.getUShort("step", 200), 100, 1000);
+  s_kasaSet = prefs.getBytesLength("kauth") == 32 && prefs.getBytes("kauth", s_kasaAuth, 32) == 32;
+  s_kasaUser = prefs.getString("kuser", "");
+  loadDevs();
+  loadLooks();
+  int n = 0; for (const Dev &d : s_dev) n += d.type != None;
+  logf("%d light%s, broker %s", n, n == 1 ? "" : "s", s_on ? "on" : "off");
+  s_begun = true;
+  xTaskCreatePinnedToCore(task, "house", 6144, nullptr, 1, nullptr, 1);
+  xTaskCreatePinnedToCore(kasaTask, "kasa", 8192, nullptr, 1, nullptr, 1);
+}
+
+// ---- sending ----
+static void send(int s, const Want &w) {
+  const String t = base(s) + "command";
+  if (s_dev[s].type == Switch) { s_broker->publish(t, String(w.on ? "ON" : "OFF")); return; }
+  String j;
+  if (!w.on || !w.level) j = "{\"state\":\"OFF\"";
+  else j = "{\"state\":\"ON\",\"brightness\":" + String(max<int>(1, toDevice(s, w.level)));
+  s_broker->publish(t, j + ",\"transition\":0}");
+}
+
+void loop() {}
+
+static void loopOnce() {
+  static uint32_t lastLoop = 0;
+  const uint32_t t0 = millis();
+  if (lastLoop && t0 - lastLoop > 300) logf("house task held up for %lu ms", (unsigned long)(t0 - lastLoop));
+  s_broker->loop();
+  const uint32_t t1 = millis();
+  if (t1 - t0 > 300) logf("broker busy for %lu ms", (unsigned long)(t1 - t0));
+  lastLoop = t1;
+  Want todo[LIGHTS]; bool any = false;
+  {
+    std::lock_guard<std::mutex> lk(mtx);
+    const uint32_t now = millis();
+    for (int s = 0; s < LIGHTS; s++) {
+      Fade &f = s_fade[s];
+      if (f.active && !s_want[s].pending && now - f.last >= s_stepMs) {
+        const uint32_t el = now - f.start;
+        const bool done = el >= f.dur;
+        const int lv = done ? f.to : f.from + ((int)f.to - f.from) * (int)el / (int)f.dur;
+        f.last = now;
+        if (done) f.active = false;
+        s_want[s].pending = true; s_want[s].level = (uint8_t)lv;
+        s_want[s].on = lv > 0 || !done;                 // stays on until the fade down ends
+        if (!done && lv == 0) s_want[s].level = 1;
+      }
+      if (s_dev[s].type == Kasa) { todo[s].pending = false; continue; }   // the Kasa task sends these
+      todo[s] = s_want[s];
+      if (s_want[s].pending) { s_want[s].pending = false; any = true; }
+    }
+  }
+  if (!any) return;
+  for (int s = 0; s < LIGHTS; s++) if (todo[s].pending) send(s, todo[s]);
+}
+
+// Queue a command for a connected light (mtx held). A light that isn't
+// connected is skipped: a stale command arriving later would surprise people.
+static void want(int s, bool on, int level, uint16_t transDs) {
+  if (!s_on || !s_dev[s].type || !s_live[s].online) return;
+  s_fade[s].active = false;
+  if (s_dev[s].type == Dimmer && transDs > 0) {            // faded from loop()
+    const int to = on ? constrain(level, 0, 255) : 0;
+    const int from = s_live[s].on ? s_live[s].level : 0;
+    if (from != to) {
+      Fade &f = s_fade[s];
+      f.active = true; f.from = from; f.to = to; f.start = millis(); f.dur = transDs * 100UL; f.last = 0;
+      return;                                   // the page follows what the dimmer reports
+    }
+  }
+  Want &w = s_want[s];
+  w.pending = true; w.on = on && (onOff(s_dev[s].type) || level > 0);
+  w.level = (uint8_t)constrain(level, 0, 255); w.transDs = transDs;
+  // Show it straight away; the light's own report follows.
+  s_live[s].on = w.on; if (s_dev[s].type == Dimmer && w.on) s_live[s].level = w.level;
+}
+
+int stepMs() { return s_stepMs; }
+
+bool enabled() { return s_on; }
+
+bool any() {
+  std::lock_guard<std::mutex> lk(mtx);
+  for (const Dev &d : s_dev) if (d.type) return true;
+  return false;
+}
+
+// Slots in page order.
+static int ordered(int out[LIGHTS]) {
+  int n = 0;
+  for (int s = 0; s < LIGHTS; s++) if (s_dev[s].type) out[n++] = s;
+  std::sort(out, out + n, [](int a, int b) { return s_dev[a].order < s_dev[b].order; });
+  return n;
+}
+
+String devicesJson() {
+  std::lock_guard<std::mutex> lk(mtx);
+  int o[LIGHTS]; const int n = ordered(o);
+  String j = "[";
+  for (int i = 0; i < n; i++) {
+    const int s = o[i];
+    if (i) j += ',';
+    j += "{\"s\":" + String(s) + ",\"name\":\"" + net::jsonEscape(s_dev[s].name) + "\",\"node\":\"" +
+         net::jsonEscape(s_dev[s].node) + "\",\"type\":\"" + typeName(s_dev[s].type) + "\",\"min\":" + String(s_dev[s].minLevel) +
+         (s_dev[s].type == Kasa && s_kip[s].length() ? ",\"at\":\"" + s_kip[s] + "\"" : String("")) + "}";
+  }
+  return j + "]";
+}
+
+String stateJson() {
+  std::lock_guard<std::mutex> lk(mtx);
+  int o[LIGHTS]; const int n = ordered(o);
+  String j = "[";
+  for (int i = 0; i < n; i++) {
+    const int s = o[i];
+    if (i) j += ',';
+    const Live &l = s_live[s];
+    j += "[" + String(s) + "," + (l.online ? "1" : "0") + "," + (l.on ? "1" : "0") + "," + String(l.level) + "]";
+  }
+  return j + "]";
+}
+
+void set(int slot, int value) {
+  if (slot < 0 || slot >= LIGHTS) return;
+  std::lock_guard<std::mutex> lk(mtx);
+  if (!s_dev[slot].type) return;
+  want(slot, value > 0, value, 0);
+  // A dimmer the preset is scaling: this is its new level at the current master.
+  if (s_dev[slot].type == Dimmer && s_scaled[slot])
+    s_base[slot] = s_master > 0 ? value * 100.0f / s_master : value;
+}
+
+// ---- settings ----
+String configJson(bool withPassword) {
+  String devs = devicesJson();
+  std::lock_guard<std::mutex> lk(mtx);
+  String j = "{\"on\":" + String(s_on ? "true" : "false") + ",\"user\":\"" + net::jsonEscape(s_user) + "\"";
+  j += ",\"passSet\":" + String(s_pass.length() ? "true" : "false") + ",\"step\":" + String(s_stepMs);
+  j += ",\"kasaSet\":" + String(s_kasaSet ? "true" : "false") + ",\"kuser\":\"" + net::jsonEscape(s_kasaUser) + "\"";
+  if (withPassword && s_kasaSet) {                     // backups: the login's hash, so a restore keeps working
+    j += ",\"kauth\":\"";
+    for (uint8_t b : s_kasaAuth) { char x[3]; snprintf(x, sizeof(x), "%02x", b); j += x; }
+    j += "\"";
+  }
+  if (withPassword) j += ",\"pass\":\"" + net::jsonEscape(s_pass) + "\"";
+  return j + ",\"devices\":" + devs + "}";
+}
+
+static bool validNode(const String &n) {
+  if (n.isEmpty() || n.length() > NODE_MAX) return false;
+  for (char c : n) if (!(isalnum((unsigned char)c) || c == '-' || c == '_')) return false;
+  return true;
+}
+
+String saveConfig(bool on, const String &user, const String &pass, const String &devs, int stepMs,
+                  const String &kasaUser0, const String &kasaPass, const String &kasaHash) {
+  String kasaUser = kasaUser0; kasaUser.trim();
+  if (kasaHash.length() && kasaHash.length() != 64) return "Bad TP-Link login in the backup.";
+  if (!kasaHash.length() && !kasaPass.length() && kasaUser.length() && kasaUser != s_kasaUser)
+    return "Enter the TP-Link password for that email.";
+  if (kasaPass.length() && !kasaUser.length()) return "Enter the TP-Link email too.";
+  String u = user; u.trim();
+  if (on && u.isEmpty()) return "Enter a username for the lights.";
+  if (u.length() > 32 || pass.length() > 64) return "Username up to 32 and password up to 64 characters.";
+  if (pass.length() && pass.length() < 8) return "Use a password of at least 8 characters.";
+  if (stepMs && (stepMs < 100 || stepMs > 1000)) return "Dimmer updates: 100 to 1000 ms.";
+  // Parse the list first; nothing changes unless all of it is good.
+  Dev nd[LIGHTS]; memset(nd, 0, sizeof(nd));
+  bool used[LIGHTS] = {false};
+  struct Row { int slot; uint8_t type; uint8_t minLevel; String node, name; };
+  Row rows[LIGHTS]; int count = 0;
+  int from = 0;
+  while (from < (int)devs.length()) {
+    int nl = devs.indexOf('\n', from); if (nl < 0) nl = devs.length();
+    String line = devs.substring(from, nl); from = nl + 1;
+    line.trim(); if (line.isEmpty()) continue;
+    if (count >= LIGHTS) return "Up to " + String(LIGHTS) + " lights.";
+    const int a = line.indexOf('|'), b = line.indexOf('|', a + 1), c = line.indexOf('|', b + 1), d = line.indexOf('|', c + 1);
+    if (a < 0 || b < 0 || c < 0 || d < 0) return "Bad light list.";
+    Row &r = rows[count];
+    r.slot = line.substring(0, a).toInt();
+    const String t = line.substring(a + 1, b);
+    r.type = t == "dimmer" ? Dimmer : t == "switch" ? Switch : t == "kasa" ? Kasa : None;
+    r.node = line.substring(b + 1, c); r.node.trim();
+    r.minLevel = (uint8_t)constrain(line.substring(c + 1, d).toInt(), 0, 128);
+    r.name = line.substring(d + 1); r.name.trim();
+    if (!r.type) return "Pick dimmer or switch for each light.";
+    if (r.name.isEmpty() || r.name.length() > LABEL_MAX) return "Light names are 1-" + String(LABEL_MAX) + " characters.";
+    if (r.type == Kasa) {
+      IPAddress ip;
+      const String mac = kasa::normMac(r.node);
+      if (mac.length()) r.node = mac;
+      else if (!ip.fromString(r.node)) return "\"" + r.name + "\": enter the Kasa switch's IP or MAC address.";
+    }
+    else if (!validNode(r.node)) return "\"" + r.node + "\": ESPHome names use letters, numbers, - and _ (up to 31).";
+    for (int k = 0; k < count; k++) if (rows[k].node == r.node) return "\"" + r.node + "\" is in the list twice.";
+    if (r.slot >= 0 && r.slot < LIGHTS && !used[r.slot]) used[r.slot] = true; else r.slot = -1;
+    count++;
+  }
+  bool anyEsp = false;
+  for (int i = 0; i < count; i++) anyEsp |= rows[i].type == Dimmer || rows[i].type == Switch;
+  if (on && anyEsp && pass.isEmpty() && s_pass.isEmpty()) return "ESPHome lights need an MQTT password: set one under ESPHome devices first.";
+  bool fresh[LIGHTS] = {false};
+  for (int i = 0; i < count; i++) {                // new lights take free slots
+    if (rows[i].slot >= 0) continue;
+    for (int s = 0; s < LIGHTS; s++) if (!used[s]) { used[s] = fresh[s] = true; rows[i].slot = s; break; }
+  }
+  std::lock_guard<std::mutex> lk(mtx);
+  for (int i = 0; i < count; i++) {
+    Dev &d = nd[rows[i].slot];
+    strlcpy(d.name, rows[i].name.c_str(), sizeof(d.name));
+    strlcpy(d.node, rows[i].node.c_str(), sizeof(d.node));
+    d.type = rows[i].type; d.order = i; d.minLevel = d.type == Dimmer ? rows[i].minLevel : 0;
+  }
+  // A new address is the same light: its presets stay. A light that's gone,
+  // a new one in its place, or a change of type starts fresh in every preset.
+  bool looksChanged = false;
+  for (int s = 0; s < LIGHTS; s++) {
+    if (nd[s].type == s_dev[s].type && !strcmp(nd[s].node, s_dev[s].node)) continue;
+    s_live[s] = Live(); s_want[s] = Want(); s_fade[s] = Fade(); s_scaled[s] = false; s_kip[s] = "";
+    if (nd[s].type && nd[s].type == s_dev[s].type && !fresh[s]) continue;
+    for (Look &l : s_look) if (l.mode[s]) { l.mode[s] = Leave; l.level[s] = 0; looksChanged = true; }
+  }
+  memcpy(s_dev, nd, sizeof(s_dev));
+  prefs.putBytes("devs", s_dev, sizeof(s_dev));
+  if (looksChanged) for (int n = 1; n <= presets::COUNT; n++) storeLook(n);
+  s_user = u; prefs.putString("user", u);
+  if (stepMs) { s_stepMs = stepMs; prefs.putUShort("step", stepMs); }
+  if (kasaHash.length() == 64) {                                    // restore from a backup
+    for (int i = 0; i < 32; i++) s_kasaAuth[i] = (uint8_t)strtol(kasaHash.substring(2 * i, 2 * i + 2).c_str(), nullptr, 16);
+    s_kasaSet = true; prefs.putBytes("kauth", s_kasaAuth, 32);
+    s_kasaUser = kasaUser; prefs.putString("kuser", kasaUser);
+  } else if (kasaPass.length()) {                                     // new or changed login
+    klap::authHash(std::string(kasaUser.c_str()), std::string(kasaPass.c_str()), s_kasaAuth);
+    s_kasaSet = true; prefs.putBytes("kauth", s_kasaAuth, 32);
+    s_kasaUser = kasaUser; prefs.putString("kuser", kasaUser);
+  } else if (!kasaUser.length() && s_kasaSet) {                       // email cleared: forget the login
+    s_kasaSet = false; memset(s_kasaAuth, 0, 32); prefs.remove("kauth");
+    s_kasaUser = ""; prefs.remove("kuser");
+  }
+  if (pass.length()) { s_pass = pass; prefs.putString("pass", pass); }
+  const bool wasOn = s_on;
+  s_on = on; prefs.putBool("on", on);
+  logf("settings saved: %d light%s, broker %s", count, count == 1 ? "" : "s", on ? "on" : "off");
+  // Turning it off takes effect at the next restart (the broker stays up until then
+  // but sends nothing).
+  return "";
+}
+
+// ---- presets ----
+const Look &look(int n) { return s_look[constrain(n, 1, presets::COUNT) - 1]; }
+
+String lookJson(int n) {
+  std::lock_guard<std::mutex> lk(mtx);
+  const Look &l = look(n);
+  String j = "[";
+  for (int s = 0; s < LIGHTS; s++) {
+    if (s) j += ',';
+    j += "[" + String(l.mode[s]) + "," + String(l.level[s]) + "]";
+  }
+  return j + "]";
+}
+
+String saveLook(int n, const String &csv) {
+  if (n < 1 || n > presets::COUNT) return "No such preset.";
+  Look nl; memset(&nl, 0, sizeof(nl));
+  int from = 0;
+  for (int s = 0; s < LIGHTS && from < (int)csv.length(); s++) {
+    int c = csv.indexOf(',', from); if (c < 0) c = csv.length();
+    const String item = csv.substring(from, c); from = c + 1;
+    const int colon = item.indexOf(':');
+    const int m = item.substring(0, colon < 0 ? item.length() : colon).toInt();
+    const int lv = colon < 0 ? 0 : item.substring(colon + 1).toInt();
+    nl.mode[s] = m == Off ? Off : m == On ? On : Leave;
+    nl.level[s] = (uint8_t)constrain(lv, 0, 255);
+  }
+  std::lock_guard<std::mutex> lk(mtx);
+  for (int s = 0; s < LIGHTS; s++) {
+    if (!s_dev[s].type) { nl.mode[s] = Leave; nl.level[s] = 0; }
+    if (onOff(s_dev[s].type) || nl.mode[s] != On) nl.level[s] = 0;
+    else if (!nl.level[s]) nl.level[s] = 255;
+  }
+  if (!memcmp(&nl, &s_look[n - 1], sizeof(Look))) return "";
+  s_look[n - 1] = nl;
+  storeLook(n);
+  return "";
+}
+
+void recall(int n, uint16_t fadeDs) {
+  if (!s_begun || n < 1 || n > presets::COUNT) return;
+  std::lock_guard<std::mutex> lk(mtx);
+  const Look &l = s_look[n - 1];
+  s_activeLook = n; s_master = 100;
+  for (int s = 0; s < LIGHTS; s++) {
+    s_scaled[s] = false;
+    if (!s_dev[s].type || l.mode[s] == Leave) continue;
+    const bool on = l.mode[s] == On;
+    want(s, on, s_dev[s].type == Dimmer ? (on ? l.level[s] : 0) : on, min<uint16_t>(fadeDs, 600));
+    if (s_dev[s].type == Dimmer && on) { s_scaled[s] = true; s_base[s] = l.level[s]; }
+  }
+}
+
+void master(int pct) {
+  if (!s_begun) return;
+  std::lock_guard<std::mutex> lk(mtx);
+  s_master = pct;
+  for (int s = 0; s < LIGHTS; s++)
+    if (s_scaled[s] && s_dev[s].type == Dimmer)
+      want(s, true, (int)min(255L, lroundf(s_base[s] * pct / 100.0f)), 0);
+}
+
+void activate(int n) {
+  if (!s_begun || n < 1 || n > presets::COUNT) return;
+  std::lock_guard<std::mutex> lk(mtx);
+  const Look &l = s_look[n - 1];
+  s_activeLook = n; s_master = 100;
+  for (int s = 0; s < LIGHTS; s++) {
+    s_scaled[s] = s_dev[s].type == Dimmer && l.mode[s] == On;
+    if (s_scaled[s]) s_base[s] = l.level[s];
+  }
+}
+
+void bake(int n, int pct) {
+  if (n < 2 || n > presets::COUNT) return;
+  std::lock_guard<std::mutex> lk(mtx);
+  Look &l = s_look[n - 1];
+  bool changed = false;
+  for (int s = 0; s < LIGHTS; s++) {
+    if (!s_scaled[s]) continue;
+    const uint8_t v = (uint8_t)constrain(lroundf(s_base[s] * s_master / 100.0f), 1, 255);
+    s_base[s] = v;
+    if (l.mode[s] == On && l.level[s] != v) { l.level[s] = v; changed = true; }
+  }
+  s_master = 100;
+  if (changed) storeLook(n);
+}
+
+void keepForUndo(int n) {
+  std::lock_guard<std::mutex> lk(mtx);
+  if (!(s_undoN == n && millis() - s_undoAt < 30000)) { s_undoLook = s_look[n - 1]; s_undoN = n; }
+  s_undoAt = millis();
+}
+
+void undo(int n) {
+  std::lock_guard<std::mutex> lk(mtx);
+  if (s_undoN != n) return;
+  s_look[n - 1] = s_undoLook; s_undoN = 0;
+  storeLook(n);
+}
+
+}  // namespace house
