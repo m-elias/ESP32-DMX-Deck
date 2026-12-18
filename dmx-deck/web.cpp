@@ -213,7 +213,7 @@ static String dmxJson() {
   }
   j += "],\"raw\":" + presets::rawJson() + ",\"manual\":" + String(presets::manual() ? "true" : "false");
   j += ",\"deck\":" + deck::json() + ",\"faces\":" + deck::facesJson();
-  j += ",\"hs\":" + house::stateJson();
+  j += ",\"hs\":" + (house::enabled() ? house::stateJson() : String("[]"));   // off: hidden on the Lights page
   return j + "}";
 }
 
@@ -509,7 +509,8 @@ static void addPresetRoutes() {
     String j = presets::json(auth::roleOf(r));             // + the deck's key faces, so the page matches it
     j.remove(j.length() - 1);
     sendJson(r, j + ",\"faces\":" + deck::facesJson() + ",\"locked\":" + (deck::locked() ? "true" : "false") +
-                ",\"hdev\":" + house::devicesJson() + ",\"hs\":" + house::stateJson() +
+                ",\"hdev\":" + (house::enabled() ? house::devicesJson() : String("[]")) +
+                ",\"hs\":" + (house::enabled() ? house::stateJson() : String("[]")) +
                 ",\"hstep\":" + String(house::stepMs()) + "}");
   });
   server.on("/api/presets/recall", HTTP_POST, [](AsyncWebServerRequest *r) {

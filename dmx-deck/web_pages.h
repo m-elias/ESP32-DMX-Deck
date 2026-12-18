@@ -949,6 +949,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <p class="hint">Network wall dimmers and switches, shown on the Lights page under the faders. Presets can switch them too.</p>
     <div class="status-item"><span>Turned on</span>
       <label class="toggle-switch"><input type="checkbox" id="hOn"><span class="toggle-slider"></span></label></div>
+    <p class="hint">On: the lights below show on the Lights page, presets switch them, and this device runs the MQTT broker for ESPHome lights. Off: they're hidden and get no commands; their wall switches keep working as normal. Saved as soon as you switch it. <span class="ed-note" id="hNoteOn"></span></p>
 
     <h3 class="hsec">Lights</h3>
     <p class="hint">In the order they show on the Lights page.
@@ -958,7 +959,9 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
     <div id="hList"></div>
     <div class="btn-row" style="margin-top:10px">
       <button class="touch-button secondary" onclick="hAdd()">Add a light</button>
+      <button class="touch-button" id="hSaveL" onclick="hSave('L')" disabled>Save lights</button>
     </div>
+    <p class="ed-note" id="hNoteL"></p>
 
     <h3 class="hsec">ESPHome devices (MQTT)</h3>
     <p class="hint">ESPHome lights connect to this device (MQTT, port 1883) with this login. Put it in each one's ESPHome <code>mqtt:</code> section, with <code>broker: </code><code id="hBroker"></code> (this device's IP address: some lights can't find <code>.local</code> names, so give this device a fixed IP). Use a password of its own, not the admin one: every light keeps it in plain text.</p>
@@ -977,6 +980,8 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <input type="number" id="hStep" min="100" max="1000" step="50" inputmode="numeric">
     </div>
     <p class="hint">How often a fade or a fader move sends a new level to an ESPHome dimmer. Shorter is smoother, but if a dimmer stutters or jumps back and forth, make it longer. Default 200.</p>
+    <div class="btn-row"><button class="touch-button" id="hSaveM" onclick="hSave('M')" disabled>Save ESPHome settings</button></div>
+    <p class="ed-note" id="hNoteM"></p>
 
     <h3 class="hsec">TP-Link Kasa account</h3>
     <p class="hint">Kasa HS200 switches are controlled on the local network with the TP-Link account they were set up with. Only a hash of the password is kept. Leave the password empty to keep the saved one; clear the email to forget the login. In the Kasa/Tapo app turn on Third-Party Compatibility, and turn off automatic firmware updates. <span id="kState"></span></p>
@@ -990,11 +995,8 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
         <input type="password" id="kPass" class="cred" maxlength="64" autocapitalize="none" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore>
       </div>
     </div>
-
-    <div class="btn-row hsave">
-      <button class="touch-button" id="hSave" onclick="hSave()">Save house lights</button>
-    </div>
-    <p class="ed-note" id="hNote"></p>
+    <div class="btn-row"><button class="touch-button" id="kSave" onclick="hSave('K')" disabled>Save Kasa account</button></div>
+    <p class="ed-note" id="kNote"></p>
   </div>
   <div class="card-cols top">
   <div class="col">
@@ -1126,31 +1128,56 @@ function hRow(d,i){
   const e=t=>String(t).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
   return `<div class="hset">${dot}`+
     `<select onchange="hDevs[${i}].type=this.value;hDraw()"><option value="dimmer"${d.type=='dimmer'?' selected':''}>ESPHome dimmer</option><option value="switch"${d.type=='switch'?' selected':''}>ESPHome switch</option><option value="kasa"${d.type=='kasa'?' selected':''}>Kasa HS200</option></select>`+
-    `<input type="text" class="hn" maxlength="16" placeholder="Name on the Lights page" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore value="${e(d.name)}" oninput="hDevs[${i}].name=this.value">`+
-    `<input type="text" class="hnode" maxlength="31" placeholder="${d.type=='kasa'?'IP address':'ESPHome name'}" autocapitalize="none" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore${d.type=='kasa'?' inputmode="decimal"':''} value="${e(d.node)}" oninput="hDevs[${i}].node=this.value.trim()">`+
-    (d.type=='dimmer'?`<label class="hmin" title="The dimmer level the fader's 1 % gives: the lowest steady glow">Lowest <input type="number" min="0" max="50" step="1" inputmode="numeric" value="${Math.round((d.min||0)/2.55)}" oninput="hDevs[${i}].min=Math.round(Math.min(50,Math.max(0,+this.value||0))*2.55)"> %</label>`:'<span class="hmin"></span>')+
+    `<input type="text" class="hn" maxlength="16" placeholder="Name" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore value="${e(d.name)}" oninput="hDevs[${i}].name=this.value;hDirty()">`+
+    `<input type="text" class="hnode" maxlength="31" placeholder="${d.type=='kasa'?'IP address':'ESPHome name'}" autocapitalize="none" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore${d.type=='kasa'?' inputmode="decimal"':''} value="${e(d.node)}" oninput="hDevs[${i}].node=this.value.trim();hDirty()">`+
+    (d.type=='dimmer'?`<label class="hmin" title="The dimmer level the fader's 1 % gives: the lowest steady glow">Lowest <input type="number" min="0" max="50" step="1" inputmode="numeric" value="${Math.round((d.min||0)/2.55)}" oninput="hDevs[${i}].min=Math.round(Math.min(50,Math.max(0,+this.value||0))*2.55);hDirty()"> %</label>`:'<span class="hmin"></span>')+
     `<span class="hbtns"><button title="Up" onclick="hMove(${i},-1)" ${i?'':'disabled'}>↑</button><button title="Down" onclick="hMove(${i},1)" ${i<hDevs.length-1?'':'disabled'}>↓</button>`+
     `<button title="Remove" onclick="hDel(${i})">✕</button></span></div>`;
 }
-function hDraw(){ $('hList').innerHTML=hDevs.length?hDevs.map(hRow).join(''):'<p class="hint">None yet.</p>'; }
+function hDraw(){ $('hList').innerHTML=hDevs.length?hDevs.map(hRow).join(''):'<p class="hint">None yet.</p>'; hDirty(); }
+// What was last saved; each section's Save sends its own changes and the saved values of the others.
+let hSaved=null;
+const hDevsStr=l=>l.map(d=>[d.s,d.type,d.node,d.type=='dimmer'?d.min||0:0,d.name].join('|')).join('\n');
+function hDirty(){
+  if(!hSaved) return;
+  $('hSaveL').disabled=hDevsStr(hDevs)===hDevsStr(hSaved.devices);
+  $('hSaveM').disabled=$('hUser').value===hSaved.user&&!$('hPass').value&&+$('hStep').value===+(hSaved.step||200);
+  $('kSave').disabled=$('kUser').value.trim()===(hSaved.kuser||'')&&!$('kPass').value;
+}
 function hShow(c){
   $('hOn').checked=c.on; $('hUser').value=c.user; $('hPass').value=''; $('hStep').value=c.step||200;
   $('kUser').value=c.kuser||''; $('kPass').value=''; $('kPass').placeholder=c.kasaSet?'Unchanged':''; $('kState').textContent='';
   $('hPass').placeholder=c.passSet?'Unchanged':'At least 8 characters';
   hDevs=c.devices.map(d=>({s:d.s,name:d.name,node:d.node,type:d.type,min:d.min||0}));
+  hSaved={on:c.on,user:c.user,step:c.step||200,kuser:c.kuser||'',devices:hDevs.map(d=>({...d}))};
   hState={}; (c.hs||[]).forEach(x=>hState[x[0]]=x); hDraw();
 }
-function hAdd(){ if(hDevs.length>=16){ $('hNote').textContent='Up to 16 lights.'; return; } hDevs.push({s:-1,name:'',node:'',type:hDevs.length?hDevs[hDevs.length-1].type:'kasa',min:0}); hDraw(); }   // same type as the last one
+function hAdd(){ if(hDevs.length>=16){ $('hNoteL').textContent='Up to 16 lights.'; return; } hDevs.push({s:-1,name:'',node:'',type:hDevs.length?hDevs[hDevs.length-1].type:'kasa',min:0}); hDraw(); }   // same type as the last one
 function hMove(i,d){ const t=hDevs[i]; hDevs[i]=hDevs[i+d]; hDevs[i+d]=t; hDraw(); }
 function hDel(i){ if(hDevs[i].s>=0&&!confirm('Remove "'+hDevs[i].name+'"? Presets forget what they did with it.')) return; hDevs.splice(i,1); hDraw(); }
-async function hSave(){
-  const devs=hDevs.map(d=>[d.s,d.type,d.node,d.type=='dimmer'?d.min||0:0,d.name].join('|')).join('\n');
-  const r=await fetch('/api/house/config',{method:'POST',body:new URLSearchParams({on:$('hOn').checked?'1':'0',user:$('hUser').value,pass:$('hPass').value,devs,step:$('hStep').value,
-    kuser:$('kUser').value.trim(),kpass:$('kPass').value})});
-  if(!r.ok){ $('hNote').textContent=await r.text(); $('hNote').style.color='#ff8a80'; return; }
-  hShow(await r.json()); $('hNote').style.color=''; $('hNote').textContent='Saved.';
-  setTimeout(()=>{ if($('hNote').textContent=='Saved.') $('hNote').textContent=''; },2500);
+// part: 'L' lights, 'M' ESPHome/MQTT, 'K' Kasa account, 'on' the on/off switch.
+async function hSave(part){
+  const S=hSaved, note=$({L:'hNoteL',M:'hNoteM',K:'kNote',on:'hNoteOn'}[part]);
+  const body={on:(part=='on'?$('hOn').checked:S.on)?'1':'0',
+    devs:hDevsStr(part=='L'?hDevs:S.devices),
+    user:part=='M'?$('hUser').value:S.user, pass:part=='M'?$('hPass').value:'', step:part=='M'?$('hStep').value:S.step,
+    kuser:part=='K'?$('kUser').value.trim():S.kuser, kpass:part=='K'?$('kPass').value:''};
+  const r=await fetch('/api/house/config',{method:'POST',body:new URLSearchParams(body)});
+  if(!r.ok){ note.textContent=await r.text(); note.style.color='#ff8a80'; if(part=='on') $('hOn').checked=S.on; return; }
+  const c=await r.json();
+  // Keep what's being edited in the other sections; only this one takes the saved values.
+  const keep={devs:hDevs.map(d=>({...d})),user:$('hUser').value,pass:$('hPass').value,step:$('hStep').value,ku:$('kUser').value,kp:$('kPass').value};
+  hShow(c);
+  if(part!='L'){ hDevs=keep.devs; hDraw(); }
+  if(part!='M'){ $('hUser').value=keep.user; $('hPass').value=keep.pass; $('hStep').value=keep.step; }
+  if(part!='K'){ $('kUser').value=keep.ku; $('kPass').value=keep.kp; }
+  hDirty();
+  note.style.color=''; note.textContent='Saved.';
+  setTimeout(()=>{ if(note.textContent=='Saved.') note.textContent=''; },2500);
 }
+['hUser','hPass','hStep','kUser','kPass'].forEach(id=>$(id).addEventListener('input',hDirty));
+$('hStep').addEventListener('change',hDirty);
+$('hOn').addEventListener('change',()=>hSave('on'));
 fetch('/api/status').then(r=>r.json()).then(s=>{ $('hBroker').textContent=s.ip||location.hostname; }).catch(()=>{ $('hBroker').textContent=location.hostname; });
 fetch('/api/house/config').then(r=>r.json()).then(hShow).catch(()=>{});
 // Keep the connected dots current (only the dots: nothing being typed is touched).

@@ -40,6 +40,7 @@ void begin();                           // after net::begin()
 void loop();                            // nothing: the broker runs in its own task
 
 bool any();                             // at least one light set up
+bool enabled();                         // Settings > House lights > Turned on
 // For the Lights page: the lights in page order, and their live state.
 String devicesJson();                   // [{"s":slot,"name":..,"node":..,"type":"dimmer"|"switch","min":0-255}, ...]
 String stateJson();                     // [[slot,online,on,level], ...] in page order

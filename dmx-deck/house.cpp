@@ -313,6 +313,8 @@ static void want(int s, bool on, int level, uint16_t transDs) {
 
 int stepMs() { return s_stepMs; }
 
+bool enabled() { return s_on; }
+
 bool any() {
   std::lock_guard<std::mutex> lk(mtx);
   for (const Dev &d : s_dev) if (d.type) return true;
@@ -397,7 +399,6 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
   if (u.length() > 32 || pass.length() > 64) return "Username up to 32 and password up to 64 characters.";
   if (pass.length() && pass.length() < 8) return "Use a password of at least 8 characters.";
   if (stepMs && (stepMs < 100 || stepMs > 1000)) return "Dimmer updates: 100 to 1000 ms.";
-  if (on && pass.isEmpty() && s_pass.isEmpty()) return "Set a password for the lights.";
   // Parse the list first; nothing changes unless all of it is good.
   Dev nd[LIGHTS]; memset(nd, 0, sizeof(nd));
   bool used[LIGHTS] = {false};
@@ -426,6 +427,9 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
     if (r.slot >= 0 && r.slot < LIGHTS && !used[r.slot]) used[r.slot] = true; else r.slot = -1;
     count++;
   }
+  bool anyEsp = false;
+  for (int i = 0; i < count; i++) anyEsp |= rows[i].type == Dimmer || rows[i].type == Switch;
+  if (on && anyEsp && pass.isEmpty() && s_pass.isEmpty()) return "ESPHome lights need an MQTT password: set one under ESPHome devices first.";
   for (int i = 0; i < count; i++) {                // new lights take free slots
     if (rows[i].slot >= 0) continue;
     for (int s = 0; s < LIGHTS; s++) if (!used[s]) { used[s] = true; rows[i].slot = s; break; }
