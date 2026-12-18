@@ -3,6 +3,7 @@
 #include "kasa.h"
 #include <WiFi.h>
 #include <esp_random.h>
+#include <lwip/sockets.h>
 
 namespace kasa {
 
@@ -14,6 +15,10 @@ static int post(const String &host, const String &path, const std::string &body,
   WiFiClient cl;
   cl.setTimeout(TIMEOUT_MS);
   if (!cl.connect(host.c_str(), 80, TIMEOUT_MS)) return 0;
+  // Close with a reset, not the normal close: a normal close from our side leaves the
+  // connection in TIME_WAIT for 2 minutes, and with a poll every 2 s those used up the
+  // 16 network connections the board has (the web page and MQTT need them too).
+  { const int fd = cl.fd(); struct linger lg = {1, 0}; if (fd >= 0) setsockopt(fd, SOL_SOCKET, SO_LINGER, &lg, sizeof(lg)); }
   String h = "POST " + path + " HTTP/1.1\r\nHost: " + host + "\r\nContent-Type: application/octet-stream\r\n";
   h += "Content-Length: " + String(body.size()) + "\r\nConnection: close\r\n";
   if (cookie.length()) h += "Cookie: " + cookie + "\r\n";
