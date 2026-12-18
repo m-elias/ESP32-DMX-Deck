@@ -624,13 +624,16 @@ select { padding-right:48px; cursor:pointer;
 #houseEd { box-shadow:inset 0 0 0 2px #e0a030; }
 #houseEd h2 { color:#f0c27b !important; }
 /* Settings: the house lights list */
-.hset { display:grid; grid-template-columns:14px 1fr 1fr 150px 165px auto; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid #2d3848; }
+.hset { display:grid; grid-template-columns:14px 215px 1fr 1fr 165px auto; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid #2d3848; }
 .hset input, .hset select { margin:0; min-width:0; width:100%; }
+.hset select { padding-left:12px; }
 @media (max-width:600px){
-  .hset { grid-template-columns:14px 1fr auto; }
-  .hset .hn { grid-column:2; } .hset select { grid-column:3; grid-row:1; }
-  .hset .hnode { grid-column:2; grid-row:2; } .hset .hbtns { grid-column:3; grid-row:2; }
-  .hset .hmin { grid-column:2 / 4; grid-row:3; } .hset span.hmin { display:none; }
+  .hset { grid-template-columns:14px 1fr 1fr; }
+  .hset select { grid-column:2 / 4; grid-row:1; }
+  .hset .hn { grid-column:2; grid-row:2; } .hset .hnode { grid-column:3; grid-row:2; }
+  .hset .hmin { grid-column:2; grid-row:3; } .hset span.hmin { display:none; }
+  .hset .hbtns { grid-column:3; grid-row:3; justify-content:flex-end; }
+  .hset .hbtns button { width:40px; }
 }
 .hset .hbtns { display:flex; gap:4px; }
 .hset .hbtns button { width:44px; height:44px; border:1px solid #3a4658; background:#121a26; color:#d5dbe2; border-radius:8px; font-size:1em; }
