@@ -491,9 +491,10 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
   bool anyEsp = false;
   for (int i = 0; i < count; i++) anyEsp |= rows[i].type == Dimmer || rows[i].type == Switch;
   if (on && anyEsp && pass.isEmpty() && s_pass.isEmpty()) return "ESPHome lights need an MQTT password: set one under ESPHome devices first.";
+  bool fresh[LIGHTS] = {false};
   for (int i = 0; i < count; i++) {                // new lights take free slots
     if (rows[i].slot >= 0) continue;
-    for (int s = 0; s < LIGHTS; s++) if (!used[s]) { used[s] = true; rows[i].slot = s; break; }
+    for (int s = 0; s < LIGHTS; s++) if (!used[s]) { used[s] = fresh[s] = true; rows[i].slot = s; break; }
   }
   std::lock_guard<std::mutex> lk(mtx);
   for (int i = 0; i < count; i++) {
@@ -502,11 +503,13 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
     strlcpy(d.node, rows[i].node.c_str(), sizeof(d.node));
     d.type = rows[i].type; d.order = i; d.minLevel = d.type == Dimmer ? rows[i].minLevel : 0;
   }
-  // A slot that's gone, or now a different light, starts fresh in every preset.
+  // A new address is the same light: its presets stay. A light that's gone,
+  // a new one in its place, or a change of type starts fresh in every preset.
   bool looksChanged = false;
   for (int s = 0; s < LIGHTS; s++) {
     if (nd[s].type == s_dev[s].type && !strcmp(nd[s].node, s_dev[s].node)) continue;
     s_live[s] = Live(); s_want[s] = Want(); s_fade[s] = Fade(); s_scaled[s] = false; s_kip[s] = "";
+    if (nd[s].type && nd[s].type == s_dev[s].type && !fresh[s]) continue;
     for (Look &l : s_look) if (l.mode[s]) { l.mode[s] = Leave; l.level[s] = 0; looksChanged = true; }
   }
   memcpy(s_dev, nd, sizeof(s_dev));
