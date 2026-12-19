@@ -138,8 +138,8 @@ active preset is on the other page.
   0.5 s, even with a 0 s fade, so cold lamps warm gently. Lit channels and fades
   down keep their exact times.
 - **Lights −/+:** scale the whole stage by the step setting and show the
-  brightness now (e.g. 120%). Lights + can go past 100 % until every lit channel
-  is at full (then it shows "max"). **Fade:** cycles Fast / Normal / Slow.
+  brightness now in brackets (e.g. (120%)). Lights + can go past 100 % until every lit channel
+  is at full (then it shows "(max)"). **Fade:** cycles Fast / Normal / Slow.
 - **Keys −/+:** the deck's own backlight, up to the maximum set
   in Settings (default 50 %).
 - **Lock:** hold 2 s to lock or unlock. Locked: presets, Lights −/+ and Fade do

@@ -47,7 +47,7 @@ def faces():
         elif n == 3: f.append([nm, "#2ecc71", "#000000"])
         else: f.append([nm, "#000000", "#ffffff"])
     dim = "#4a4f57" if CONSOLE or LOCKED else "#ffffff"
-    f += [["Lights -\n120%", "#1f2a38", dim], ["Lights +\n120%", "#1f2a38", dim],
+    f += [["Lights -\n(120%)", "#1f2a38", dim], ["Lights +\n(120%)", "#1f2a38", dim],
           ["Keys -\n50%", "#1f2a38", "#ffffff"], ["Keys +\n50%", "#1f2a38", "#ffffff"],
           ["Fade\nPreset", "#1f2a38", dim], ["Locked", "#9c2a1e", "#ffffff"] if LOCKED else ["Lock", "#1f2a38", "#ffffff"],
           ["< Back", "#2ecc71", "#000000"] if PAGE and not CONSOLE else ["< Back" if PAGE else "More >", "#1f2a38", "#ffffff"]]

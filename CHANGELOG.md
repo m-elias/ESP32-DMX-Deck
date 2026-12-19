@@ -10,6 +10,15 @@ Updates over Wi-Fi keep all settings unless a version says otherwise.
   still takes the key over ("Auth sign-in"); Console, held and locked states show
   on the preset keys and the Lights page as before.
 
+## v0.11.1
+- DMX: the frame now covers up to the highest channel that isn't 0 (at least 48).
+  Before, once anything set a higher channel (a console sending more than 48, a
+  higher first channel, a Diagnostics fader) frames stayed that long until a
+  restart, leaving less time to listen for the console between them. A frame
+  keeps its length for 2 s after those channels go to 0, so fixtures there get the 0.
+- Deck: Lights −/+ show the brightness in brackets, e.g. "(120%)", so it doesn't
+  read as a target.
+
 ## v0.11.0
 - House lights: network wall dimmers and switches running ESPHome connect to a
   small MQTT broker on the device (Settings > House lights: on/off, login, the
