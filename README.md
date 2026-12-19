@@ -154,6 +154,10 @@ active preset is on the other page.
 channel names, house lights, accent colour, Stream Deck brightness limit, factory reset.
 
 **Lights page:** the deck's 15 keys, live faders and the preset editor.
+**Edit a preset**, then tap its key (use **More ▸** first for presets 9–15).
+The editor has name, fade, the 16 levels, house lights, **Copy from stage**
+and **Copy … from** another preset (levels and house lights). While choosing
+a preset, the other function keys are dimmed and do nothing.
 Admins get a tab bar: Lights, Settings, Network, Update / Backup, Users, Diagnostics
 (Net, Update and Diag on phones).
 
@@ -194,7 +198,10 @@ its state every 2 s. Enter a switch by its MAC address (on its label) and the de
 its IP with TP-Link's discovery broadcast (UDP 20002), every 5 minutes and whenever it
 stops answering; or enter a fixed IP.
 
-Give the device a fixed IP (a DHCP reservation in the router is best). Use a password of its own: every light keeps it in plain text. For dimmers, set
+Give the device a fixed IP (a DHCP reservation in the router is best, outside the
+range it hands out). Check nothing else on the network has that address set by
+hand: a device that wakes up hourly with the same address cut the lights off for
+about a minute each time. Use a password of its own: every light keeps it in plain text. For dimmers, set
 **Lowest** in Settings to where the lamps glow steadily; the fader's 1 % starts there
 (leave the ESPHome light's `min_value` low).
 
