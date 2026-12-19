@@ -27,7 +27,6 @@ static constexpr uint32_t    CONSOLE_GAP_MS = 200;   // 2 console frames this cl
 static constexpr uint32_t    RETURN_MS   = 1000;  // no DMX this long (~28 console frames) in Console = back to Presets
 static constexpr uint32_t    STARTUP_LISTEN_MS = 1000;
 static constexpr int         MIN_CONSOLE_SLOTS = 8;
-static constexpr int         MIN_SLOTS   = 24;    // frames are never shorter than this
 static constexpr int         AUTO_SLOTS  = 48;    // normal frame: same length as the console's, since
                                                   // some fixtures time effects (strobe) from the data
 
@@ -40,7 +39,13 @@ static volatile bool  s_txing = false;          // driving the line right now
 static uint32_t       s_txFrom = 0;             // don't transmit before (start-up listen)
 static volatile uint32_t s_handbacks = 0;
 static void (*s_modeHook)(Mode, Mode) = nullptr;
-static volatile int   s_highest = MIN_SLOTS;    // highest channel used so far
+// Frame length: up to the highest channel that isn't 0 (at least AUTO_SLOTS). When
+// that drops, the longer frame keeps going for SHRINK_HOLD_MS so fixtures up there
+// receive the 0s (most keep their last value for a channel no longer sent), then it
+// shrinks. Short frames leave the line free to listen for a console between them.
+static constexpr uint32_t SHRINK_HOLD_MS = 2000;
+static volatile int   s_slots = AUTO_SLOTS;     // channels in the frame now
+static uint32_t       s_slotsHeld = 0;          // millis() the frame last needed its length
 // DMX Test page, for fixtures that behave differently with other frame shapes
 // (not saved; back to automatic after a restart).
 static volatile float s_fps = 0;
@@ -91,7 +96,23 @@ static void logf(const char *fmt, ...) {
   Serial.printf("[%7.1fs] dmx: %s\r\n", millis() / 1000.0, buf);
 }
 
-static void noteChannel(int ch) { if (ch > s_highest) s_highest = ch > UNIVERSE ? UNIVERSE : ch; }
+// Highest channel that isn't 0 (0 if none).
+static int highestLit() {
+  int hi = UNIVERSE;
+  portENTER_CRITICAL(&mux);
+  while (hi > 0 && !s_levels[hi]) hi--;
+  portEXIT_CRITICAL(&mux);
+  return hi;
+}
+static int frameLength(uint32_t now) {
+  const int want = max(highestLit(), AUTO_SLOTS);
+  if (want >= s_slots) { s_slots = want; s_slotsHeld = now; }
+  else if ((int32_t)(now - s_slotsHeld) >= (int32_t)SHRINK_HOLD_MS) {
+    logf("frame back to %d channels (was %d)", want, (int)s_slots);
+    s_slots = want; s_slotsHeld = now;
+  }
+  return s_slots;
+}
 
 static void sendFrame(int slots) {
   static uint8_t frame[UNIVERSE + 1];
@@ -164,7 +185,7 @@ static void txTask(void *) {
       setMode(Mode::Console);
     }
 
-    const int slots = AUTO_SLOTS > s_highest ? AUTO_SLOTS : s_highest;
+    const int slots = frameLength(now);
     if (output()) {
       sendFrame(slots);
       frames++;
@@ -212,7 +233,6 @@ void copyInputToOutput() {
   portENTER_CRITICAL(&mux);
   memcpy(s_levels + 1, s_in + 1, n);
   portEXIT_CRITICAL(&mux);
-  noteChannel(n);
 }
 
 void setOutput(bool on) {
@@ -230,7 +250,6 @@ void set(int ch, uint8_t v) {
   portENTER_CRITICAL(&mux);
   s_levels[ch] = v;
   portEXIT_CRITICAL(&mux);
-  noteChannel(ch);
 }
 uint8_t get(int ch) { return (ch < 1 || ch > UNIVERSE) ? 0 : s_levels[ch]; }
 
@@ -248,7 +267,7 @@ uint32_t inputAgeMs() {
 uint32_t inputBadFrames()    { return s_inBad; }
 uint32_t inputErrors()       { return s_inErr; }
 
-int   frameSlots()      { return AUTO_SLOTS > s_highest ? AUTO_SLOTS : s_highest; }
+int   frameSlots()      { return s_slots; }
 float framesPerSecond() { return output() ? s_fps : 0; }
 
 }  // namespace dmx
