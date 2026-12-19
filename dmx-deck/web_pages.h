@@ -1405,13 +1405,15 @@ const offOnly=()=>ed&&ed.n==1;   // Off: only its house lights can be edited
 
 // ---- the deck ----
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
-const OTHER={'m-':'Lights −','m+':'Lights +','b-':'Keys −','b+':'Keys +','fade':'Fade','lock':'Lock','ip':'Ready'};
+const OTHER={'m-':'Lights −','m+':'Lights +','b-':'Keys −','b+':'Keys +','fade':'Fade','lock':'Lock','ip':'More ▸'};
+// Preset pages (as the deck): key 1 is Off; keys 2-8 show presets 2-8 or 9-15.
+const keyPreset=i=>i==0?1:(data.page?8+i:1+i);
 // Every key shows exactly what the deck shows: the device sends each key's
 // text and colours (data.faces), the same ones it draws on the real keys.
 function face(i,k){
   const f=data.faces&&data.faces[i];
   if(!f) return {html:esc(OTHER[k]||''),style:''};
-  const lines=f[0].replace(/ -(\n|$)/,' −$1').replace(/ \+(\n|$)/,' +$1').split('\n');
+  const lines=f[0].replace(/ -(\n|$)/,' −$1').replace(/ \+(\n|$)/,' +$1').replace(/^More >$/,'More ▸').replace(/^< Back$/,'◂ Back').split('\n');
   return {html:esc(lines[0])+(lines.length>1?'<small>'+lines.slice(1).map(esc).join(' ')+'</small>':''),
           style:`background:${f[1]};color:${f[2]};border-color:${f[1]=='#000000'?'#2a2f36':f[1]}`};
 }
@@ -1455,13 +1457,13 @@ function render(){
     if(lo&&(k[0]=='s'||k=='m-'||k=='m+'||k=='fade'))
       fc.style=k[0]=='s'?'background:#101010;color:#5a5a5a;border-color:#2a2f36':'background:#1f2a38;color:#4a4f57;border-color:#1f2a38';
     if(k[0]=='s'){
-      const s=data.presets[+k.slice(1)-1];
+      const s=data.presets[keyPreset(i)-1];
       const ok=picking?s.edit:(s.edit||s.hedit);
       const cls=['dkey',choosing?(ok?'can':'no'):'',mode=='edit'&&ed&&ed.n==s.n?'cur':''].join(' ');
       const title=choosing?(ok?(picking?'Save here':s.edit?'Edit':'House lights only'):s.n==1?'Fixed':'Admin only'):'Recall';
       return `<button class="${cls}" style="${choosing?'':fc.style}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
     }
-    if(k=='ip') return `<span class="dkey other stkey" style="${fc.style}">${fc.html}</span>`;
+    if(k=='ip') return `<button class="dkey fn" style="${fc.style}" onclick="deckKey('p=1')" title="Other preset page">${fc.html}</button>`;
     if(k=='m-'||k=='m+') return `<button class="dkey fn" style="${fc.style}" onclick="fnKey('m=${k=='m+'?1:-1}')">${fc.html}</button>`;
     if(k=='b-'||k=='b+'){
       if(!data.dk||!data.dk.on) return `<button class="dkey other" disabled title="No deck connected">${OTHER[k]}</button>`;

@@ -212,7 +212,7 @@ static String dmxJson() {
     j += String(con ? dmx::inputLevel(presets::firstChannel() + i) : dmx::get(presets::firstChannel() + i));
   }
   j += "],\"raw\":" + presets::rawJson() + ",\"manual\":" + String(presets::manual() ? "true" : "false");
-  j += ",\"deck\":" + deck::json() + ",\"faces\":" + deck::facesJson();
+  j += ",\"deck\":" + deck::json() + ",\"faces\":" + deck::facesJson() + ",\"page\":" + String(deck::page());
   j += ",\"hs\":" + (house::enabled() ? house::stateJson() : String("[]"));   // off: hidden on the Lights page
   return j + "}";
 }
@@ -244,6 +244,7 @@ static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type
       house::set(atoi(buf + 1), atoi(eq + 1));
       return;
     }
+    if (!strcmp(buf, "p")) { deck::togglePage(); return; }       // "p=1": the other preset page (as the deck's key)
     if (!strcmp(buf, "r")) presets::recall(atoi(eq + 1));          // "r=<preset>": recall
     else if (!strcmp(buf, "m")) presets::masterStep(atoi(eq + 1)); // "m=1" / "m=-1": master step
     else if (!strcmp(buf, "f")) presets::cycleFadeMode();          // "f=1": Fast / Normal / Slow
@@ -508,7 +509,7 @@ static void addPresetRoutes() {
   server.on("/api/presets", HTTP_GET, [](AsyncWebServerRequest *r) {
     String j = presets::json(auth::roleOf(r));             // + the deck's key faces, so the page matches it
     j.remove(j.length() - 1);
-    sendJson(r, j + ",\"faces\":" + deck::facesJson() + ",\"locked\":" + (deck::locked() ? "true" : "false") +
+    sendJson(r, j + ",\"faces\":" + deck::facesJson() + ",\"page\":" + String(deck::page()) + ",\"locked\":" + (deck::locked() ? "true" : "false") +
                 ",\"hdev\":" + (house::enabled() ? house::devicesJson() : String("[]")) +
                 ",\"hs\":" + (house::enabled() ? house::stateJson() : String("[]")) +
                 ",\"hstep\":" + String(house::stepMs()) + "}");

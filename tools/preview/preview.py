@@ -27,7 +27,9 @@ HDEV = [{"s": 0, "name": "Track Left", "node": "feit-dimmer-1", "type": "dimmer"
         ["Under balcony", "Above balcony", "East inner", "East outer", "West inner", "West outer", "Stage wall"])]
 HS = [[0, 1, 1, 178], [1, 1, 1, 115], [2, 1, 1, 0], [3, 1, 0, 0], [4, 1, 1, 0], [5, 1, 1, 0], [6, 1, 1, 0], [7, 1, 1, 0], [8, 0, 0, 0]]
 HLOOK = [[2, 178], [1, 0], [2, 0], [0, 0], [2, 0], [2, 0], [2, 0], [2, 0], [1, 0]] + [[0, 0]] * 7
-PRESET_NAMES = ["Off", "Sunday band", "Full Stage", "Pulpit only", "Pulpit w/ceil", "Preset 6", "Preset 7", "Preset 8"]
+PRESET_NAMES = ["Off", "Sunday band", "Full Stage", "Pulpit only", "Pulpit w/ceil", "Preset 6", "Preset 7", "Preset 8",
+                "Choir", "Narrator", "Manger", "Angels", "Shep-\nherds", "Candle\nlight", "Finale"]
+PAGE = int(os.environ.get("PAGE", "0"))   # preset page shown on the deck (0: 2-8, 1: 9-15)
 PRESETS = [{"n": i + 1, "name": nm, "levels": [0] * 16 if i == 0 else (RAW if i == 2 else LEVELS), "fade": None,
            "op": i >= 2, "edit": i > 0 and (ROLE == "admin" or i >= 2),
             "house": HLOOK if i == 2 else [[0, 0]] * 16, **({"hedit": True} if i == 0 and ROLE == "admin" else {})} for i, nm in enumerate(PRESET_NAMES)]
@@ -38,15 +40,17 @@ LOCKED = os.environ.get("LOCKED") == "1"
 # The deck's key faces, as the device sends them (text, background, text colour).
 def faces():
     f = []
-    for i, nm in enumerate(PRESET_NAMES):
+    for k in range(8):
+        n = 1 if k == 0 else (8 + k if PAGE else 1 + k)
+        nm = PRESET_NAMES[n - 1]
         if CONSOLE or LOCKED: f.append([nm, "#101010", "#5a5a5a"])
-        elif i + 1 == 3: f.append([nm, "#2ecc71", "#000000"])
+        elif n == 3: f.append([nm, "#2ecc71", "#000000"])
         else: f.append([nm, "#000000", "#ffffff"])
     dim = "#4a4f57" if CONSOLE or LOCKED else "#ffffff"
     f += [["Lights -\n120%", "#1f2a38", dim], ["Lights +\n120%", "#1f2a38", dim],
           ["Keys -\n50%", "#1f2a38", "#ffffff"], ["Keys +\n50%", "#1f2a38", "#ffffff"],
           ["Fade\nPreset", "#1f2a38", dim], ["Locked", "#9c2a1e", "#ffffff"] if LOCKED else ["Lock", "#1f2a38", "#ffffff"],
-          ["Console", "#b35a00", "#ffffff"] if CONSOLE else ["Ready", "#1f2a38", "#ffffff"]]
+          ["< Back", "#2ecc71", "#000000"] if PAGE and not CONSOLE else ["< Back" if PAGE else "More >", "#1f2a38", "#ffffff"]]
     return f
 
 API = {
@@ -60,7 +64,7 @@ API = {
     "/api/settings/recovery": {"deckReset": False},
     "/api/presets": {"role": ROLE, "output": not CONSOLE, "forced": False, "active": 0 if CONSOLE else 3, "sv": 1,
                     "master": 100, "fmode": "Normal", "mode": MODE, "held": False, "hb": 0,
-                    "settings": SETTINGS, "stage": LEVELS, "raw": RAW, "undo": 3, "presets": PRESETS, "faces": faces(), "locked": LOCKED,
+                    "settings": SETTINGS, "stage": LEVELS, "raw": RAW, "undo": 3, "presets": PRESETS, "faces": faces(), "page": PAGE, "locked": LOCKED,
                     "hdev": HDEV, "hs": HS},
     "/api/house/config": {"on": True, "user": "house", "passSet": True, "kasaSet": True, "step": 200, "devices": HDEV, "hs": HS},
     "/api/fw": {"version": "preview", "built": "Dec 2 2026 20:00:00", "chip": "ESP32-D0WD", "pendingVerify": False,
@@ -76,7 +80,7 @@ WS_STATE = {"on": not CONSOLE, "forced": False, "mode": MODE, "held": False, "hb
             "in": {"fps": 28.4 if CONSOLE else 0, "slots": 48 if CONSOLE else 0, "age": 20 if CONSOLE else -1,
                    "bad": 1, "err": 0},
             "active": 0 if CONSOLE else 3, "sv": 1, "master": 100, "fmode": "Normal", "fading": False,
-            "stage": LEVELS, "faces": faces(), "locked": LOCKED, "hs": HS,
+            "stage": LEVELS, "faces": faces(), "page": PAGE, "locked": LOCKED, "hs": HS,
             "deck": {"sup": True, "on": True, "st": "ready", "br": 60, "keys": 4, "presses": 12, "last": 2,
                      "keyMs": 41, "fullMs": 690, "jpg": 2150, "err": 0, "model": "Stream Deck MK.2",
                      "pid": "0080", "serial": "A00SA0000000", "fw": "1.01.000", "msg": ""}}
