@@ -1745,6 +1745,7 @@ function connect(){
     let re=false;
     if(JSON.stringify(dk)!==JSON.stringify(data.dk)){ data.dk=dk; re=true; }
     if(JSON.stringify(s.faces)!==JSON.stringify(data.faces)){ data.faces=s.faces; re=true; }
+    if((s.page||0)!==(data.page||0)){ data.page=s.page||0; re=true; }   // preset page (More / Back)
     if(s.hs&&JSON.stringify(s.hs)!==JSON.stringify(data.hs)){
       const slots=a=>(a||[]).map(x=>x[0]).join();
       if(slots(s.hs)!==(data.hdev||[]).map(d=>d.s).join()){ data.hs=s.hs; load(); return; }   // lights added/removed in Settings
