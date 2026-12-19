@@ -1463,7 +1463,7 @@ function render(){
       const title=choosing?(ok?(picking?'Save here':s.edit?'Edit':'House lights only'):s.n==1?'Fixed':'Admin only'):'Recall';
       return `<button class="${cls}" style="${choosing?'':fc.style}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
     }
-    if(k=='ip') return `<button class="dkey fn" style="${fc.style}" onclick="deckKey('p=1')" title="Other preset page">${fc.html}</button>`;
+    if(k=='ip') return `<button class="dkey fn page" style="${fc.style}" onclick="deckKey('p=1')" title="Other preset page">${fc.html}</button>`;
     if(k=='m-'||k=='m+') return `<button class="dkey fn" style="${fc.style}" onclick="fnKey('m=${k=='m+'?1:-1}')">${fc.html}</button>`;
     if(k=='b-'||k=='b+'){
       if(!data.dk||!data.dk.on) return `<button class="dkey other" disabled title="No deck connected">${OTHER[k]}</button>`;
