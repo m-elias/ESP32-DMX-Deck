@@ -9,6 +9,9 @@ Updates over Wi-Fi keep all settings unless a version says otherwise.
   key turns green when the active preset is on the other page. A waiting sign-in
   still takes the key over ("Auth sign-in"); Console, held and locked states show
   on the preset keys and the Lights page as before.
+- Lights page, editing a preset: More / Back stays usable (orange outline); the
+  dimmed keys (Lights −/+, Keys −/+, Fade, Lock) no longer respond.
+- Copy from another preset also copies its house light settings.
 
 ## v0.11.1
 - DMX: the frame now covers up to the highest channel that isn't 0 (at least 48).
