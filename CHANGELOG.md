@@ -2,6 +2,14 @@
 
 Updates over Wi-Fi keep all settings unless a version says otherwise.
 
+## v0.12.0
+- 15 presets instead of 8, on two pages. The deck's Status key (and its copy on
+  the Lights page) is now **More >** / **< Back**: page 1 shows presets 2-8, page 2
+  presets 9-15; Off stays on the first key. The page stays until switched, and the
+  key turns green when the active preset is on the other page. A waiting sign-in
+  still takes the key over ("Auth sign-in"); Console, held and locked states show
+  on the preset keys and the Lights page as before.
+
 ## v0.11.1
 - DMX: the frame now covers up to the highest channel that isn't 0 (at least 48).
   Before, once anything set a higher channel (a console sending more than 48, a

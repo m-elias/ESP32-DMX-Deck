@@ -118,10 +118,14 @@ strongest, and moves to a clearly stronger one if its signal gets weak.
 **Stream Deck and Lights page** (same 15 keys, kept in step):
 
 ```
-Preset 1 Preset 2 Preset 3 Preset 4 Preset 5
+Off      Preset 2 Preset 3 Preset 4 Preset 5
 Preset 6 Preset 7 Preset 8 Lights-  Lights+
-Keys -   Keys +   Fade     Lock     Ready
+Keys -   Keys +   Fade     Lock     More >
 ```
+
+**More >** switches to the second page: presets 9–15 in place of 2–8 (Off stays);
+**< Back** returns. The page stays until switched; the key turns green when the
+active preset is on the other page.
 
 - **Presets:** recall with the preset's fade (the active one is green). Preset 1 is Off.
   Hold the active preset's key 2 s to save what's on stage into it (brightness
@@ -134,15 +138,16 @@ Keys -   Keys +   Fade     Lock     Ready
   0.5 s, even with a 0 s fade, so cold lamps warm gently. Lit channels and fades
   down keep their exact times.
 - **Lights −/+:** scale the whole stage by the step setting and show the
-  brightness now (e.g. 120%). Lights + can go past 100 % until every lit channel
-  is at full (then it shows "max"). **Fade:** cycles Fast / Normal / Slow.
+  brightness now in brackets (e.g. (120%)). Lights + can go past 100 % until every lit channel
+  is at full (then it shows "(max)"). **Fade:** cycles Fast / Normal / Slow.
 - **Keys −/+:** the deck's own backlight, up to the maximum set
   in Settings (default 50 %).
 - **Lock:** hold 2 s to lock or unlock. Locked: presets, Lights −/+ and Fade do
   nothing on the deck and for operators on the web. Admins can unlock from
   the Lights page. Survives a restart.
-- **Status key:** Ready, Manual (live faders moved), Console or HELD; flashes **Auth sign-in** while someone
-  waits to sign in (press it to let them in).
+- **Status key:** More > / < Back (preset pages); flashes **Auth sign-in** while someone
+  waits to sign in (press it to let them in). Console and held states show on
+  the preset keys and the Lights page.
 - When the console stops sending, the deck blinks its backlight as it takes over.
 
 **Settings** (admin): presets' first DMX channel, fades, power-up (last preset or Off), console hand-off,
@@ -207,7 +212,7 @@ Give the device a fixed IP (a DHCP reservation in the router is best). Use a pas
 
 **Forgotten admin password:** re-flash over USB and restore a backup. Or,
 if an admin turned on **Settings › Stream Deck › Allow password reset from
-the deck**: hold **Lock + Ready** (the Status key) while switching the device on, for about
+the deck**: hold **Lock + More** (the last two keys) while switching the device on, for about
 15 s. That clears the passwords; Wi-Fi, presets and settings stay.
 (The board's BOOT button does the same if you can reach it: hold 10–30 s
 to clear passwords, 30 s for a factory reset.)

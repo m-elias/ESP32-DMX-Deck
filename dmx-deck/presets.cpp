@@ -172,7 +172,7 @@ void begin() {
     s_chName[i] = names.substring(from, nl < 0 ? names.length() : nl);
     from = nl < 0 ? names.length() : nl + 1;
   }
-  logf("8 presets on DMX channels %d-%d", s_first, s_first + CHANNELS - 1);
+  logf("%d presets on DMX channels %d-%d", COUNT, s_first, s_first + CHANNELS - 1);
 
   // Power-up: fade back in to where we were (a power blip mid-service then
   // looks deliberate). If the console is sending, it takes over as usual.

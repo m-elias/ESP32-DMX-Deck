@@ -1405,13 +1405,15 @@ const offOnly=()=>ed&&ed.n==1;   // Off: only its house lights can be edited
 
 // ---- the deck ----
 const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
-const OTHER={'m-':'Lights −','m+':'Lights +','b-':'Keys −','b+':'Keys +','fade':'Fade','lock':'Lock','ip':'Ready'};
+const OTHER={'m-':'Lights −','m+':'Lights +','b-':'Keys −','b+':'Keys +','fade':'Fade','lock':'Lock','ip':'More ▸'};
+// Preset pages (as the deck): key 1 is Off; keys 2-8 show presets 2-8 or 9-15.
+const keyPreset=i=>i==0?1:(data.page?8+i:1+i);
 // Every key shows exactly what the deck shows: the device sends each key's
 // text and colours (data.faces), the same ones it draws on the real keys.
 function face(i,k){
   const f=data.faces&&data.faces[i];
   if(!f) return {html:esc(OTHER[k]||''),style:''};
-  const lines=f[0].replace(/ -(\n|$)/,' −$1').replace(/ \+(\n|$)/,' +$1').split('\n');
+  const lines=f[0].replace(/ -(\n|$)/,' −$1').replace(/ \+(\n|$)/,' +$1').replace(/^More >$/,'More ▸').replace(/^< Back$/,'◂ Back').split('\n');
   return {html:esc(lines[0])+(lines.length>1?'<small>'+lines.slice(1).map(esc).join(' ')+'</small>':''),
           style:`background:${f[1]};color:${f[2]};border-color:${f[1]=='#000000'?'#2a2f36':f[1]}`};
 }
@@ -1455,13 +1457,13 @@ function render(){
     if(lo&&(k[0]=='s'||k=='m-'||k=='m+'||k=='fade'))
       fc.style=k[0]=='s'?'background:#101010;color:#5a5a5a;border-color:#2a2f36':'background:#1f2a38;color:#4a4f57;border-color:#1f2a38';
     if(k[0]=='s'){
-      const s=data.presets[+k.slice(1)-1];
+      const s=data.presets[keyPreset(i)-1];
       const ok=picking?s.edit:(s.edit||s.hedit);
       const cls=['dkey',choosing?(ok?'can':'no'):'',mode=='edit'&&ed&&ed.n==s.n?'cur':''].join(' ');
       const title=choosing?(ok?(picking?'Save here':s.edit?'Edit':'House lights only'):s.n==1?'Fixed':'Admin only'):'Recall';
       return `<button class="${cls}" style="${choosing?'':fc.style}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
     }
-    if(k=='ip') return `<span class="dkey other stkey" style="${fc.style}">${fc.html}</span>`;
+    if(k=='ip') return `<button class="dkey fn page" style="${fc.style}" onclick="pageKey()" title="Other preset page">${fc.html}</button>`;
     if(k=='m-'||k=='m+') return `<button class="dkey fn" style="${fc.style}" onclick="fnKey('m=${k=='m+'?1:-1}')">${fc.html}</button>`;
     if(k=='b-'||k=='b+'){
       if(!data.dk||!data.dk.on) return `<button class="dkey other" disabled title="No deck connected">${OTHER[k]}</button>`;
@@ -1489,9 +1491,14 @@ function blinkKeys(){                    // hand-back from the console: the deck
   if(!n) return;
   let i=0; const step=()=>{ el.style.opacity=i%2==0?'0.08':''; if(++i<n*2) setTimeout(step,200); }; step();
 }
-function deckKey(cmd){ if(ws&&ws.readyState===1) ws.send(cmd); }
-function fnKey(cmd){ if(data.mode=='console'||lockedOut()) return; if(ws&&ws.readyState===1) ws.send(cmd); }
+// While choosing a preset (Edit, or picking where to save) the dimmed keys do nothing;
+// More / Back still switches pages.
+const choosingNow=()=>mode=='edit'||picking;
+function pageKey(){ if(ws&&ws.readyState===1) ws.send('p=1'); }
+function deckKey(cmd){ if(choosingNow()) return; if(ws&&ws.readyState===1) ws.send(cmd); }
+function fnKey(cmd){ if(choosingNow()||data.mode=='console'||lockedOut()) return; if(ws&&ws.readyState===1) ws.send(cmd); }
 function lockKey(){
+  if(choosingNow()) return;
   if(!data.locked&&!confirm('Lock the deck? Presets, Lights −/+ and Fade stop responding on the deck and for operators here, until it is unlocked.')) return;
   if(ws&&ws.readyState===1) ws.send('l='+(data.locked?0:1));
 }
@@ -1594,7 +1601,7 @@ function choose(n,quiet){
   $('fadeHint').textContent='Blank = default ('+data.settings.fade.toFixed(1)+' s).';
   $('fadeT').placeholder=data.settings.fade.toFixed(1);
   $('opRow').style.display=data.role=='admin'?'':'none'; $('opEdit').checked=s.op;
-  $('copyFrom').innerHTML='<option value="">Copy levels from…</option>'+
+  $('copyFrom').innerHTML='<option value="">'+((data.hdev||[]).length?'Copy levels and house lights from…':'Copy levels from…')+'</option>'+
     data.presets.filter(x=>x.n!=n).map(x=>`<option value="${x.n}">${x.n}. ${esc(x.name)}</option>`).join('');
   $('prev').checked=false; snapshot=null; pending={};
   updateKey();
@@ -1622,7 +1629,12 @@ $('fadeT').oninput=checkDirty;
 function setLevels(lv){ ed.vals=lv.slice(); fillFaders(); checkDirty(); if($('prev').checked) sendLevels(lv); }
 function sendLevels(lv){ lv.forEach((v,i)=>pending[data.settings.first+i]=Math.min(v,255)); }
 function capture(){ setLevels(data.raw||data.stage); note('Copied the levels on stage now (brightness included).'); }
-function copyFrom(){ const n=+$('copyFrom').value; if(!n) return; setLevels(data.presets[n-1].levels); $('copyFrom').value=''; }
+function copyFrom(){             // levels and house lights (as that preset has them)
+  const n=+$('copyFrom').value; if(!n) return;
+  const src=data.presets[n-1];
+  if(src.house&&src.house.length&&(data.hdev||[]).length){ ed.house=src.house.map(x=>x.slice()); renderHouseEd(); hPreview(); }
+  setLevels(src.levels); $('copyFrom').value='';
+}
 function setPreview(){
   if($('prev').checked){
     if(data.forced||data.mode=='console') note('DMX isn\'t being sent right now, so the preview won\'t reach the lights.');
@@ -1743,6 +1755,7 @@ function connect(){
     let re=false;
     if(JSON.stringify(dk)!==JSON.stringify(data.dk)){ data.dk=dk; re=true; }
     if(JSON.stringify(s.faces)!==JSON.stringify(data.faces)){ data.faces=s.faces; re=true; }
+    if((s.page||0)!==(data.page||0)){ data.page=s.page||0; re=true; }   // preset page (More / Back)
     if(s.hs&&JSON.stringify(s.hs)!==JSON.stringify(data.hs)){
       const slots=a=>(a||[]).map(x=>x[0]).join();
       if(slots(s.hs)!==(data.hdev||[]).map(d=>d.s).join()){ data.hs=s.hs; load(); return; }   // lights added/removed in Settings

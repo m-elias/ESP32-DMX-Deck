@@ -1,7 +1,7 @@
 // ESP32-DMX-Deck — presets and DMX channel settings
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// 8 presets of 16 channel levels. Preset 1 is Off (all zero, fixed).
+// 15 presets of 16 channel levels (two deck pages: Off + 2-8, Off + 9-15). Preset 1 is Off (all zero, fixed).
 // Presets use 16 consecutive DMX channels from the "first channel" setting.
 // Recall crossfades from the current levels to the preset over its fade time
 // (Fade key: Fast / Normal / Slow). Master scales the whole stage and resets
@@ -12,7 +12,7 @@
 
 namespace presets {
 
-constexpr int COUNT    = 8;
+constexpr int COUNT    = 15;
 constexpr int CHANNELS = 16;
 constexpr int PRESET_NAME_MAX = 14;      // fits 2 lines on a 72 px deck key
 constexpr int CHNAME_MAX = 12;

@@ -34,6 +34,11 @@ struct Face {
 };
 Face faceFor(int key, bool web = false);   // web: without the deck-only approval / reset messages
 String facesJson();             // all 15, for the web pages
+// Preset pages: key 0 is Off; keys 1-7 show presets 2-8 (page 0) or 9-15 (page 1).
+// The Status key (and its web copy) switches pages; a waiting sign-in comes first.
+int  page();
+void togglePage();
+int  presetForKey(int k);
 
 // Password reset from the deck (off unless an admin allows it): hold Lock +
 // Status while switching the device on, ~13 s in all (the deck is read ~3 s

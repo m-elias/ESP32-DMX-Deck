@@ -37,7 +37,10 @@ static std::atomic<int>  s_presetHoldKey{-1};       // key being held (its recal
 static std::atomic<bool> s_presetHolding{false};    // held long enough to show "Hold"
 static std::atomic<int>  s_savedKey{-1};
 static std::atomic<uint32_t> s_savedAt{0};
-static std::atomic<int>  s_undoneKey{-1};       // key look changed: send all 15 again     // Lock key held, not yet 2 s (deck shows "Hold")
+static std::atomic<int>  s_undoneKey{-1};
+// Preset pages: the first key is always Off; the next 7 show presets 2-8 (page 0)
+// or 9-15 (page 1). The Status key switches pages. Stays on a page until switched.
+static std::atomic<int>  s_page{0};       // key look changed: send all 15 again     // Lock key held, not yet 2 s (deck shows "Hold")
 
 static void loadBrightness() {
   prefs.begin("deck", false);
@@ -50,6 +53,11 @@ static void loadBrightness() {
 
 int  keyCorner() { return keys::corner(); }
 void setKeyCorner(int px) { keys::setCorner(px); prefs.putInt("corner", keys::corner()); s_redrawAll = true; }
+
+int  page() { return s_page; }
+void togglePage() { s_page = s_page ? 0 : 1; }
+int  presetForKey(int k) { return k <= 0 ? 1 : (s_page ? 8 + k : 1 + k); }
+static bool onOtherPage(int n) { return n >= 2 && (n >= 9) != (s_page == 1); }
 
 bool locked() { return s_locked; }
 void setLocked(bool on, const char *where) {
@@ -89,7 +97,7 @@ Face faceFor(int k, bool web) {
   const bool con = dmx::mode() == dmx::Mode::Console;
   const bool lk = s_locked && !web;     // the web page greys these itself, for operators only
   if (k < 8) {
-    const int n = k + 1;
+    const int n = presetForKey(k);
     strlcpy(f.text, presets::get(n).name, sizeof(f.text));
     if (!web && s_presetHolding && s_presetHoldKey == k) {
       // Just saved and nothing changed since: holding again undoes the save.
@@ -140,10 +148,14 @@ Face faceFor(int k, bool web) {
         strlcpy(f.text, "Auth\nsign-in", sizeof(f.text));
         f.bg = (millis() / 1000) % 2 ? FN_BG : 0x1E7A46;   // green 1 s of every 2 s
       }
-      else if (con)            { strlcpy(f.text, "Console", sizeof(f.text)); f.bg = 0xB35A00; }
-      else if (presets::held()) { strlcpy(f.text, "HELD", sizeof(f.text)); f.bg = 0x8A6A00; }
-      else if (presets::manual()) { strlcpy(f.text, "Manual", sizeof(f.text)); f.bg = 0x5B3F8C; }
-      else                     { strlcpy(f.text, "Ready", sizeof(f.text)); }
+      else {
+        // Preset pages: "More >" shows presets 9-15, "< Back" presets 2-8. Green when
+        // the active preset is on the other page, so it's never out of sight.
+        strlcpy(f.text, s_page ? "< Back" : "More >", sizeof(f.text));
+        if (onOtherPage(presets::active()) && !con) {
+          f.bg = presets::manual() ? 0x5B3F8C : 0x2ECC71; f.fg = presets::manual() ? 0xFFFFFF : 0x000000;
+        }
+      }
       break;
   }
   return f;
@@ -573,13 +585,16 @@ static void onKey(int k) {
   if (k < 8) {
     // The active preset (not Off): wait for release, so holding it can save
     // the stage into it instead. A short press recalls it as usual.
-    if (!con && k > 0 && k + 1 == presets::active()) { s_presetHoldKey = k; return; }
-    presets::recall(k + 1);                               // ignored while the console is in control
+    if (!con && k > 0 && presetForKey(k) == presets::active()) { s_presetHoldKey = k; return; }
+    presets::recall(presetForKey(k));                               // ignored while the console is in control
   }
   else if (k == 8 || k == 9) { if (!con) presets::masterStep(k == 9 ? 1 : -1); }
   else if (k == 10 || k == 11) brightnessStep(k == 11 ? 1 : -1);
   else if (k == 12) { if (!con) presets::cycleFadeMode(); }
-  else if (k == 14) auth::approve("on the deck");      // Status key: allow a waiting sign-in
+  else if (k == 14) {                                    // Status key: allow a waiting sign-in,
+    if (auth::approvalPending()) auth::approve("on the deck");
+    else togglePage();                                   // else switch preset pages
+  }
   // 13 Lock: held 2 s, see the deck task
 }
 
@@ -662,8 +677,8 @@ static void deckTask(void *) {
       s_presetHolding = down && held >= 400;
       if (down && held >= 2000) {
         if (dmx::mode() != dmx::Mode::Console && !s_locked) {
-          if (presets::undoByHold(hk + 1)) { s_undoneKey = hk; s_savedKey = -1; }
-          else { presets::saveFromStage(hk + 1, "on the deck"); s_undoneKey = -1; s_savedKey = hk; }
+          if (presets::undoByHold(presetForKey(hk))) { s_undoneKey = hk; s_savedKey = -1; }
+          else { presets::saveFromStage(presetForKey(hk), "on the deck"); s_undoneKey = -1; s_savedKey = hk; }
           s_savedAt = millis();
         }
         s_presetHoldKey = -1; s_presetHolding = false; presetAt = 0;
@@ -671,7 +686,7 @@ static void deckTask(void *) {
         // A tap recalls again. A hold let go early (the key already showed
         // "Hold") does nothing, so it doesn't count as a change on stage and
         // a pending undo stays available.
-        if (held < 400) presets::recall(hk + 1);
+        if (held < 400) presets::recall(presetForKey(hk));
         s_presetHoldKey = -1; s_presetHolding = false; presetAt = 0;
       }
     }
