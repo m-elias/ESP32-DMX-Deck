@@ -109,9 +109,10 @@ Face faceFor(int k, bool web) {
   f.bg = FN_BG;
   switch (k) {
     case 8: case 9:
-      // "Lights -\n120%": what it changes, and the brightness now
-      if (k == 9 && presets::atMax()) strlcpy(f.text, "Lights +\nmax", sizeof(f.text));
-      else snprintf(f.text, sizeof(f.text), "Lights %c\n%d%%", k == 8 ? '-' : '+', presets::master());
+      // "Lights -\n(120%)": what it changes, and (in brackets, so it doesn't read as a
+      // target) the brightness now
+      if (k == 9 && presets::atMax()) strlcpy(f.text, "Lights +\n(max)", sizeof(f.text));
+      else snprintf(f.text, sizeof(f.text), "Lights %c\n(%d%%)", k == 8 ? '-' : '+', presets::master());
       if (con || lk) f.fg = DIM;
       break;
     case 10: case 11:
