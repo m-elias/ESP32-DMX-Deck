@@ -3,12 +3,13 @@
 Updates over Wi-Fi keep all settings unless a version says otherwise.
 
 ## v0.12.0
-- 15 presets instead of 8, on two pages. The deck's Status key (and its copy on
-  the Lights page) is now **More >** / **< Back**: page 1 shows presets 2-8, page 2
-  presets 9-15; Off stays on the first key. The page stays until switched, and the
-  key turns green when the active preset is on the other page. A waiting sign-in
-  still takes the key over ("Auth sign-in"); Console, held and locked states show
-  on the preset keys and the Lights page as before.
+- 17 presets instead of 8, on two deck pages. Page 1: Off and presets 2–10, with
+  Lights −/+, Fade, Lock and **More >** along the bottom. Page 2: Off, presets
+  11–17 and the deck's Keys −/+, with the same bottom row ending in **< Back**.
+  The page stays until switched, and More/Back turns green when the active preset
+  is on the other page. A waiting sign-in still takes that key over ("Auth
+  sign-in"); Console, held and locked states show on the preset keys and the
+  Lights page as before.
 - Lights page, editing a preset: More / Back stays usable (orange outline); the
   dimmed keys (Lights −/+, Keys −/+, Fade, Lock) no longer respond.
 - Copy from another preset also copies its house light settings.

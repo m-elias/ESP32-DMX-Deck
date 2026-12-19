@@ -1404,10 +1404,11 @@ function canEdit(){ return data.presets.some(s=>s.edit||s.hedit)&&!lockedOut(); 
 const offOnly=()=>ed&&ed.n==1;   // Off: only its house lights can be edited
 
 // ---- the deck ----
-const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
+// Two pages, as the deck: page 1 Off + presets 2-10; page 2 Off + 11-17 and Keys −/+.
+const LAYOUTS=[['s1','s2','s3','s4','s5','s6','s7','s8','s9','s10','m-','m+','fade','lock','ip'],
+               ['s1','s2','s3','s4','s5','s6','s7','s8','b-','b+','m-','m+','fade','lock','ip']];
 const OTHER={'m-':'Lights −','m+':'Lights +','b-':'Keys −','b+':'Keys +','fade':'Fade','lock':'Lock','ip':'More ▸'};
-// Preset pages (as the deck): key 1 is Off; keys 2-8 show presets 2-8 or 9-15.
-const keyPreset=i=>i==0?1:(data.page?8+i:1+i);
+const keyPreset=i=>i==0?1:(data.page?10+i:1+i);
 // Every key shows exactly what the deck shows: the device sends each key's
 // text and colours (data.faces), the same ones it draws on the real keys.
 function face(i,k){
@@ -1452,7 +1453,7 @@ function render(){
   const choosing=mode=='edit'||picking;
   $('list').className='deck'+(choosing?' editing':'')+(con&&!choosing?' console':'');
   $('deckCard').classList.toggle('edit-mode',choosing);
-  setKeys(LAYOUT.map((k,i)=>{
+  setKeys(LAYOUTS[data.page?1:0].map((k,i)=>{
     const fc=face(i,k);
     if(lo&&(k[0]=='s'||k=='m-'||k=='m+'||k=='fade'))
       fc.style=k[0]=='s'?'background:#101010;color:#5a5a5a;border-color:#2a2f36':'background:#1f2a38;color:#4a4f57;border-color:#1f2a38';

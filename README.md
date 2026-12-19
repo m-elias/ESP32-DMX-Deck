@@ -118,14 +118,19 @@ strongest, and moves to a clearly stronger one if its signal gets weak.
 **Stream Deck and Lights page** (same 15 keys, kept in step):
 
 ```
-Off      Preset 2 Preset 3 Preset 4 Preset 5
-Preset 6 Preset 7 Preset 8 Lights-  Lights+
-Keys -   Keys +   Fade     Lock     More >
+Page 1:   Off      Preset 2  Preset 3  Preset 4  Preset 5
+          Preset 6 Preset 7  Preset 8  Preset 9  Preset 10
+          Lights-  Lights+   Fade      Lock      More >
+
+Page 2:   Off      Preset 11 Preset 12 Preset 13 Preset 14
+          Preset15 Preset 16 Preset 17 Keys -    Keys +
+          Lights-  Lights+   Fade      Lock      < Back
 ```
 
-**More >** switches to the second page: presets 9–15 in place of 2–8 (Off stays);
-**< Back** returns. The page stays until switched; the key turns green when the
-active preset is on the other page.
+**More >** switches to page 2 (presets 11–17 and the deck's Keys −/+); **< Back**
+returns. Off, Lights −/+, Fade and Lock are in the same place on both pages. The
+page stays until switched; the key turns green when the active preset is on the
+other page.
 
 - **Presets:** recall with the preset's fade (the active one is green). Preset 1 is Off.
   Hold the active preset's key 2 s to save what's on stage into it (brightness
@@ -140,7 +145,7 @@ active preset is on the other page.
 - **Lights −/+:** scale the whole stage by the step setting and show the
   brightness now in brackets (e.g. (120%)). Lights + can go past 100 % until every lit channel
   is at full (then it shows "(max)"). **Fade:** cycles Fast / Normal / Slow.
-- **Keys −/+:** the deck's own backlight, up to the maximum set
+- **Keys −/+** (page 2): the deck's own backlight, up to the maximum set
   in Settings (default 50 %).
 - **Lock:** hold 2 s to lock or unlock. Locked: presets, Lights −/+ and Fade do
   nothing on the deck and for operators on the web. Admins can unlock from
@@ -154,7 +159,7 @@ active preset is on the other page.
 channel names, house lights, accent colour, Stream Deck brightness limit, factory reset.
 
 **Lights page:** the deck's 15 keys, live faders and the preset editor.
-**Edit a preset**, then tap its key (use **More ▸** first for presets 9–15).
+**Edit a preset**, then tap its key (use **More ▸** first for presets 11–17).
 The editor has name, fade, the 16 levels, house lights, **Copy from stage**
 and **Copy … from** another preset (levels and house lights). While choosing
 a preset, the other function keys are dimmed and do nothing.
