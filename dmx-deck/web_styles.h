@@ -403,6 +403,7 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
 a.dkey.other { color:#bbb; }
 .deck.editing .dkey.other { opacity:.35; }
 .deck.editing .dkey.can { box-shadow:inset 0 0 0 3px #f39c12; }
+.dkey.addrk { flex-direction:column; font:normal clamp(8px, 3.1cqw, 18px)/1.3 system-ui, sans-serif; padding:0 1px !important; white-space:nowrap; }   /* page 2: name.local */
 .deck.editing .dkey.fn.page { opacity:1; box-shadow:inset 0 0 0 3px #f39c12; }   /* More / Back: still usable while choosing */
 .deck.editing .dkey.can::after { content:"✎"; position:absolute; top:3%; right:6%; font-size:.85em; color:#f39c12; }
 .deck.editing .dkey.no { opacity:.45; }

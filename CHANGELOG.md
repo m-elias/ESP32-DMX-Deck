@@ -5,7 +5,9 @@ Updates over Wi-Fi keep all settings unless a version says otherwise.
 ## v0.12.0
 - 17 presets instead of 8, on two deck pages. Page 1: Off and presets 2–10, with
   Lights −/+, Fade, Lock and **More >** along the bottom. Page 2: Off, presets
-  11–17 and the deck's Keys −/+, with the same bottom row ending in **< Back**.
+  11–17 and the deck's Keys −/+; its bottom row has **Address** (the device's
+  name.local, a press shows the IP for 5 s, the hotspot's name without Wi-Fi) in
+  place of Lock, and ends in **< Back**.
   The page stays until switched, and More/Back turns green when the active preset
   is on the other page. A waiting sign-in still takes that key over ("Auth
   sign-in"); Console, held and locked states show on the preset keys and the

@@ -124,11 +124,13 @@ Page 1:   Off      Preset 2  Preset 3  Preset 4  Preset 5
 
 Page 2:   Off      Preset 11 Preset 12 Preset 13 Preset 14
           Preset15 Preset 16 Preset 17 Keys -    Keys +
-          Lights-  Lights+   Fade      Lock      < Back
+          Lights-  Lights+   Fade      Address   < Back
 ```
 
 **More >** switches to page 2 (presets 11–17 and the deck's Keys −/+); **< Back**
-returns. Off, Lights −/+, Fade and Lock are in the same place on both pages. The
+returns. Off, Lights −/+ and Fade are in the same place on both pages. Page 2's
+**Address** key shows how to reach the web page (`dmx-deck` / `.local`; press it
+for the IP for 5 s; without Wi-Fi, the hotspot's name). Lock is on page 1. The
 page stays until switched; the key turns green when the active preset is on the
 other page.
 
@@ -147,7 +149,7 @@ other page.
   is at full (then it shows "(max)"). **Fade:** cycles Fast / Normal / Slow.
 - **Keys −/+** (page 2): the deck's own backlight, up to the maximum set
   in Settings (default 50 %).
-- **Lock:** hold 2 s to lock or unlock. Locked: presets, Lights −/+ and Fade do
+- **Lock** (page 1): hold 2 s to lock or unlock. Locked: presets, Lights −/+ and Fade do
   nothing on the deck and for operators on the web. Admins can unlock from
   the Lights page. Survives a restart.
 - **Status key:** More > / < Back (preset pages); flashes **Auth sign-in** while someone

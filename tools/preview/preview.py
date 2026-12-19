@@ -51,7 +51,8 @@ def faces():
     else:
         f = [preset(n) for n in range(1, 11)]
     f += [["Lights -\n(120%)", "#1f2a38", dim], ["Lights +\n(120%)", "#1f2a38", dim],
-          ["Fade\nPreset", "#1f2a38", dim], ["Locked", "#9c2a1e", "#ffffff"] if LOCKED else ["Lock", "#1f2a38", "#ffffff"],
+          ["Fade\nPreset", "#1f2a38", dim],
+          ["dmx-deck\n.local", "#1f2a38", "#ffffff"] if PAGE else (["Locked", "#9c2a1e", "#ffffff"] if LOCKED else ["Lock", "#1f2a38", "#ffffff"]),
           ["< Back", "#2ecc71", "#000000"] if PAGE and not CONSOLE else ["< Back" if PAGE else "More >", "#1f2a38", "#ffffff"]]
     return f
 

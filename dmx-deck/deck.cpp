@@ -15,6 +15,8 @@
 //   deck       opens the deck, reads its keys, draws and sends key images,
 //              and acts on presses (same actions as the Presets page)
 #include "deck.h"
+#include "net.h"
+#include <WiFi.h>
 #include <Preferences.h>
 #include <atomic>
 #include "presets.h"
@@ -57,13 +59,14 @@ void setKeyCorner(int px) { keys::setCorner(px); prefs.putInt("corner", keys::co
 
 int  page() { return s_page; }
 void togglePage() { s_page = s_page ? 0 : 1; }
-enum Role { R_PRESET, R_LIGHTS_DOWN, R_LIGHTS_UP, R_KEYS_DOWN, R_KEYS_UP, R_FADE, R_LOCK, R_PAGE };
+enum Role { R_PRESET, R_LIGHTS_DOWN, R_LIGHTS_UP, R_KEYS_DOWN, R_KEYS_UP, R_FADE, R_LOCK, R_ADDR, R_PAGE };
+static std::atomic<uint32_t> s_ipUntil{0};    // Address key: show the IP until then
 static Role roleOf(int k) {
   switch (k) {
     case 10: return R_LIGHTS_DOWN;
     case 11: return R_LIGHTS_UP;
     case 12: return R_FADE;
-    case 13: return R_LOCK;
+    case 13: return s_page ? R_ADDR : R_LOCK;   // page 2: the device's address instead
     case 14: return R_PAGE;
     case 8:  return s_page ? R_KEYS_DOWN : R_PRESET;
     case 9:  return s_page ? R_KEYS_UP : R_PRESET;
@@ -148,6 +151,21 @@ Face faceFor(int k, bool web) {
       if (m == 1) strlcpy(t, "Preset", sizeof(t)); else fmtDs(t, sizeof(t), m == 0 ? presets::fastDs() : presets::slowDs());
       snprintf(f.text, sizeof(f.text), "Fade\n%s", t);
       if (con || lk) f.fg = DIM;
+      break;
+    }
+    case R_ADDR: {
+      // How to reach the device: its name, or (pressed) its IP for 5 s; no Wi-Fi: the hotspot.
+      const bool wifi = WiFi.status() == WL_CONNECTED;
+      if (!wifi) {                                                         // "Hotspot" / "DMX-Deck" / "-8B48"
+        const String h = net::hotspotSsid(); const int d = h.lastIndexOf('-');
+        if (d > 0) snprintf(f.text, sizeof(f.text), "Hotspot\n%s\n%s", h.substring(0, d).c_str(), h.substring(d).c_str());
+        else snprintf(f.text, sizeof(f.text), "Hotspot\n%s", h.c_str());
+      }
+      else if (!web && (int32_t)(s_ipUntil - millis()) > 0) {
+        const String ip = net::ip().toString();
+        const int cut = ip.lastIndexOf('.', ip.lastIndexOf('.') - 1);    // "192.168." / "12.206"
+        snprintf(f.text, sizeof(f.text), "%s\n%s", ip.substring(0, cut + 1).c_str(), ip.substring(cut + 1).c_str());
+      } else snprintf(f.text, sizeof(f.text), "%s\n.local", net::hostname().c_str());
       break;
     }
     case R_LOCK:
@@ -597,7 +615,7 @@ static void onKey(int k) {
   s_presses++; s_lastKey = k;
   const bool con = dmx::mode() == dmx::Mode::Console;
   const Role r = roleOf(k);
-  if (s_locked && !(r == R_KEYS_DOWN || r == R_KEYS_UP || r == R_PAGE)) return;   // locked: Keys -/+ and More/Back
+  if (s_locked && !(r == R_KEYS_DOWN || r == R_KEYS_UP || r == R_ADDR || r == R_PAGE)) return;   // locked: Keys -/+, Address, More/Back
   if (r == R_PRESET) {
     // The active preset (not Off): wait for release, so holding it can save
     // the stage into it instead. A short press recalls it as usual.
@@ -607,6 +625,7 @@ static void onKey(int k) {
   else if (r == R_LIGHTS_DOWN || r == R_LIGHTS_UP) { if (!con) presets::masterStep(r == R_LIGHTS_UP ? 1 : -1); }
   else if (r == R_KEYS_DOWN || r == R_KEYS_UP) brightnessStep(r == R_KEYS_UP ? 1 : -1);
   else if (r == R_FADE) { if (!con) presets::cycleFadeMode(); }
+  else if (r == R_ADDR) s_ipUntil = millis() + 5000;
   else if (r == R_PAGE) {                                    // Status key: allow a waiting sign-in,
     if (auth::approvalPending()) auth::approve("on the deck");
     else togglePage();                                   // else switch preset pages
@@ -674,7 +693,7 @@ static void deckTask(void *) {
     // Lock key held 2 s: lock / unlock (not with Status: that's the reset hold).
     static uint32_t lockAt = 0;
     static bool lockDone = false;
-    const bool lockDown = s_keysDown & (1u << 13), statusDown = s_keysDown & (1u << 14);
+    const bool lockDown = !s_page && (s_keysDown & (1u << 13)), statusDown = s_keysDown & (1u << 14);   // Lock is on page 1
     if (lockDown && !statusDown) {
       if (!lockAt) { lockAt = millis(); lockDone = false; }
       else if (!lockDone && millis() - lockAt >= 2000) { setLocked(!s_locked, "on the deck"); lockDone = true; }
