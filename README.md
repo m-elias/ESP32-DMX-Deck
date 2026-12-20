@@ -135,6 +135,13 @@ page stays until switched; the key turns green when the active preset is on the
 other page.
 
 - **Presets:** recall with the preset's fade (the active one is green). Preset 1 is Off.
+- **Combining presets:** hold a preset's key and tap others to add them to what's
+  playing (tap one that's lit to take it out). Each channel takes its highest
+  level among them; house lights: On wins, dimmers take the highest. Every
+  preset in the combination is lit; a plain tap plays one preset alone again;
+  Off always plays alone. Lights −/+ act on the whole combination, and a power cut
+  brings it back. Holding a lit key 3 s saves the combination into that preset.
+  On the Lights page: long-press (0.5 s) a preset to add or remove it.
   Hold the active preset's key 3 s to save what's on stage into it (brightness
   included); brightness goes back to 100 % with no visible change.
   Within 30 s, with nothing changed on stage, holding it again undoes that save

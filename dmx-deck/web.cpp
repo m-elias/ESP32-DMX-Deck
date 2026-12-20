@@ -238,7 +238,7 @@ static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type
     *eq = 0;
     const bool admin = (auth::Role)(intptr_t)c->_tempObject == auth::Role::Admin;
     if (!strcmp(buf, "l")) { if (admin) deck::setLocked(atoi(eq + 1), "on the web page"); return; }   // "l=1/0"
-    if (deck::locked() && !admin && (!strcmp(buf, "r") || !strcmp(buf, "m") || !strcmp(buf, "f"))) return;
+    if (deck::locked() && !admin && (!strcmp(buf, "r") || !strcmp(buf, "c") || !strcmp(buf, "m") || !strcmp(buf, "f"))) return;
     if (buf[0] == 'h' && isdigit((unsigned char)buf[1])) {          // "h<slot>=<value>": a house light
       if (deck::locked() && !admin) return;
       house::set(atoi(buf + 1), atoi(eq + 1));
@@ -246,6 +246,7 @@ static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type
     }
     if (!strcmp(buf, "p")) { deck::togglePage(); return; }       // "p=1": the other preset page (as the deck's key)
     if (!strcmp(buf, "r")) presets::recall(atoi(eq + 1));          // "r=<preset>": recall
+    else if (!strcmp(buf, "c")) presets::toggle(atoi(eq + 1));     // "c=<preset>": add to / take out of what's playing
     else if (!strcmp(buf, "m")) presets::masterStep(atoi(eq + 1)); // "m=1" / "m=-1": master step
     else if (!strcmp(buf, "f")) presets::cycleFadeMode();          // "f=1": Fast / Normal / Slow
     else if (!strcmp(buf, "b")) deck::brightnessStep(atoi(eq + 1)); // "b=1" / "b=-1": deck brightness

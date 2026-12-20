@@ -1473,7 +1473,7 @@ function render(){
       const ok=picking?s.edit:(s.edit||s.hedit);
       const cls=['dkey',choosing?(ok?'can':'no'):'',mode=='edit'&&ed&&ed.n==s.n?'cur':''].join(' ');
       const title=choosing?(ok?(picking?'Save here':s.edit?'Edit':'House lights only'):s.n==1?'Fixed':'Admin only'):'Recall';
-      return `<button class="${cls}" style="${choosing?'':fc.style}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
+      return `<button class="${cls}" style="${choosing?'':fc.style}" onclick="keyTap(${s.n})" onpointerdown="keyDown(${s.n})" onpointerup="keyUp()" onpointerleave="keyUp()" oncontextmenu="return false" title="${title}">${esc(s.name)}</button>`;
     }
     if(k=='addr'){   // page 2: the device's address (name.local, or the hotspot), as plain lines
       const f=data.faces&&data.faces[i], t=f?f[0]:OTHER[k];
@@ -1494,7 +1494,17 @@ function render(){
   }));
   renderTools(); renderFaders(); renderHouse();
 }
+// Long-press (0.5 s) a preset in Live: add it to what's playing, or take it out
+// (combining presets; the deck does it by holding one key and tapping others).
+let lpTimer=null, lpDone=false;
+function keyDown(n){
+  lpDone=false; clearTimeout(lpTimer);
+  if(picking||mode=='edit'||n<2||data.mode=='console'||lockedOut()) return;
+  lpTimer=setTimeout(()=>{ lpDone=true; if(ws&&ws.readyState===1) ws.send('c='+n); if(navigator.vibrate) navigator.vibrate(25); },500);
+}
+function keyUp(){ clearTimeout(lpTimer); }
 function keyTap(n){
+  if(lpDone){ lpDone=false; return; }          // that was a long-press
   const s=data.presets[n-1];
   if(picking){ if(s.edit) saveInto(n); return; }
   if(mode=='edit'){ if(s.edit||s.hedit) choose(n); return; }

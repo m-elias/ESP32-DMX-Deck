@@ -76,6 +76,10 @@ static Role roleOf(int k) {
 }
 int  presetForKey(int k) { return k <= 0 ? 1 : (s_page ? 10 + k : 1 + k); }
 static bool onOtherPage(int n) { return n >= 2 && (n >= 11) != (s_page == 1); }
+static bool anyOnOtherPage() {   // something playing that this page doesn't show
+  for (int n = 2; n <= presets::COUNT; n++) if (presets::playing(n) && onOtherPage(n)) return true;
+  return false;
+}
 
 bool locked() { return s_locked; }
 void setLocked(bool on, const char *where) {
@@ -129,8 +133,8 @@ Face faceFor(int k, bool web) {
     if (con || lk) { f.bg = 0x101010; f.fg = 0x5A5A5A; }
     // Changed by hand since it was recalled: the same purple as "Manual" on
     // the Status key (holding it saves the changes into it).
-    else if (n == presets::active() && presets::manual()) { f.bg = 0x5B3F8C; f.fg = 0xFFFFFF; }
-    else if (n == presets::active()) { f.bg = 0x2ECC71; f.fg = 0x000000; }
+    else if (presets::playing(n) && presets::manual()) { f.bg = 0x5B3F8C; f.fg = 0xFFFFFF; }
+    else if (presets::playing(n)) { f.bg = 0x2ECC71; f.fg = 0x000000; }   // every preset playing (combined too)
     return f;
   }
   f.bg = FN_BG;
@@ -186,7 +190,7 @@ Face faceFor(int k, bool web) {
         // Preset pages: "More >" shows presets 11-17, "< Back" presets 2-10. Green when
         // the active preset is on the other page, so it's never out of sight.
         strlcpy(f.text, s_page ? "< Back" : "More >", sizeof(f.text));
-        if (onOtherPage(presets::active()) && !con) {
+        if (anyOnOtherPage() && !con) {
           f.bg = presets::manual() ? 0x5B3F8C : 0x2ECC71; f.fg = presets::manual() ? 0xFFFFFF : 0x000000;
         }
       }
@@ -618,10 +622,23 @@ static void onKey(int k) {
   const Role r = roleOf(k);
   if (s_locked && !(r == R_KEYS_DOWN || r == R_KEYS_UP || r == R_ADDR || r == R_PAGE)) return;   // locked: Keys -/+, Address, More/Back
   if (r == R_PRESET) {
-    // The active preset (not Off): wait for release, so holding it can save
-    // the stage into it instead. A short press recalls it as usual.
-    if (!con && k > 0 && presetForKey(k) == presets::active()) { s_presetHoldKey = k; return; }
-    presets::recall(presetForKey(k));                               // ignored while the console is in control
+    const int n = presetForKey(k);
+    // Another preset key held down (not Off): it works as Shift, and this one is
+    // added to what's playing, or taken out if it's in. The held key then neither
+    // saves nor recalls when let go.
+    if (!con && n >= 2) {
+      for (int j = 0; j < KEYS; j++) {
+        if (j == k || !(s_keysDown & (1u << j)) || roleOf(j) != R_PRESET || presetForKey(j) < 2) continue;
+        if (s_presetHoldKey == j) { s_presetHoldKey = -1; s_presetHolding = false; }
+        if (!presets::playing(presetForKey(j))) presets::recall(presetForKey(j));
+        presets::toggle(n);
+        return;
+      }
+    }
+    // A preset that's playing (not Off): wait for release, so holding it can
+    // save the stage into it instead. A short press plays it alone.
+    if (!con && k > 0 && presets::playing(n)) { s_presetHoldKey = k; return; }
+    presets::recall(n);                                             // ignored while the console is in control
   }
   else if (r == R_LIGHTS_DOWN || r == R_LIGHTS_UP) { if (!con) presets::masterStep(r == R_LIGHTS_UP ? 1 : -1); }
   else if (r == R_KEYS_DOWN || r == R_KEYS_UP) brightnessStep(r == R_KEYS_UP ? 1 : -1);
@@ -725,7 +742,7 @@ static void deckTask(void *) {
         if (held < 400) presets::recall(presetForKey(hk));
         s_presetHoldKey = -1; s_presetHolding = false; presetAt = 0;
       }
-    }
+    } else presetAt = 0;                 // (a hold can end early: its key was used as Shift)
 
     // Polling: ask for the key report over the control channel (HID GET_REPORT, input).
     static uint32_t pollAt = 0;

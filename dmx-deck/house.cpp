@@ -577,11 +577,20 @@ String saveLook(int n, const String &csv) {
   return "";
 }
 
-void recall(int n, uint16_t fadeDs) {
-  if (!s_begun || n < 1 || n > presets::COUNT) return;
-  std::lock_guard<std::mutex> lk(mtx);
-  const Look &l = s_look[n - 1];
-  s_activeLook = n; s_master = 100;
+static Look merged(uint32_t mask) {
+  Look m = {};
+  for (int n = 1; n <= presets::COUNT; n++) {
+    if (!(mask & (1u << n))) continue;
+    const Look &l = s_look[n - 1];
+    for (int s = 0; s < LIGHTS; s++) {
+      if (l.mode[s] == On) { if (m.mode[s] != On) m.level[s] = 0; m.mode[s] = On; m.level[s] = max(m.level[s], l.level[s]); }
+      else if (l.mode[s] == Off && m.mode[s] == Leave) m.mode[s] = Off;
+    }
+  }
+  return m;
+}
+static void applyLocked(const Look &l, uint16_t fadeDs) {
+  s_master = 100;
   for (int s = 0; s < LIGHTS; s++) {
     s_scaled[s] = false;
     if (!s_dev[s].type || l.mode[s] == Leave) continue;
@@ -589,6 +598,29 @@ void recall(int n, uint16_t fadeDs) {
     want(s, on, s_dev[s].type == Dimmer ? (on ? l.level[s] : 0) : on, min<uint16_t>(fadeDs, 600));
     if (s_dev[s].type == Dimmer && on) { s_scaled[s] = true; s_base[s] = l.level[s]; }
   }
+}
+
+void recall(int n, uint16_t fadeDs) {
+  if (!s_begun || n < 1 || n > presets::COUNT) return;
+  std::lock_guard<std::mutex> lk(mtx);
+  s_activeLook = n;
+  applyLocked(s_look[n - 1], fadeDs);
+}
+
+void recallMask(uint32_t mask, uint16_t fadeDs) {
+  if (!s_begun) return;
+  std::lock_guard<std::mutex> lk(mtx);
+  s_activeLook = 0;
+  applyLocked(merged(mask), fadeDs);
+}
+
+void mergeInto(int n, uint32_t mask) {
+  if (n < 2 || n > presets::COUNT) return;
+  std::lock_guard<std::mutex> lk(mtx);
+  const Look m = merged(mask);
+  if (!memcmp(&m, &s_look[n - 1], sizeof(Look))) return;
+  s_look[n - 1] = m;
+  storeLook(n);
 }
 
 void master(int pct) {

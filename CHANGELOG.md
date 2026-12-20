@@ -2,6 +2,15 @@
 
 Updates over Wi-Fi keep all settings unless a version says otherwise.
 
+## v0.14.0
+- Combining presets. On the deck, hold a preset's key and tap others to add them
+  to what's playing, or tap a lit one to take it out; on the Lights page,
+  long-press (0.5 s). Each channel takes its highest level among them (house
+  lights: On wins, dimmers the highest). All of them show lit; a plain tap plays
+  one alone again, and Off always plays alone. Lights −/+, the power-up return and
+  the console hand-back ("back to the last preset") include the combination.
+  Holding a lit key 3 s saves the combination (house lights too) into that preset.
+
 ## v0.13.0
 - Settings: the Presets card is now **DMX**, with a **Channels** setting (1–48,
   default 16). Presets, live faders, channel names, maximums and the preset

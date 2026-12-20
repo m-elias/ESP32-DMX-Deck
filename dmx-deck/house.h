@@ -62,6 +62,10 @@ String lookJson(int n);                 // [[mode,level], ...] by slot
 // "mode:level,mode:level,..." by slot
 String saveLook(int n, const String &csv);
 void   recall(int n, uint16_t fadeDs);   // a preset was recalled (master back to 100 %)
+// Presets combined (bit n = preset n): each light On if any has it On (dimmers at
+// the highest level), else Off if any has it Off, else left as it is.
+void   recallMask(uint32_t mask, uint16_t fadeDs);
+void   mergeInto(int n, uint32_t mask);     // a combination saved into preset n: its look too
 void   master(int pct);                  // Lights −/+ moved the master
 void   activate(int n);                  // preset n is on stage without a recall (saved while previewed)
 void   bake(int n, int pct);             // preset n saved from the stage at master pct
