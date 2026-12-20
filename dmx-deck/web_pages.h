@@ -708,7 +708,7 @@ async function restoreBackup(f,ui){
       if(!r0.ok) throw 'House lights: '+r0.text;
     }
     note('Restoring settings…');
-    const s=b.settings, d={first:s.first,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks}; if(s.pwron!=null) d.pwron=s.pwron;
+    const s=b.settings, d={first:s.first,count:s.count||16,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks}; if(s.pwron!=null) d.pwron=s.pwron;   // count: 16 before v0.13
     s.names.forEach((n,i)=>d['n'+i]=n);
     let r=await post('/api/settings/dmx',d); if(!r.ok) throw r.text;
     if(s.max){ const mx={}; s.max.forEach((m,i)=>mx['m'+i]=m); r=await post('/api/settings/limits',mx); if(!r.ok) throw r.text; }
@@ -794,22 +794,25 @@ const char FADERS_JS[] PROGMEM = R"rawliteral(
 //   cols(), apply(), onLayout(fn)}. With follow (another Strips), rows/columns and size copy that one.
 // Like a physical fader: grab the round handle and slide it; touches elsewhere
 // scroll the page. Moving your finger away from the fader while dragging gives
-// 1/2, 1/4, 1/8 speed. Layout: rows (phone) or columns as 1x16 / 2x8,
-// Auto / Rows / Columns remembered per browser.
+// 1/2, 1/4, 1/8 speed. Layout: rows (phone) or columns: one row when they all fit,
+// else as few even rows as fit (16 -> 2x8, 18 -> 2x9); Auto / Rows / Columns
+// remembered per browser.
 function Strips(box,bar,onChange,follow){
-  const N=16, vals=new Array(N).fill(0), locked=new Array(N).fill(false), rows=[], faders=[], hooks=[];
+  const vals=new Array(48).fill(0), locked=new Array(48).fill(false), rows=[], faders=[], hooks=[];
   let held=-1, layout='auto';
   try{ layout=localStorage.getItem('faderLayout')||'auto'; }catch(e){}
   function apply(){
-    const w=box.clientWidth, fit16=w>=16*50+15*4, fit8=w>=8*44+7*4;
+    const N=rows.length||16, w=box.clientWidth, wide=Math.floor((w+4)/54), narrow=Math.floor((w+4)/48);
+    const one=N<=wide, perRow=one?N:Math.ceil(N/Math.ceil(N/Math.max(1,narrow))), fit8=narrow>=Math.min(8,N);
     let k=40, g=52, cols;
     if(follow){                                   // same rows/columns and size as the main faders
       cols=follow.cols(); box.className='strips '+(cols?'cols':'rows');
       const st=getComputedStyle(follow.box); k=parseFloat(st.getPropertyValue('--k'))||40; g=parseFloat(st.getPropertyValue('--g'))||52;
     } else {
       cols=layout=='cols'||(layout=='auto'&&fit8);
-      box.className='strips '+(cols?'cols'+(fit16?' c16':''):'rows');
-      if(cols){ const n=fit16?16:8, pitch=(w-(n-1)*4)/n; k=Math.max(22,Math.min(40,pitch-8)); g=Math.min(1.5*k,pitch); }
+      box.className='strips '+(cols?'cols'+(one?' c16':''):'rows');
+      box.style.setProperty('--n',perRow);
+      if(cols){ const n=perRow, pitch=(w-(n-1)*4)/n; k=Math.max(22,Math.min(40,pitch-8)); g=Math.min(1.5*k,pitch); }
       else { k=w<500?32:40; g=k+4; }
     }
     box.style.setProperty('--k',k+'px'); box.style.setProperty('--g',g+'px');
@@ -867,11 +870,15 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
   <div id="msg" class="status"></div>
   <div class="card-cols">
   <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Presets</h2>
+    <h2 style="color:#2c3e50;border-color:#ecf0f1">DMX</h2>
     <div class="form-group">
-      <label for="first">First DMX channel for presets</label>
-      <input type="number" id="first" min="1" max="497" inputmode="numeric">
-      <p class="hint" id="firstHint">Presets use this channel and the 15 after it.</p>
+      <label for="first">First DMX channel</label>
+      <input type="number" id="first" min="1" max="512" inputmode="numeric">
+    </div>
+    <div class="form-group">
+      <label for="count">Channels</label>
+      <input type="number" id="count" min="1" max="48" inputmode="numeric">
+      <p class="hint" id="firstHint">How many channels the presets and faders control.</p>
     </div>
     <div class="form-group">
       <label for="mstep">Lights −/+ step (%)</label>
@@ -1070,18 +1077,21 @@ function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'s
 let saved=null;          // settings as last saved on the device
 function show(s){
   saved=s;
-  $('first').value=s.first; $('fade').value=s.fade;
+  $('first').value=s.first; $('count').value=s.count; $('fade').value=s.fade;
+  chHint(s);
   $('fast').value=s.fast; $('slow').value=s.slow; $('mstep').value=s.mstep;
   $('hback').value=s.hback; $('blinks').value=s.blinks; $('pwron').value=s.pwron;
-  $('names').innerHTML=s.names.map((n,i)=>`<div class="form-group"><label for="n${i}">Ch ${i+1} <small>(DMX ${s.first+i})</small></label>`+
+  $('names').innerHTML=s.names.slice(0,s.count).map((n,i)=>`<div class="form-group"><label for="n${i}">Ch ${i+1} <small>(DMX ${s.first+i})</small></label>`+
     `<input type="text" id="n${i}" maxlength="12" autocomplete="off"></div>`).join('');
-  s.names.forEach((n,i)=>$('n'+i).value=n);
+  s.names.slice(0,s.count).forEach((n,i)=>$('n'+i).value=n);
   showMax(s);
 }
 async function load(){ try{ show(await (await fetch('/api/settings/dmx')).json()); }catch(e){} }
 // Presets, Fades and Console hand-off save themselves a moment after a change.
 // Channel names keep their own Save button (several fields, typed together).
-const AUTO=['first','mstep','fade','fast','slow','hback','blinks','pwron'];
+const AUTO=['first','count','mstep','fade','fast','slow','hback','blinks','pwron'];
+function chHint(s){ $('firstHint').textContent='Presets and faders use DMX '+s.first+(s.count>1?'–'+(s.first+s.count-1):'')+
+  ' ('+s.count+' channel'+(s.count>1?'s':'')+'). Changing the number only shows or hides channels: presets keep their levels.'; }
 let autoT=null;
 function autoNote(t,ok){
   document.querySelectorAll('.autonote').forEach(n=>{ n.textContent=t; n.style.color=ok?'':'#ff8a80'; });
@@ -1091,13 +1101,14 @@ function autoSave(){
   clearTimeout(autoT);
   autoT=setTimeout(async()=>{
     if(!saved||AUTO.some(id=>$(id).value==='')) return;
-    const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
+    const d={first:$('first').value,count:$('count').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
              hback:$('hback').value,blinks:$('blinks').value,pwron:$('pwron').value};
     saved.names.forEach((n,i)=>d['n'+i]=n);          // names: as saved, not unsaved edits
     try{
       const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
       if(!r.ok){ autoNote(await r.text(),false); return; }
-      saved=await r.json();
+      const was=saved.count; saved=await r.json(); chHint(saved);
+      if(saved.count!=was){ show(saved); }           // channels shown or hidden: redraw names and maximums
       saved.names.forEach((n,i)=>{ const l=document.querySelector('label[for=n'+i+'] small'); if(l) l.textContent='(DMX '+(saved.first+i)+')'; });
       autoNote('Saved.',true);
     }catch(e){ autoNote('Not saved: no answer from the device.',false); }
@@ -1105,9 +1116,9 @@ function autoSave(){
 }
 AUTO.forEach(id=>{ $(id).addEventListener('change',autoSave); $(id).addEventListener('input',autoSave); });
 async function save(){
-  const d={first:$('first').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
+  const d={first:$('first').value,count:$('count').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
            hback:$('hback').value,blinks:$('blinks').value,pwron:$('pwron').value};
-  for(let i=0;i<16;i++) d['n'+i]=$('n'+i).value;
+  for(let i=0;i<saved.count;i++) d['n'+i]=$('n'+i).value;
   const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});
   if(!r.ok){ msg(await r.text(),false); return; }
   show(await r.json()); msg('Channel names saved.',true);
@@ -1203,24 +1214,24 @@ function typeAccent(){
 // ---- channel maximums ----
 function showMax(s){
   if(document.querySelector('#maxcard :focus')) return;
-  $('maxes').innerHTML=s.max.map((m,i)=>`<div class="form-group"><label for="mx${i}">${s.names[i]?s.names[i].replace(/</g,'&lt;'):'Ch '+(i+1)}</label>`+
+  $('maxes').innerHTML=s.max.slice(0,s.count).map((m,i)=>`<div class="form-group"><label for="mx${i}">${s.names[i]?s.names[i].replace(/</g,'&lt;'):'Ch '+(i+1)}</label>`+
     `<input type="number" class="stepped" id="mx${i}" min="10" max="100" step="5" inputmode="numeric" value="${m}"></div>`).join('');
-  for(let i=0;i<16;i++){ $('mx'+i).addEventListener('input',saveMax); $('mx'+i).addEventListener('change',saveMax); }
+  for(let i=0;i<s.count;i++){ $('mx'+i).addEventListener('input',saveMax); $('mx'+i).addEventListener('change',saveMax); }
 }
 function setAllMax(){
   const v=+$('mxAll').value;
   if(!(v>=10&&v<=100)){ $('maxNote').textContent='Use 10 to 100.'; return; }
-  for(let i=0;i<16;i++) $('mx'+i).value=v;
+  for(let i=0;i<saved.count;i++) $('mx'+i).value=v;
   saveMax();
 }
 let maxT=null;
 function saveMax(){
   clearTimeout(maxT);
   maxT=setTimeout(async()=>{
-    const d={}; for(let i=0;i<16;i++){ const v=$('mx'+i).value; if(v==='') return; d['m'+i]=v; }
+    const d={}; for(let i=0;i<saved.count;i++){ const v=$('mx'+i).value; if(v==='') return; d['m'+i]=v; }
     try{ const r=await fetch('/api/settings/limits',{method:'POST',body:new URLSearchParams(d)});
       if(!r.ok){ $('maxNote').textContent=await r.text(); return; }
-      (await r.json()).forEach((m,i)=>{ if(document.activeElement!==$('mx'+i)) $('mx'+i).value=m; });
+      (await r.json()).slice(0,saved.count).forEach((m,i)=>{ if(document.activeElement!==$('mx'+i)) $('mx'+i).value=m; });
       $('maxNote').textContent='Saved.'; setTimeout(()=>$('maxNote').textContent='',2500);
     }catch(e){ $('maxNote').textContent='Not saved: no answer from the device.'; }
   },700);
@@ -1398,7 +1409,7 @@ const strips=Strips($('faders'),$('layout'),(i,v)=>{
   if($('prev').checked) pending[data.settings.first+i]=v;
 });
 let built='';
-function labels(){ return data.settings.names.map((nm,i)=>({ch:data.settings.first+i,name:nm})); }
+function labels(){ return data.settings.names.slice(0,data.settings.count||16).map((nm,i)=>({ch:data.settings.first+i,name:nm})); }
 function lockedOut(){ return data.locked&&data.role!='admin'; }
 function canEdit(){ return data.presets.some(s=>s.edit||s.hedit)&&!lockedOut(); }
 const offOnly=()=>ed&&ed.n==1;   // Off: only its house lights can be edited
@@ -1568,7 +1579,7 @@ function renderFaders(){
     $('fTitle').textContent='Editing: '+data.presets[ed.n-1].name;
     $('fHint').textContent=offOnly()?'Off keeps every channel at 0: only what it does to the house lights can be changed (below).':
       $('prev').checked?'Preview is on: the lights follow these faders.':'The stage doesn\'t change while you edit. Save keeps the changes; Revert goes back to the saved preset.';
-    for(let i=0;i<16;i++) strips.lock(i,offOnly());
+    for(let i=0;i<data.settings.count;i++) strips.lock(i,offOnly());
     [$('name').closest('.row'),$('fadeT').closest('.form-group'),$('copyFrom').parentElement].forEach(x=>x.style.display=offOnly()?'none':'');
     if(offOnly()) $('opRow').style.display='none';
     $('faders').style.display=$('layout').style.display=offOnly()?'none':'';
@@ -1578,7 +1589,7 @@ function renderFaders(){
       lo?'Locked: the faders show the stage but can\'t be moved.':
       data.manual?'Changed by hand since the last preset. Recalling a preset fades over it.':
       'What\'s on stage now. Moving a fader changes the light straight away.';
-    for(let i=0;i<16;i++) strips.lock(i,con||lo);
+    for(let i=0;i<data.settings.count;i++) strips.lock(i,con||lo);
     $('faders').style.display=$('layout').style.display='';
   }
   checkDirty();

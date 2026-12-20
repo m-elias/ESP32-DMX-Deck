@@ -2,6 +2,15 @@
 
 Updates over Wi-Fi keep all settings unless a version says otherwise.
 
+## v0.13.0
+- Settings: the Presets card is now **DMX**, with a **Channels** setting (1–48,
+  default 16). Presets, live faders, channel names, maximums and the preset
+  editor follow it. Every preset keeps all 48 levels, so changing the number only
+  shows or hides channels (hidden ones send 0). Presets, names and maximums from
+  earlier versions carry over; backups include the count (older ones restore as 16).
+- Faders in Columns: one row when they all fit, else even rows (16 → 2 × 8,
+  18 → 2 × 9).
+
 ## v0.12.0
 - 17 presets instead of 8, on two deck pages. Page 1: Off and presets 2–10, with
   Lights −/+, Fade, Lock and **More >** along the bottom. Page 2: Off, presets
