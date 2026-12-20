@@ -1,8 +1,10 @@
 // ESP32-DMX-Deck — presets and DMX channel settings
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// 17 presets of 16 channel levels (two deck pages: Off + 2-10, Off + 11-17). Preset 1 is Off (all zero, fixed).
-// Presets use 16 consecutive DMX channels from the "first channel" setting.
+// 17 presets (two deck pages: Off + 2-10, Off + 11-17). Preset 1 is Off (all zero, fixed).
+// Presets and the live faders use channels() consecutive DMX channels (1-48, default 16)
+// from the "first channel" setting. Each preset stores all 48 levels, so changing the
+// number of channels only shows or hides them (hidden channels send 0).
 // Recall crossfades from the current levels to the preset over its fade time
 // (Fade key: Fast / Normal / Slow). Master scales the whole stage and resets
 // to 100% on a preset change.
@@ -13,7 +15,8 @@
 namespace presets {
 
 constexpr int COUNT    = 17;
-constexpr int CHANNELS = 16;
+constexpr int CHANNELS = 48;           // most channels (array size); channels() is how many are used
+constexpr int CHANNELS_DEFAULT = 16;
 constexpr int PRESET_NAME_MAX = 14;      // fits 2 lines on a 72 px deck key
 constexpr int CHNAME_MAX = 12;
 constexpr uint16_t FADE_DEFAULT = 0xFFFF;   // preset uses the default fade time
@@ -49,7 +52,7 @@ String undo(auth::Role role, const char *where);
 // Deck: holding the just-saved key again within 30 s with nothing changed undoes.
 bool   undoByHold(int n);
 bool   undoReady(int n);          // holding preset n now would undo (for the key text)
-// A live fader on the web page (channel index 0-15, output level 0-255).
+// A live fader on the web page (channel index 0..channels()-1, output level 0-255).
 void liveSet(int i, uint8_t v);
 bool manual();                    // the stage was changed by hand since the last recall
 bool atMax();                     // Brighter can't go further (every lit channel is at full)
@@ -74,16 +77,20 @@ bool held();                      // showing the console's held look (no preset 
 int  blinks();                    // deck/web key blinks at hand-back (0-3)
 
 // DMX settings
-int    firstChannel();            // presets use firstChannel() .. +15
-String channelName(int i);        // i = 0..15, "" = unnamed
+int    firstChannel();            // presets use firstChannel() .. +channels()-1
+int    channels();                // channels in use (1-48)
+String channelName(int i);        // i = 0..CHANNELS-1, "" = unnamed
 uint16_t defaultFadeDs();
 uint16_t fastDs();
 uint16_t slowDs();
-String saveSettings(int first, const String names[CHANNELS], uint16_t defaultFadeDs);
+// count: channels in use (1-48). names: all CHANNELS (callers pass the current ones
+// for any they don't change).
+String saveSettings(int first, int count, const String names[CHANNELS], uint16_t defaultFadeDs);
 // Per-channel maximum output (10-100 %): nothing on that channel goes higher,
 // whatever the preset, live fader or Lights + says.
 String saveLimits(const uint8_t pct[CHANNELS]);
 String limitsJson();
+int    maxPct(int i);             // channel i's maximum (%)
 String saveFadeSettings(uint16_t fastDs, uint16_t slowDs, int masterStep);
 String saveConsoleSettings(int handback, int blinks, int powerOn = -1);
 

@@ -34,7 +34,8 @@ static std::atomic<bool> s_resetAllowed{false};
 static std::atomic<bool> s_locked{false};
 static std::atomic<bool> s_lockHolding{false};
 static std::atomic<bool> s_redrawAll{false};
-// Active preset key held: 2 s saves the stage (master included) into the preset.
+// Active preset key held: SAVE_HOLD_MS (3 s) saves the stage (master included) into the preset.
+static constexpr uint32_t SAVE_HOLD_MS = 3000;
 static std::atomic<int>  s_presetHoldKey{-1};       // key being held (its recall waits for release)
 static std::atomic<bool> s_presetHolding{false};    // held long enough to show "Hold"
 static std::atomic<int>  s_savedKey{-1};
@@ -700,9 +701,9 @@ static void deckTask(void *) {
     } else lockAt = 0;
     s_lockHolding = lockAt && !lockDone;
 
-    // Active preset key: short press = recall again; held 2 s = save what's on
+    // Active preset key: short press = recall again; held 3 s = save what's on
     // stage (master and any live changes) into it, with master back to 100 %
-    // (or undo the save just made); let go between 0.4 and 2 s = nothing.
+    // (or undo the save just made); let go between 0.4 and 3 s = nothing.
     static uint32_t presetAt = 0;
     const int hk = s_presetHoldKey;
     if (hk >= 0) {
@@ -710,7 +711,7 @@ static void deckTask(void *) {
       const bool down = s_keysDown & (1u << hk);
       const uint32_t held = millis() - presetAt;
       s_presetHolding = down && held >= 400;
-      if (down && held >= 2000) {
+      if (down && held >= SAVE_HOLD_MS) {
         if (dmx::mode() != dmx::Mode::Console && !s_locked) {
           if (presets::undoByHold(presetForKey(hk))) { s_undoneKey = hk; s_savedKey = -1; }
           else { presets::saveFromStage(presetForKey(hk), "on the deck"); s_undoneKey = -1; s_savedKey = hk; }

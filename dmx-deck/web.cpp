@@ -207,7 +207,7 @@ static String dmxJson() {
   j += ",\"stage\":[";
   // In Console mode "on stage" is what the console is sending.
   const bool con = dmx::mode() == dmx::Mode::Console;
-  for (int i = 0; i < presets::CHANNELS; i++) {
+  for (int i = 0; i < presets::channels(); i++) {
     if (i) j += ',';
     j += String(con ? dmx::inputLevel(presets::firstChannel() + i) : dmx::get(presets::firstChannel() + i));
   }
@@ -252,7 +252,7 @@ static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type
     else {                                                          // "<channel>=<level>"
       const int ch = atoi(buf), v = constrain(atoi(eq + 1), 0, 255);
       const int i = ch - presets::firstChannel();
-      if (i >= 0 && i < presets::CHANNELS) {                         // a preset channel: live fader
+      if (i >= 0 && i < presets::channels()) {                       // a preset channel: live fader
         if (deck::locked() && !admin) return;
         presets::liveSet(i, (uint8_t)v);
       } else dmx::set(ch, (uint8_t)v);
@@ -310,8 +310,10 @@ static void addAppearanceRoutes() {
     r->send(res);
   });
   server.on("/api/settings/limits", HTTP_POST, [](AsyncWebServerRequest *r) {
+    // Channels not sent (hidden ones) keep their maximum.
     uint8_t mx[presets::CHANNELS];
-    for (int i = 0; i < presets::CHANNELS; i++) mx[i] = (uint8_t)constrain(intArg(r, ("m" + String(i)).c_str(), 100), 0, 255);
+    for (int i = 0; i < presets::CHANNELS; i++)
+      mx[i] = (uint8_t)constrain(intArg(r, ("m" + String(i)).c_str(), presets::maxPct(i)), 0, 255);
     const String err = presets::saveLimits(mx);
     if (err.length()) { r->send(400, "text/plain", err); return; }
     sendJson(r, presets::limitsJson());
@@ -521,7 +523,9 @@ static void addPresetRoutes() {
   });
   server.on("/api/presets/save", HTTP_POST, [](AsyncWebServerRequest *r) {
     if (deck::locked() && auth::roleOf(r) != auth::Role::Admin) { r->send(423, "text/plain", "The deck is locked."); return; }
+    // Levels for the channels sent; the rest (hidden channels) keep what the preset has.
     uint16_t lv[presets::CHANNELS] = {0};
+    { const int n = intArg(r, "n", 0); if (n >= 1 && n <= presets::COUNT) memcpy(lv, presets::get(n).level, sizeof(lv)); }
     String csv = formArg(r, "levels");
     for (int i = 0, from = 0; i < presets::CHANNELS && from <= (int)csv.length(); i++) {
       int c = csv.indexOf(',', from);
@@ -560,10 +564,15 @@ static void addPresetRoutes() {
   });
   server.on("/api/settings/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, presets::settingsJson()); });
   server.on("/api/settings/dmx", HTTP_POST, [](AsyncWebServerRequest *r) {
+    // Names not sent (hidden channels) stay as they are; "count" missing = unchanged.
     String names[presets::CHANNELS];
-    for (int i = 0; i < presets::CHANNELS; i++) names[i] = formArg(r, ("n" + String(i)).c_str());
+    for (int i = 0; i < presets::CHANNELS; i++) {
+      const String k = "n" + String(i);
+      names[i] = r->hasParam(k, true) ? formArg(r, k.c_str()) : presets::channelName(i);
+    }
     String fade = formArg(r, "fade");
-    String e = presets::saveSettings(intArg(r, "first", 1), names, (uint16_t)lroundf(fade.toFloat() * 10));
+    String e = presets::saveSettings(intArg(r, "first", 1), intArg(r, "count", presets::channels()), names,
+                                     (uint16_t)lroundf(fade.toFloat() * 10));
     if (e.isEmpty() && formArg(r, "hback").length())
       e = presets::saveConsoleSettings(intArg(r, "hback", 0), intArg(r, "blinks", 2),
                                         formArg(r, "pwron").length() ? intArg(r, "pwron", 1) : -1);

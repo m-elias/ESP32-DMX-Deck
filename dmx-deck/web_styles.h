@@ -370,8 +370,7 @@ input[type="range"]::-moz-range-thumb { width:40px; height:40px; border:0; backg
 .strips.rows .fader::before { left:0; right:0; top:calc(50% - 4px); height:8px; }
 .strips.rows .fader .fill { left:0; top:calc(50% - 4px); height:8px; width:calc(var(--k) / 2 + (100% - var(--k)) * var(--f)); }
 .strips.rows .fader .knob { top:2px; left:calc((100% - var(--k)) * var(--f)); }
-.strips.cols { display:grid; grid-template-columns:repeat(8, minmax(0, 1fr)); gap:14px 4px; }  /* 2 rows of 8 */
-.strips.cols.c16 { grid-template-columns:repeat(16, minmax(0, 1fr)); }                       /* 1 row of 16 */
+.strips.cols { display:grid; grid-template-columns:repeat(var(--n, 8), minmax(0, 1fr)); gap:14px 4px; }  /* --n per row */
 .strips.cols .strip { display:flex; flex-direction:column; align-items:center; gap:6px; font-size:.85em; min-width:0; }
 .strips.cols .strip .lbl { width:100%; text-align:center; font-size:clamp(.7em, calc(var(--k) / 3.2), 1em); }
 .strips.cols .strip .lbl .nm { height:2.3em; }                             /* same height so faders line up */

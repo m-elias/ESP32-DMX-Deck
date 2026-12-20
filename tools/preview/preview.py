@@ -14,12 +14,14 @@ SHOTS = HERE / "shots"
 MODE = os.environ.get("MODE", "presets")
 ROLE = os.environ.get("ROLE", "admin")
 
-NAMES = ["Stage 1L", "Stage 2L", "Pulpit 3L", "Stage 4L", "Stage 5L", "Rear L", "Ceiling N", "Ceiling NE",
-         "Ceiling SE", "Ceiling S", "Stage 1R", "Stage 2R", "Pulpit 3R", "Stage 4R", "Stage 5R", "Rear R"]
-LEVELS = [216, 156, 139, 98, 76, 58, 38, 15, 0, 41, 66, 105, 144, 166, 202, 228]
-RAW = [259, 187, 167, 118, 91, 70, 46, 18, 0, 49, 79, 126, 173, 199, 242, 274]   # stage at 120 %
-SETTINGS = {"first": 1, "fade": 1.5, "fast": 0.5, "slow": 4.0, "mstep": 10, "hback": 0, "blinks": 2,
-            "max": [100]*6 + [90, 90] + [100]*8, "names": NAMES}
+CH = int(os.environ.get("CH", "16"))      # channels in use (1-48)
+NAMES = (["Stage 1L", "Stage 2L", "Pulpit 3L", "Stage 4L", "Stage 5L", "Rear L", "Ceiling N", "Ceiling NE",
+         "Ceiling SE", "Ceiling S", "Stage 1R", "Stage 2R", "Pulpit 3R", "Stage 4R", "Stage 5R", "Rear R",
+         "Track L", "Track R"] + [""] * 30)[:48]
+LEVELS = ([216, 156, 139, 98, 76, 58, 38, 15, 0, 41, 66, 105, 144, 166, 202, 228] * 3)[:CH]
+RAW = ([259, 187, 167, 118, 91, 70, 46, 18, 0, 49, 79, 126, 173, 199, 242, 274] * 3)[:CH]   # stage at 120 %
+SETTINGS = {"first": 1, "count": CH, "pwron": 1, "maxCount": 48, "fade": 1.5, "fast": 0.5, "slow": 4.0, "mstep": 10, "hback": 0, "blinks": 2,
+            "max": ([100]*6 + [90, 90] + [100]*40)[:48], "names": NAMES}
 # House lights: 2 dimmers and 7 switches (slots as the device numbers them)
 HDEV = [{"s": 0, "name": "Track Left", "node": "feit-dimmer-1", "type": "dimmer", "min": 31},
         {"s": 1, "name": "Track Right", "node": "feit-dimmer-2", "type": "dimmer", "min": 31}] + \
@@ -30,7 +32,7 @@ HLOOK = [[2, 178], [1, 0], [2, 0], [0, 0], [2, 0], [2, 0], [2, 0], [2, 0], [1, 0
 PRESET_NAMES = ["Off", "Sunday band", "Full Stage", "Pulpit only", "Pulpit w/ceil", "Preset 6", "Preset 7", "Preset 8",
                 "Preset 9", "Preset 10", "Choir", "Narrator", "Manger", "Angels", "Shep-\nherds", "Candle\nlight", "Finale"]
 PAGE = int(os.environ.get("PAGE", "0"))   # preset page shown on the deck (0: 2-10, 1: 11-17)
-PRESETS = [{"n": i + 1, "name": nm, "levels": [0] * 16 if i == 0 else (RAW if i == 2 else LEVELS), "fade": None,
+PRESETS = [{"n": i + 1, "name": nm, "levels": [0] * CH if i == 0 else (RAW if i == 2 else LEVELS), "fade": None,
            "op": i >= 2, "edit": i > 0 and (ROLE == "admin" or i >= 2),
             "house": HLOOK if i == 2 else [[0, 0]] * 16, **({"hedit": True} if i == 0 and ROLE == "admin" else {})} for i, nm in enumerate(PRESET_NAMES)]
 

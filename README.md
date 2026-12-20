@@ -135,7 +135,7 @@ page stays until switched; the key turns green when the active preset is on the
 other page.
 
 - **Presets:** recall with the preset's fade (the active one is green). Preset 1 is Off.
-  Hold the active preset's key 2 s to save what's on stage into it (brightness
+  Hold the active preset's key 3 s to save what's on stage into it (brightness
   included); brightness goes back to 100 % with no visible change.
   Within 30 s, with nothing changed on stage, holding it again undoes that save
   ("Hold to undo"); the Lights page has "Undo save" until the next save.
@@ -157,12 +157,13 @@ other page.
   the preset keys and the Lights page.
 - When the console stops sending, the deck blinks its backlight as it takes over.
 
-**Settings** (admin): presets' first DMX channel, fades, power-up (last preset or Off), console hand-off,
+**Settings** (admin): DMX (first channel, number of channels 1–48, default 16;
+changing it only shows or hides channels, presets keep their levels), fades, power-up (last preset or Off), console hand-off,
 channel names, house lights, accent colour, Stream Deck brightness limit, factory reset.
 
 **Lights page:** the deck's 15 keys, live faders and the preset editor.
 **Edit a preset**, then tap its key (use **More ▸** first for presets 11–17).
-The editor has name, fade, the 16 levels, house lights, **Copy from stage**
+The editor has name, fade, the channel levels, house lights, **Copy from stage**
 and **Copy … from** another preset (levels and house lights). While choosing
 a preset, the other function keys are dimmed and do nothing.
 Admins get a tab bar: Lights, Settings, Network, Update / Backup, Users, Diagnostics
