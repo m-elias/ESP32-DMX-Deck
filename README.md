@@ -135,7 +135,7 @@ page stays until switched; the key turns green when the active preset is on the
 other page.
 
 - **Presets:** recall with the preset's fade (the active one is green). Preset 1 is Off.
-  Hold the active preset's key 2 s to save what's on stage into it (brightness
+  Hold the active preset's key 3 s to save what's on stage into it (brightness
   included); brightness goes back to 100 % with no visible change.
   Within 30 s, with nothing changed on stage, holding it again undoes that save
   ("Hold to undo"); the Lights page has "Undo save" until the next save.

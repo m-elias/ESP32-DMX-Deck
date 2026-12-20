@@ -8,6 +8,8 @@ Updates over Wi-Fi keep all settings unless a version says otherwise.
   editor follow it. Every preset keeps all 48 levels, so changing the number only
   shows or hides channels (hidden ones send 0). Presets, names and maximums from
   earlier versions carry over; backups include the count (older ones restore as 16).
+- Deck: holding the active preset's key now saves after **3 s** (was 2 s), so a
+  long press is less likely to save by accident. Lock stays at 2 s.
 - Faders in Columns: one row when they all fit, else even rows (16 → 2 × 8,
   18 → 2 × 9).
 
