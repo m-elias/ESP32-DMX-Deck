@@ -1565,7 +1565,7 @@ function pickEnd(quiet){ if(!picking) return; picking=false; if(!quiet) render()
 async function saveInto(n){
   const s=data.presets[n-1];
   if(!confirm('Save the faders into "'+s.name+'"? Its saved levels are replaced; name and fade stay.')) return;
-  const d={n,name:s.name,levels:(data.raw||data.stage).join(','),fade:s.fade==null?'':s.fade};
+  const d={n,name:s.name,levels:(data.raw||data.stage).join(','),fade:s.fade==null?'':s.fade,stage:'1'};
   if(data.role=='admin') d.op=s.op?'1':'0';
   if(n==data.active) d.activate='1';
   const r=await post('/api/presets/save',d);

@@ -544,6 +544,9 @@ static void addPresetRoutes() {
     } else e = presets::save(intArg(r, "n", 0), formArg(r, "name"), lv, fadeDs,
                              op.isEmpty() ? -1 : (op == "1"), auth::roleOf(r));
     if (e.isEmpty() && r->hasParam("house", true)) e = house::saveLook(intArg(r, "n", 0), formArg(r, "house"));
+    // "Save faders to a preset" while presets are combined: the combination's house
+    // lights go in too (as holding a lit key on the deck does).
+    if (e.isEmpty() && formArg(r, "stage") == "1" && presets::combined()) house::mergeInto(intArg(r, "n", 0), presets::combo());
     // Saved while previewed on stage: the stage now shows this preset.
     if (e.isEmpty() && formArg(r, "activate") == "1") presets::setActive(intArg(r, "n", 0));
     if (e.length()) r->send(400, "text/plain", e); else sendJson(r, presets::json(auth::roleOf(r)));
