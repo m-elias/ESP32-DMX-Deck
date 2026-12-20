@@ -28,8 +28,8 @@ HDEV = [{"s": 0, "name": "Track Left", "node": "feit-dimmer-1", "type": "dimmer"
 HS = [[0, 1, 1, 178], [1, 1, 1, 115], [2, 1, 1, 0], [3, 1, 0, 0], [4, 1, 1, 0], [5, 1, 1, 0], [6, 1, 1, 0], [7, 1, 1, 0], [8, 0, 0, 0]]
 HLOOK = [[2, 178], [1, 0], [2, 0], [0, 0], [2, 0], [2, 0], [2, 0], [2, 0], [1, 0]] + [[0, 0]] * 7
 PRESET_NAMES = ["Off", "Sunday band", "Full Stage", "Pulpit only", "Pulpit w/ceil", "Preset 6", "Preset 7", "Preset 8",
-                "Choir", "Narrator", "Manger", "Angels", "Shep-\nherds", "Candle\nlight", "Finale"]
-PAGE = int(os.environ.get("PAGE", "0"))   # preset page shown on the deck (0: 2-8, 1: 9-15)
+                "Preset 9", "Preset 10", "Choir", "Narrator", "Manger", "Angels", "Shep-\nherds", "Candle\nlight", "Finale"]
+PAGE = int(os.environ.get("PAGE", "0"))   # preset page shown on the deck (0: 2-10, 1: 11-17)
 PRESETS = [{"n": i + 1, "name": nm, "levels": [0] * 16 if i == 0 else (RAW if i == 2 else LEVELS), "fade": None,
            "op": i >= 2, "edit": i > 0 and (ROLE == "admin" or i >= 2),
             "house": HLOOK if i == 2 else [[0, 0]] * 16, **({"hedit": True} if i == 0 and ROLE == "admin" else {})} for i, nm in enumerate(PRESET_NAMES)]
@@ -40,16 +40,19 @@ LOCKED = os.environ.get("LOCKED") == "1"
 # The deck's key faces, as the device sends them (text, background, text colour).
 def faces():
     f = []
-    for k in range(8):
-        n = 1 if k == 0 else (8 + k if PAGE else 1 + k)
-        nm = PRESET_NAMES[n - 1]
-        if CONSOLE or LOCKED: f.append([nm, "#101010", "#5a5a5a"])
-        elif n == 3: f.append([nm, "#2ecc71", "#000000"])
-        else: f.append([nm, "#000000", "#ffffff"])
     dim = "#4a4f57" if CONSOLE or LOCKED else "#ffffff"
+    def preset(n):
+        nm = PRESET_NAMES[n - 1]
+        if CONSOLE or LOCKED: return [nm, "#101010", "#5a5a5a"]
+        if n == 3: return [nm, "#2ecc71", "#000000"]
+        return [nm, "#000000", "#ffffff"]
+    if PAGE:
+        f = [preset(1)] + [preset(10 + k) for k in range(1, 8)] + [["Keys -\n50%", "#1f2a38", "#ffffff"], ["Keys +\n50%", "#1f2a38", "#ffffff"]]
+    else:
+        f = [preset(n) for n in range(1, 11)]
     f += [["Lights -\n(120%)", "#1f2a38", dim], ["Lights +\n(120%)", "#1f2a38", dim],
-          ["Keys -\n50%", "#1f2a38", "#ffffff"], ["Keys +\n50%", "#1f2a38", "#ffffff"],
-          ["Fade\nPreset", "#1f2a38", dim], ["Locked", "#9c2a1e", "#ffffff"] if LOCKED else ["Lock", "#1f2a38", "#ffffff"],
+          ["Fade\nPreset", "#1f2a38", dim],
+          ["dmx-deck\n.local", "#1f2a38", "#ffffff"] if PAGE else (["Locked", "#9c2a1e", "#ffffff"] if LOCKED else ["Lock", "#1f2a38", "#ffffff"]),
           ["< Back", "#2ecc71", "#000000"] if PAGE and not CONSOLE else ["< Back" if PAGE else "More >", "#1f2a38", "#ffffff"]]
     return f
 

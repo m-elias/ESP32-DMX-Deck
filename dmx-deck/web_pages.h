@@ -1404,10 +1404,11 @@ function canEdit(){ return data.presets.some(s=>s.edit||s.hedit)&&!lockedOut(); 
 const offOnly=()=>ed&&ed.n==1;   // Off: only its house lights can be edited
 
 // ---- the deck ----
-const LAYOUT=['s1','s2','s3','s4','s5','s6','s7','s8','m-','m+','b-','b+','fade','lock','ip'];
-const OTHER={'m-':'Lights −','m+':'Lights +','b-':'Keys −','b+':'Keys +','fade':'Fade','lock':'Lock','ip':'More ▸'};
-// Preset pages (as the deck): key 1 is Off; keys 2-8 show presets 2-8 or 9-15.
-const keyPreset=i=>i==0?1:(data.page?8+i:1+i);
+// Two pages, as the deck: page 1 Off + presets 2-10; page 2 Off + 11-17 and Keys −/+.
+const LAYOUTS=[['s1','s2','s3','s4','s5','s6','s7','s8','s9','s10','m-','m+','fade','lock','ip'],
+               ['s1','s2','s3','s4','s5','s6','s7','s8','b-','b+','m-','m+','fade','addr','ip']];
+const OTHER={'m-':'Lights −','m+':'Lights +','b-':'Keys −','b+':'Keys +','fade':'Fade','lock':'Lock','addr':'Address','ip':'More ▸'};
+const keyPreset=i=>i==0?1:(data.page?10+i:1+i);
 // Every key shows exactly what the deck shows: the device sends each key's
 // text and colours (data.faces), the same ones it draws on the real keys.
 function face(i,k){
@@ -1452,7 +1453,7 @@ function render(){
   const choosing=mode=='edit'||picking;
   $('list').className='deck'+(choosing?' editing':'')+(con&&!choosing?' console':'');
   $('deckCard').classList.toggle('edit-mode',choosing);
-  setKeys(LAYOUT.map((k,i)=>{
+  setKeys(LAYOUTS[data.page?1:0].map((k,i)=>{
     const fc=face(i,k);
     if(lo&&(k[0]=='s'||k=='m-'||k=='m+'||k=='fade'))
       fc.style=k[0]=='s'?'background:#101010;color:#5a5a5a;border-color:#2a2f36':'background:#1f2a38;color:#4a4f57;border-color:#1f2a38';
@@ -1462,6 +1463,10 @@ function render(){
       const cls=['dkey',choosing?(ok?'can':'no'):'',mode=='edit'&&ed&&ed.n==s.n?'cur':''].join(' ');
       const title=choosing?(ok?(picking?'Save here':s.edit?'Edit':'House lights only'):s.n==1?'Fixed':'Admin only'):'Recall';
       return `<button class="${cls}" style="${choosing?'':fc.style}" onclick="keyTap(${s.n})" title="${title}">${esc(s.name)}</button>`;
+    }
+    if(k=='addr'){   // page 2: the device's address (name.local, or the hotspot), as plain lines
+      const f=data.faces&&data.faces[i], t=f?f[0]:OTHER[k];
+      return `<button class="dkey other addrk" style="${fc.style}" disabled title="This device's address">${t.split('\n').map(x=>'<span>'+esc(x)+'</span>').join('')}</button>`;
     }
     if(k=='ip') return `<button class="dkey fn page" style="${fc.style}" onclick="pageKey()" title="Other preset page">${fc.html}</button>`;
     if(k=='m-'||k=='m+') return `<button class="dkey fn" style="${fc.style}" onclick="fnKey('m=${k=='m+'?1:-1}')">${fc.html}</button>`;

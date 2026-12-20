@@ -34,8 +34,9 @@ struct Face {
 };
 Face faceFor(int key, bool web = false);   // web: without the deck-only approval / reset messages
 String facesJson();             // all 15, for the web pages
-// Preset pages: key 0 is Off; keys 1-7 show presets 2-8 (page 0) or 9-15 (page 1).
-// The Status key (and its web copy) switches pages; a waiting sign-in comes first.
+// Preset pages. Page 1: Off + presets 2-10 on the top two rows. Page 2: Off +
+// presets 11-17, then Keys -/+. Bottom row on both: Lights -/+, Fade, Lock, More/Back
+// (the last key and its web copy switch pages; a waiting sign-in comes first).
 int  page();
 void togglePage();
 int  presetForKey(int k);
