@@ -56,7 +56,12 @@ bool   undoReady(int n);          // holding preset n now would undo (for the ke
 void liveSet(int i, uint8_t v);
 bool manual();                    // the stage was changed by hand since the last recall
 bool atMax();                     // Brighter can't go further (every lit channel is at full)
-int  active();                    // last recalled preset, 0 = none
+int  active();                    // last recalled or added preset (leads a combination), 0 = none
+// Combining: several presets at once, each channel at its highest level among them.
+void toggle(int n);               // add n to what's playing, or take it out (Off: plays alone)
+bool playing(int n);              // n is part of what's playing
+bool combined();                  // more than one preset playing
+uint32_t combo();                 // bit n = preset n playing
 void setActive(int n);            // e.g. a preset saved while previewed on stage
 uint32_t version();               // changes whenever a preset or setting is saved
 

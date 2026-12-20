@@ -12,7 +12,9 @@ namespace presets {
 static Preferences prefs;
 static std::mutex  mtx;
 static Preset       s_preset[COUNT];
-static int         s_active = 0;
+static int         s_active = 0;           // the preset last recalled or added (lead of a combination)
+static uint32_t    s_combo = 0;            // presets playing: bit n = preset n (2+ bits = combined)
+static inline uint32_t pbit(int n) { return 1u << n; }
 static volatile uint32_t s_version = 1;
 static int         s_first = 1;
 static volatile int s_count = CHANNELS_DEFAULT;   // channels in use (the rest are stored, not sent)
@@ -23,8 +25,10 @@ static int         s_masterStep = 10;       // %
 static int         s_handback = 0, s_blinks = 2;
 static volatile bool s_held = false;
 static int         s_lastPreset = 1;           // last preset recalled before the console took over
+static uint32_t    s_lastCombo = 0;            // ... and what was combined with it
 static int         s_powerOn = 1;             // 0 Off, 1 last preset + master
 static int         s_savedPreset = 1, s_savedMaster = 100;   // as stored, to skip needless writes
+static uint32_t    s_savedCombo = 0;          // 0 = one preset, else the presets combined
 static volatile uint32_t s_masterChangedAt = 0;
 static volatile bool s_manual = false;
 // Undo (one level) and "has anything changed on stage since the save"
@@ -79,12 +83,13 @@ static bool     m_ramping = false;
 static int      s_fadeMode = 1;             // Normal
 
 void recall(int n);
+static void recallMask(uint32_t mask, int lead);
 static void logf(const char *fmt, ...);
 
 // Console hand-off (runs on the DMX task).
 static void modeHook(dmx::Mode from, dmx::Mode to) {
   if (to == dmx::Mode::Console) {
-    if (s_active) s_lastPreset = s_active;
+    if (s_active) { s_lastPreset = s_active; s_lastCombo = s_combo; }
     portENTER_CRITICAL(&fmux); f_fading = false; m_ramping = false; portEXIT_CRITICAL(&fmux);
     return;
   }
@@ -96,8 +101,8 @@ static void modeHook(dmx::Mode from, dmx::Mode to) {
   portEXIT_CRITICAL(&fmux);
   s_manual = false;
   if (s_handback == 1) recall(1);
-  else if (s_handback == 2) recall(s_lastPreset);
-  else { s_active = 0; s_held = true; logf("holding the console's last look"); }
+  else if (s_handback == 2) recallMask(s_lastCombo ? s_lastCombo : pbit(s_lastPreset), s_lastPreset);
+  else { s_active = 0; s_combo = 0; s_held = true; logf("holding the console's last look"); }
 }
 
 static void frameHook(uint32_t now) {
@@ -177,8 +182,10 @@ void begin() {
   s_blinks = prefs.getInt("blinks", 2);
   s_powerOn = prefs.getInt("pwron", 1);
   s_savedPreset = constrain(prefs.getInt("last", 1), 1, COUNT);
+  s_savedCombo = prefs.getUInt("lastc", 0) & ((pbit(COUNT + 1) - 1) & ~3u);
+  if (!(s_savedCombo & pbit(s_savedPreset))) s_savedCombo = 0;
   s_savedMaster = constrain(prefs.getInt("lastm", 100), 0, MASTER_MAX);
-  s_active = 1;                              // start-up: everything at 0 = preset 1 (Off)
+  s_active = 1; s_combo = pbit(1);            // start-up: everything at 0 = preset 1 (Off)
   dmx::setFrameHook(frameHook);
   dmx::setModeHook(modeHook);
   memset(s_maxPct, 100, sizeof(s_maxPct));
@@ -198,11 +205,11 @@ void begin() {
   // looks deliberate). If the console is sending, it takes over as usual.
   if (s_powerOn == 1 && s_savedPreset > 1) {
     s_lastPreset = s_savedPreset;
-    recall(s_savedPreset);
+    recallMask(s_savedCombo ? s_savedCombo : pbit(s_savedPreset), s_savedPreset);
     if (s_savedMaster != 100) {
       portENTER_CRITICAL(&fmux); s_master = s_savedMaster; m_now = s_savedMaster; m_ramping = false; portEXIT_CRITICAL(&fmux);
     }
-    logf("power-up: back to preset %d at %d%%", s_savedPreset, s_savedMaster);
+    logf("power-up: back to preset %d%s at %d%%", s_savedPreset, s_savedCombo ? " (combined)" : "", s_savedMaster);
   }
 }
 
@@ -210,8 +217,9 @@ int powerOnMode() { return s_powerOn; }
 
 // Remember where we are for the next power-up. A preset number is a few
 // bytes, and NVS spreads its writes, so a write per recall is harmless.
-static void rememberPreset(int n) {
+static void rememberPreset(int n, uint32_t combo) {
   if (n != s_savedPreset) { s_savedPreset = n; prefs.putInt("last", n); }
+  if (combo != s_savedCombo) { s_savedCombo = combo; prefs.putUInt("lastc", combo); }
   if (s_savedMaster != 100) { s_savedMaster = 100; prefs.putInt("lastm", 100); }   // recall resets master
 }
 
@@ -254,33 +262,69 @@ String save(int n, const String &name, const uint16_t *levels, uint16_t fadeDs,
   return String();
 }
 
-void recall(int n) {
-  if (n < 1 || n > COUNT) return;
-  if (dmx::mode() == dmx::Mode::Console) { logf("recall %d ignored: the console is in control", n); return; }
+void recall(int n) { if (n >= 1 && n <= COUNT) recallMask(pbit(n), n); }
+
+// One preset, or several combined: each channel goes to its highest level among
+// them (house lights: On wins over Off, dimmers take the highest). Fades with
+// the lead preset's time (the one just tapped).
+static void recallMask(uint32_t mask, int lead) {
+  if (lead < 1 || lead > COUNT) return;
+  mask |= pbit(lead);
+  if (mask & pbit(1) && mask != pbit(1)) mask &= ~pbit(1);      // Off doesn't combine
+  if (dmx::mode() == dmx::Mode::Console) { logf("recall %d ignored: the console is in control", lead); return; }
   s_held = false;
-  const Preset &s = s_preset[n - 1];
+  const Preset &s = s_preset[lead - 1];
   const uint16_t ds = s_fadeMode == 0 ? s_fastDs : s_fadeMode == 2 ? s_slowDs
                     : (s.fadeDs == FADE_DEFAULT ? s_defaultFade : s.fadeDs);
+  uint16_t lv[CHANNELS] = {0};
+  for (int n = 1; n <= COUNT; n++)
+    if (mask & pbit(n)) for (int i = 0; i < CHANNELS; i++) lv[i] = max(lv[i], s_preset[n - 1].level[i]);
   portENTER_CRITICAL(&fmux);
-  // From whatever is on stage now (master included) to the preset at 100%.
+  // From whatever is on stage now (master included) to the preset(s) at 100%.
   for (int i = 0; i < CHANNELS; i++) {
-    f_from[i] = i < s_count ? dmx::get(s_first + i) : 0; f_to[i] = s.level[i];
+    f_from[i] = i < s_count ? dmx::get(s_first + i) : 0; f_to[i] = lv[i];
     f_soft[i] = f_from[i] < SOFT_FROM && f_to[i] > f_from[i];
   }
   f_start = millis(); f_dur = ds * 100UL; f_fading = true; f_engaged = true;
   s_master = 100; m_now = 100; m_ramping = false;
   portEXIT_CRITICAL(&fmux);
-  s_active = n; s_manual = false; s_stageChanges++;
+  const bool multi = mask & (mask - 1);
+  s_active = lead; s_combo = mask; s_manual = false; s_stageChanges++;
   s_masterChangedAt = 0;
-  rememberPreset(n);
-  house::recall(n, ds);
-  logf("recall preset %d \"%s\", fade %.1f s (%s)%s", n, s.name, ds / 10.0, fadeModeName(),
-       dmx::forcedOff() ? " (output is forced off)" : "");
+  rememberPreset(lead, multi ? mask : 0);
+  if (multi) house::recallMask(mask, ds); else house::recall(lead, ds);
+  if (multi) {
+    String list; for (int n = 2; n <= COUNT; n++) if (mask & pbit(n)) { if (list.length()) list += '+'; list += String(n); }
+    logf("recall presets %s combined, fade %.1f s (%s)%s", list.c_str(), ds / 10.0, fadeModeName(),
+         dmx::forcedOff() ? " (output is forced off)" : "");
+  } else
+    logf("recall preset %d \"%s\", fade %.1f s (%s)%s", lead, s.name, ds / 10.0, fadeModeName(),
+         dmx::forcedOff() ? " (output is forced off)" : "");
 }
 
+// Add n to what's playing, or take it out if it's in (deck: hold a lit key and tap
+// others; web: long-press). Off always plays alone; taking out the last one does nothing.
+void toggle(int n) {
+  if (n < 1 || n > COUNT) return;
+  if (n == 1) { recall(1); return; }
+  uint32_t base = s_combo;
+  if (!base || base == pbit(1) || s_held) { recall(n); return; }
+  const uint32_t m = base ^ pbit(n);
+  if (!m) return;
+  if (m & pbit(n)) recallMask(m, n);                          // added: it leads
+  else {                                                      // taken out: lead is another one
+    int lead = s_active;
+    if (!(m & pbit(lead))) for (lead = COUNT; lead > 1 && !(m & pbit(lead)); lead--) {}
+    recallMask(m, lead);
+  }
+}
+bool playing(int n) { return n >= 1 && n <= COUNT && (s_combo & pbit(n)); }
+bool combined() { return s_combo & (s_combo - 1); }
+
 void saveFromStage(int n, const char *where) {
-  if (n < 2 || n > COUNT || n != s_active) return;
+  if (n < 2 || n > COUNT || !(s_combo & pbit(n))) return;
   if (dmx::mode() == dmx::Mode::Console) return;
+  const bool multi = combined();
   // The engine's levels times brightness, not the capped output: a preset
   // brightened past full keeps its balance.
   uint16_t lv[CHANNELS];
@@ -289,6 +333,7 @@ void saveFromStage(int n, const char *where) {
   for (int i = 0; i < s_count; i++) lv[i] = (uint16_t)min((long)LEVEL_MAX, lroundf(f_to[i] * m_now / 100.0f));
   portEXIT_CRITICAL(&fmux);
   house::keepForUndo(n);
+  if (multi) house::mergeInto(n, s_combo);                  // a combination: its house lights too
   house::bake(n, s_master);
   {
     std::lock_guard<std::mutex> lk(mtx);
@@ -302,7 +347,7 @@ void saveFromStage(int n, const char *where) {
   for (int i = 0; i < CHANNELS; i++) { f_to[i] = lv[i]; f_from[i] = lv[i]; }
   f_fading = false; f_engaged = true; s_master = 100; m_now = 100; m_ramping = false;
   portEXIT_CRITICAL(&fmux);
-  s_masterChangedAt = 0; rememberPreset(n); s_manual = false;
+  s_masterChangedAt = 0; s_active = n; s_combo = pbit(n); rememberPreset(n, 0); s_manual = false;
   s_undoStage = ++s_stageChanges;
   s_version++;
   logf("preset %d \"%s\" saved from the stage %s", n, s_preset[n - 1].name, where);
@@ -362,7 +407,7 @@ String undo(auth::Role role, const char *where) {
   }
   logf("preset %d \"%s\": save undone %s", n, s_preset[n - 1].name, where);
   // On stage now: show the restored version.
-  if (n == s_active && dmx::mode() != dmx::Mode::Console) recall(n);
+  if (playing(n) && dmx::mode() != dmx::Mode::Console) recallMask(s_combo, s_active);
   s_version++;
   return "";
 }
@@ -412,7 +457,8 @@ String saveConsoleSettings(int handback, int blinks, int powerOn) {
 }
 
 int active() { return s_active; }
-void setActive(int n) { if (n >= 1 && n <= COUNT) { s_active = n; s_manual = false; house::activate(n); } }
+void setActive(int n) { if (n >= 1 && n <= COUNT) { s_active = n; s_combo = pbit(n); s_manual = false; house::activate(n); } }
+uint32_t combo() { return s_combo; }
 uint32_t version() { return s_version; }
 
 int      firstChannel()       { return s_first; }
@@ -523,7 +569,7 @@ String json(auth::Role role) {
   String j = "{\"role\":\"" + String(auth::roleName(role)) + "\"";
   j += ",\"output\":" + String(dmx::output() ? "true" : "false");
   j += ",\"forced\":" + String(dmx::forcedOff() ? "true" : "false");
-  j += ",\"active\":" + String(s_active) + ",\"sv\":" + String(s_version);
+  j += ",\"active\":" + String(s_active) + ",\"combo\":" + String(s_combo) + ",\"sv\":" + String(s_version);
   j += ",\"master\":" + String(s_master) + ",\"fmode\":\"" + fadeModeName() + "\"";
   j += ",\"mode\":\"" + String(dmx::modeName()) + "\",\"held\":" + String(s_held ? "true" : "false");
   j += ",\"hb\":" + String(dmx::handbacks());
