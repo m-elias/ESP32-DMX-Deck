@@ -364,7 +364,9 @@ void saveFromStage(int n, const char *where) {
   logf("preset %d \"%s\" saved from the stage %s", n, s_preset[n - 1].name, where);
 }
 
-// Every lit channel already at full output (call with fmux held).
+// Every lit channel already at full output (call with fmux held). With nothing
+// lit (Off), Lights + can still go up to 100 %: with a grand master that sets the
+// brightness the next preset plays at.
 static bool maxedLocked() {
   bool any = false;
   for (int i = 0; i < s_count; i++) {
@@ -372,7 +374,7 @@ static bool maxedLocked() {
     any = true;
     if (f_to[i] * s_master / 100.0f < 254.5f) return false;
   }
-  (void)any; return true;
+  return any || s_master >= 100;
 }
 bool atMax() {
   if (s_master >= MASTER_MAX) return true;
