@@ -160,7 +160,7 @@ turns green when a playing preset is on the other page.
   brightness now in brackets (e.g. (120%)). Lights + can go past 100 % until every lit channel
   is at full (then it shows "(max)"). Press both together for 100 %. By default the
   brightness goes back to 100 % at each preset; Settings > DMX can make it stay
-  (a grand master: the keys turn orange while it isn't 100 %). With it, presets only
+  (a grand master: the keys are orange in this mode). With it, presets only
   choose which lights are on: channels and house dimmers saved above 10 % play at
   full times the brightness, the rest are off (saved levels are kept for switching back). **Fade:** cycles Fast / Normal / Slow.
 - **Keys −/+** (page 2): the deck's own backlight, up to the maximum set

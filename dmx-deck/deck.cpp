@@ -161,8 +161,8 @@ Face faceFor(int k, bool web) {
       // target) the brightness now
       if (r == R_LIGHTS_UP && presets::atMax()) strlcpy(f.text, "Lights +\n(max)", sizeof(f.text));
       else snprintf(f.text, sizeof(f.text), "Lights %c\n(%d%%)", r == R_LIGHTS_DOWN ? '-' : '+', presets::master());
-      // Grand master off 100 %: orange, so a dimmed (or boosted) stage isn't forgotten.
-      if (presets::grandMaster() && presets::master() != 100 && !con) { f.bg = 0xB35A00; f.fg = 0xFFFFFF; }
+      // Grand master: orange, so the keys stand out as the stage's one brightness control.
+      if (presets::grandMaster() && !con) { f.bg = 0xB35A00; f.fg = 0xFFFFFF; }
       if (con || lk) f.fg = DIM;
       break;
     case R_KEYS_DOWN: case R_KEYS_UP:

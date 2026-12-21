@@ -891,7 +891,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
         <option value="0">Back to 100 % at each preset</option>
         <option value="1">Stays (grand master)</option>
       </select>
-      <p class="hint">Stays: Lights −/+ is the one brightness control. Presets only choose which lights are on: a channel (or house dimmer) saved above 10 % plays at full times the brightness, one at 10 % or below is off. Saved levels are kept, so switching back brings them back. The Lights keys turn orange while it isn't 100 %; press both together for 100 %.</p>
+      <p class="hint">Stays: Lights −/+ is the one brightness control. Presets only choose which lights are on: a channel (or house dimmer) saved above 10 % plays at full times the brightness, one at 10 % or below is off. Saved levels are kept, so switching back brings them back. The Lights keys are orange in this mode; press both together for 100 %.</p>
     </div>
     <p class="ed-note autonote"></p>
   </div>

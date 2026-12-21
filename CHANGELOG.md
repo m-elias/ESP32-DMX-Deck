@@ -23,7 +23,7 @@ Updates over Wi-Fi keep all settings unless a version says otherwise.
   are on: each channel (and house dimmer) saved above 10 % plays at full times the
   brightness, one at 10 % or below is off. Saved levels are kept, so switching
   back to "Back to 100 %" brings them back.
-  While it isn't 100 % the deck's Lights −/+ keys are orange; pressing both
+  In this mode the deck's Lights −/+ keys are orange; pressing both
   together (either mode) goes back to 100 %.
 
 ## v0.13.0
