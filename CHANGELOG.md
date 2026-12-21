@@ -9,7 +9,10 @@ Updates over Wi-Fi keep all settings unless a version says otherwise.
   lights: On wins, dimmers the highest). All of them show lit; a plain tap plays
   one alone again, and Off always plays alone. Lights −/+, the power-up return and
   the console hand-back ("back to the last preset") include the combination.
-  Holding a lit key 3 s saves the combination (house lights too) into that preset.
+- Deck preset keys (not Off) now play when let go, like the Lights page, so any
+  of them can be held: 3 s saves what's playing (a combination too, with the house
+  lights it sets) into that preset; letting go between 0.4 and 3 s does nothing.
+  Off still plays the moment it's pressed.
 
 ## v0.13.0
 - Settings: the Presets card is now **DMX**, with a **Channels** setting (1–48,

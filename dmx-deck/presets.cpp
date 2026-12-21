@@ -322,9 +322,9 @@ bool playing(int n) { return n >= 1 && n <= COUNT && (s_combo & pbit(n)); }
 bool combined() { return s_combo & (s_combo - 1); }
 
 void saveFromStage(int n, const char *where) {
-  if (n < 2 || n > COUNT || !(s_combo & pbit(n))) return;
+  if (n < 2 || n > COUNT) return;                           // any preset but Off: what's playing goes into it
   if (dmx::mode() == dmx::Mode::Console) return;
-  const bool multi = combined();
+  const uint32_t from = s_combo & ~pbit(1);                  // the preset(s) playing (not Off)
   // The engine's levels times brightness, not the capped output: a preset
   // brightened past full keeps its balance.
   uint16_t lv[CHANNELS];
@@ -333,7 +333,7 @@ void saveFromStage(int n, const char *where) {
   for (int i = 0; i < s_count; i++) lv[i] = (uint16_t)min((long)LEVEL_MAX, lroundf(f_to[i] * m_now / 100.0f));
   portEXIT_CRITICAL(&fmux);
   house::keepForUndo(n);
-  if (multi) house::mergeInto(n, s_combo);                  // a combination: its house lights too
+  if (from) house::mergeInto(n, from);                       // the house lights they set go in too
   house::bake(n, s_master);
   {
     std::lock_guard<std::mutex> lk(mtx);

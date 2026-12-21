@@ -617,9 +617,12 @@ void recallMask(uint32_t mask, uint16_t fadeDs) {
 void mergeInto(int n, uint32_t mask) {
   if (n < 2 || n > presets::COUNT) return;
   std::lock_guard<std::mutex> lk(mtx);
+  // Only the lights the playing preset(s) set; the rest keep preset n's own setting.
   const Look m = merged(mask);
-  if (!memcmp(&m, &s_look[n - 1], sizeof(Look))) return;
-  s_look[n - 1] = m;
+  Look l = s_look[n - 1];
+  for (int s = 0; s < LIGHTS; s++) if (m.mode[s] != Leave) { l.mode[s] = m.mode[s]; l.level[s] = m.level[s]; }
+  if (!memcmp(&l, &s_look[n - 1], sizeof(Look))) return;
+  s_look[n - 1] = l;
   storeLook(n);
 }
 

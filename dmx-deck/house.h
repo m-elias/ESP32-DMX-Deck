@@ -65,7 +65,7 @@ void   recall(int n, uint16_t fadeDs);   // a preset was recalled (master back t
 // Presets combined (bit n = preset n): each light On if any has it On (dimmers at
 // the highest level), else Off if any has it Off, else left as it is.
 void   recallMask(uint32_t mask, uint16_t fadeDs);
-void   mergeInto(int n, uint32_t mask);     // a combination saved into preset n: its look too
+void   mergeInto(int n, uint32_t mask);     // what's playing saved into preset n: the lights it sets
 void   master(int pct);                  // Lights −/+ moved the master
 void   activate(int n);                  // preset n is on stage without a recall (saved while previewed)
 void   bake(int n, int pct);             // preset n saved from the stage at master pct

@@ -635,9 +635,9 @@ static void onKey(int k) {
         return;
       }
     }
-    // A preset that's playing (not Off): wait for release, so holding it can
-    // save the stage into it instead. A short press plays it alone.
-    if (!con && k > 0 && presets::playing(n)) { s_presetHoldKey = k; return; }
+    // Any preset but Off: wait for release. A tap plays it (alone); held 3 s saves
+    // what's playing into it; let go in between = nothing. Off plays at once.
+    if (!con && n >= 2) { s_presetHoldKey = k; return; }
     presets::recall(n);                                             // ignored while the console is in control
   }
   else if (r == R_LIGHTS_DOWN || r == R_LIGHTS_UP) { if (!con) presets::masterStep(r == R_LIGHTS_UP ? 1 : -1); }
@@ -718,8 +718,8 @@ static void deckTask(void *) {
     } else lockAt = 0;
     s_lockHolding = lockAt && !lockDone;
 
-    // Active preset key: short press = recall again; held 3 s = save what's on
-    // stage (master and any live changes) into it, with master back to 100 %
+    // A preset key (not Off): tap = play it alone; held 3 s = save what's playing
+    // (master, live changes, a combination) into it, with master back to 100 %
     // (or undo the save just made); let go between 0.4 and 3 s = nothing.
     static uint32_t presetAt = 0;
     const int hk = s_presetHoldKey;
@@ -736,9 +736,9 @@ static void deckTask(void *) {
         }
         s_presetHoldKey = -1; s_presetHolding = false; presetAt = 0;
       } else if (!down) {
-        // A tap recalls again. A hold let go early (the key already showed
-        // "Hold") does nothing, so it doesn't count as a change on stage and
-        // a pending undo stays available.
+        // A tap plays it. A hold let go early (the key already showed "Hold")
+        // does nothing, so it doesn't count as a change on stage and a pending
+        // undo stays available.
         if (held < 400) presets::recall(presetForKey(hk));
         s_presetHoldKey = -1; s_presetHolding = false; presetAt = 0;
       }
