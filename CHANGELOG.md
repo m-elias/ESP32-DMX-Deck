@@ -13,6 +13,10 @@ Updates over Wi-Fi keep all settings unless a version says otherwise.
   of them can be held: 3 s saves what's playing (a combination too, with the house
   lights it sets) into that preset; letting go between 0.4 and 3 s does nothing.
   Off still plays the moment it's pressed.
+- Deck: holding a preset key shows its progress so it's visible round a finger:
+  the key fills from the bottom (green) towards a save, or drains (orange) towards
+  undoing the save just made; it flashes three times when done ("Saved" /
+  "Undone").
 
 ## v0.13.0
 - Settings: the Presets card is now **DMX**, with a **Channels** setting (1–48,

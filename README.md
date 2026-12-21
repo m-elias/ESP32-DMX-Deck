@@ -139,6 +139,8 @@ other page.
   and the house lights it sets included); brightness goes back to 100 % with no visible change.
   Within 30 s, with nothing changed on stage, holding it again undoes that save
   ("Hold to undo"); the Lights page has "Undo save" until the next save.
+  While held, the key fills from the bottom (green) towards the save, or drains
+  (orange) towards an undo, and flashes when done.
   Letting go once the key shows "Hold" cancels: nothing is saved, recalled or undone. Levels are
   stored past full (up to 400 %), so a brightened preset keeps its balance.
 - **Combining presets:** hold a preset's key and tap others to add them to what's
