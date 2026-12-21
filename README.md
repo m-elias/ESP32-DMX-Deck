@@ -137,6 +137,10 @@ other page.
 - **Presets:** a tap plays the preset with its fade when you let go (playing ones are green). Preset 1 is Off and plays at once.
   Hold any preset's key (not Off) 3 s to save what's playing into it (brightness, a combination
   and the house lights it sets included); brightness goes back to 100 % with no visible change.
+  Within 30 s, with nothing changed on stage, holding it again undoes that save
+  ("Hold to undo"); the Lights page has "Undo save" until the next save.
+  Letting go once the key shows "Hold" cancels: nothing is saved, recalled or undone. Levels are
+  stored past full (up to 400 %), so a brightened preset keeps its balance.
 - **Combining presets:** hold a preset's key and tap others to add them to what's
   playing (tap one that's lit to take it out). Each channel takes its highest
   level among them; house lights: On wins, dimmers take the highest. Every
@@ -144,10 +148,6 @@ other page.
   Off always plays alone. Lights −/+ act on the whole combination, and a power cut
   brings it back. Holding any preset key 3 s saves the combination into it.
   On the Lights page: long-press (0.5 s) a preset to add or remove it.
-  Within 30 s, with nothing changed on stage, holding it again undoes that save
-  ("Hold to undo"); the Lights page has "Undo save" until the next save.
-  Letting go once the key shows "Hold" cancels: nothing is saved, recalled or undone. Levels are
-  stored past full (up to 400 %), so a brightened preset keeps its balance.
 - **Soft start:** a channel coming up from dark eases in and takes at least
   0.5 s, even with a 0 s fade, so cold lamps warm gently. Lit channels and fades
   down keep their exact times.
