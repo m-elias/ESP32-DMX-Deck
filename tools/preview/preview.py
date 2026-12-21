@@ -20,7 +20,7 @@ NAMES = (["Stage 1L", "Stage 2L", "Pulpit 3L", "Stage 4L", "Stage 5L", "Rear L",
          "Track L", "Track R"] + [""] * 30)[:48]
 LEVELS = ([216, 156, 139, 98, 76, 58, 38, 15, 0, 41, 66, 105, 144, 166, 202, 228] * 3)[:CH]
 RAW = ([259, 187, 167, 118, 91, 70, 46, 18, 0, 49, 79, 126, 173, 199, 242, 274] * 3)[:CH]   # stage at 120 %
-SETTINGS = {"first": 1, "count": CH, "pwron": 1, "maxCount": 48, "fade": 1.5, "fast": 0.5, "slow": 4.0, "mstep": 10, "hback": 0, "blinks": 2,
+SETTINGS = {"first": 1, "count": CH, "pwron": 1, "maxCount": 48, "fade": 1.5, "fast": 0.5, "slow": 4.0, "mstep": 10, "mgrand": int(os.environ.get("GRAND", "0")), "hback": 0, "blinks": 2,
             "max": ([100]*6 + [90, 90] + [100]*40)[:48], "names": NAMES}
 # House lights: 2 dimmers and 7 switches (slots as the device numbers them)
 HDEV = [{"s": 0, "name": "Track Left", "node": "feit-dimmer-1", "type": "dimmer", "min": 31},

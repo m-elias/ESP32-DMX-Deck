@@ -281,6 +281,9 @@ static void recallMask(uint32_t mask, int lead) {
   uint16_t lv[CHANNELS] = {0};
   for (int n = 1; n <= COUNT; n++)
     if (mask & pbit(n)) for (int i = 0; i < CHANNELS; i++) lv[i] = max(lv[i], s_preset[n - 1].level[i]);
+  // Grand master: a preset only says which channels are in the look; each one
+  // saved above 10 % plays at full (times the master), the rest are off.
+  if (s_grand) for (uint16_t &l : lv) l = l > GRAND_ON ? 255 : 0;
   portENTER_CRITICAL(&fmux);
   // From whatever is on stage now (master included) to the preset(s) at 100%.
   // (A grand master scales the output; the fade works below it.)
@@ -533,7 +536,9 @@ String saveFadeSettings(uint16_t fastDs, uint16_t slowDs, int masterStep, int gr
   if (masterStep < 1 || masterStep > 50) return "Master step must be 1-50 %.";
   s_fastDs = fastDs; s_slowDs = slowDs; s_masterStep = masterStep;
   if (grand >= 0 && (bool)grand != s_grand) { s_grand = grand; prefs.putBool("mgrand", s_grand);
-    logf("Lights -/+ %s", s_grand ? "stays across presets (grand master)" : "resets at each preset"); }
+    logf("Lights -/+ %s", s_grand ? "stays across presets (grand master)" : "resets at each preset");
+    // What's playing switches to the new rule (full levels or its own).
+    if (s_combo && s_active && !s_held && dmx::mode() != dmx::Mode::Console) recallMask(s_combo, s_active); }
   prefs.putUShort("fast", fastDs); prefs.putUShort("slow", slowDs); prefs.putInt("mstep", masterStep);
   s_version++;
   return String();

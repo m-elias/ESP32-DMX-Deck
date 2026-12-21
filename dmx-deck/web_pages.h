@@ -891,7 +891,7 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
         <option value="0">Back to 100 % at each preset</option>
         <option value="1">Stays (grand master)</option>
       </select>
-      <p class="hint">Stays: the brightness carries on from preset to preset, and holding a key saves presets at their own levels. The Lights keys turn orange while it isn't 100 %; press both together for 100 %.</p>
+      <p class="hint">Stays: Lights −/+ is the one brightness control. Presets only choose which lights are on: a channel (or house dimmer) saved above 10 % plays at full times the brightness, one at 10 % or below is off. Saved levels are kept, so switching back brings them back. The Lights keys turn orange while it isn't 100 %; press both together for 100 %.</p>
     </div>
     <p class="ed-note autonote"></p>
   </div>
@@ -1597,6 +1597,7 @@ function renderFaders(){
     $('fTitle').textContent='Editing: '+data.presets[ed.n-1].name;
     $('fHint').textContent=offOnly()?'Off keeps every channel at 0: only what it does to the house lights can be changed (below).':
       $('prev').checked?'Preview is on: the lights follow these faders.':'The stage doesn\'t change while you edit. Save keeps the changes; Revert goes back to the saved preset.';
+    if(data.settings.mgrand&&!offOnly()) $('fHint').textContent+=' Lights −/+ is set to stay: channels above 10 % play at full times the brightness, the rest are off.';
     for(let i=0;i<data.settings.count;i++) strips.lock(i,offOnly());
     [$('name').closest('.row'),$('fadeT').closest('.form-group'),$('copyFrom').parentElement].forEach(x=>x.style.display=offOnly()?'none':'');
     if(offOnly()) $('opRow').style.display='none';

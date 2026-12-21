@@ -23,6 +23,7 @@ constexpr uint16_t FADE_DEFAULT = 0xFFFF;   // preset uses the default fade time
 // Levels are stored past full (up to 400 %, 1020) so brightening a preset and
 // saving it keeps its balance; the output itself stops at 255.
 constexpr uint16_t LEVEL_MAX = 1020;
+constexpr uint16_t GRAND_ON = 25;          // grand master: saved levels above this (10 %) play at full
 constexpr int MASTER_MAX = 400;             // Brighter can go to 400 %
 
 struct Preset {

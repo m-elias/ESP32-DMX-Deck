@@ -138,7 +138,7 @@ turns green when a playing preset is on the other page.
   letting go between 0.4 and 3 s does nothing. Preset 1 is Off and plays the moment it's pressed.
   Hold any preset's key (not Off) 3 s to save what's playing into it (brightness, a combination
   and the house lights it sets included); brightness goes back to 100 % with no visible change
-  (with Lights −/+ set to stay, presets are saved at their own levels and the brightness stays).
+  (with Lights −/+ set to stay, the brightness stays and isn't saved into the preset).
   Within 30 s, with nothing changed on stage, holding it again undoes that save
   ("Hold to undo"); the Lights page has "Undo save" until the next save.
   While held, the key fills from the bottom (green) towards the save, or drains
@@ -160,8 +160,9 @@ turns green when a playing preset is on the other page.
   brightness now in brackets (e.g. (120%)). Lights + can go past 100 % until every lit channel
   is at full (then it shows "(max)"). Press both together for 100 %. By default the
   brightness goes back to 100 % at each preset; Settings > DMX can make it stay
-  (a grand master: the keys turn orange while it isn't 100 %, and holding a key
-  saves presets at their own levels). **Fade:** cycles Fast / Normal / Slow.
+  (a grand master: the keys turn orange while it isn't 100 %). With it, presets only
+  choose which lights are on: channels and house dimmers saved above 10 % play at
+  full times the brightness, the rest are off (saved levels are kept for switching back). **Fade:** cycles Fast / Normal / Slow.
 - **Keys −/+** (page 2): the deck's own backlight, up to the maximum set
   in Settings (default 50 %).
 - **Lock** (page 1): hold 2 s to lock or unlock. Locked: presets, Lights −/+ and Fade do

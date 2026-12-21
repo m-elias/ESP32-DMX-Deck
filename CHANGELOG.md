@@ -19,7 +19,10 @@ Updates over Wi-Fi keep all settings unless a version says otherwise.
   "Undone").
 - Settings > DMX: **Lights −/+ between presets** — "Back to 100 % at each preset"
   (as before) or "Stays (grand master)": the brightness carries on from preset to
-  preset (house dimmers too) and holding a key saves presets at their own levels.
+  preset and is the one brightness control. Presets then only choose which lights
+  are on: each channel (and house dimmer) saved above 10 % plays at full times the
+  brightness, one at 10 % or below is off. Saved levels are kept, so switching
+  back to "Back to 100 %" brings them back.
   While it isn't 100 % the deck's Lights −/+ keys are orange; pressing both
   together (either mode) goes back to 100 %.
 
