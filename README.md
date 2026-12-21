@@ -155,7 +155,10 @@ other page.
   down keep their exact times.
 - **Lights −/+:** scale the whole stage by the step setting and show the
   brightness now in brackets (e.g. (120%)). Lights + can go past 100 % until every lit channel
-  is at full (then it shows "(max)"). **Fade:** cycles Fast / Normal / Slow.
+  is at full (then it shows "(max)"). Press both together for 100 %. By default the
+  brightness goes back to 100 % at each preset; Settings > DMX can make it stay
+  (a grand master: the keys turn orange while it isn't 100 %, and holding a key
+  saves presets at their own levels). **Fade:** cycles Fast / Normal / Slow.
 - **Keys −/+** (page 2): the deck's own backlight, up to the maximum set
   in Settings (default 50 %).
 - **Lock** (page 1): hold 2 s to lock or unlock. Locked: presets, Lights −/+ and Fade do

@@ -18,6 +18,12 @@ Updates over Wi-Fi keep all settings unless a version says otherwise.
   undoing the save just made; it flashes three times when done ("Saved" /
   "Undone").
 
+- Settings > DMX: **Lights −/+ between presets** — "Back to 100 % at each preset"
+  (as before) or "Stays (grand master)": the brightness carries on from preset to
+  preset (house dimmers too) and holding a key saves presets at their own levels.
+  While it isn't 100 % the deck's Lights −/+ keys are orange; pressing both
+  together (either mode) goes back to 100 %.
+
 ## v0.13.0
 - Settings: the Presets card is now **DMX**, with a **Channels** setting (1–48,
   default 16). Presets, live faders, channel names, maximums and the preset

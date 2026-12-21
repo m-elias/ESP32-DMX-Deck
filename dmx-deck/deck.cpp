@@ -161,6 +161,8 @@ Face faceFor(int k, bool web) {
       // target) the brightness now
       if (r == R_LIGHTS_UP && presets::atMax()) strlcpy(f.text, "Lights +\n(max)", sizeof(f.text));
       else snprintf(f.text, sizeof(f.text), "Lights %c\n(%d%%)", r == R_LIGHTS_DOWN ? '-' : '+', presets::master());
+      // Grand master off 100 %: orange, so a dimmed (or boosted) stage isn't forgotten.
+      if (presets::grandMaster() && presets::master() != 100 && !con) { f.bg = 0xB35A00; f.fg = 0xFFFFFF; }
       if (con || lk) f.fg = DIM;
       break;
     case R_KEYS_DOWN: case R_KEYS_UP:
@@ -657,7 +659,11 @@ static void onKey(int k) {
     if (!con && n >= 2) { s_presetHoldKey = k; return; }
     presets::recall(n);                                             // ignored while the console is in control
   }
-  else if (r == R_LIGHTS_DOWN || r == R_LIGHTS_UP) { if (!con) presets::masterStep(r == R_LIGHTS_UP ? 1 : -1); }
+  else if (r == R_LIGHTS_DOWN || r == R_LIGHTS_UP) {
+    if (con) {}
+    else if (s_keysDown & (1u << (r == R_LIGHTS_DOWN ? 11 : 10))) presets::masterReset();   // both together: 100 %
+    else presets::masterStep(r == R_LIGHTS_UP ? 1 : -1);
+  }
   else if (r == R_KEYS_DOWN || r == R_KEYS_UP) brightnessStep(r == R_KEYS_UP ? 1 : -1);
   else if (r == R_FADE) { if (!con) presets::cycleFadeMode(); }
   else if (r == R_ADDR) s_ipUntil = millis() + 5000;

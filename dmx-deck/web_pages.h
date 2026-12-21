@@ -708,7 +708,7 @@ async function restoreBackup(f,ui){
       if(!r0.ok) throw 'House lights: '+r0.text;
     }
     note('Restoring settings…');
-    const s=b.settings, d={first:s.first,count:s.count||16,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks}; if(s.pwron!=null) d.pwron=s.pwron;   // count: 16 before v0.13
+    const s=b.settings, d={first:s.first,count:s.count||16,fade:s.fade,fast:s.fast,slow:s.slow,mstep:s.mstep,hback:s.hback,blinks:s.blinks}; if(s.pwron!=null) d.pwron=s.pwron; if(s.mgrand!=null) d.mgrand=s.mgrand;   // count: 16 before v0.13
     s.names.forEach((n,i)=>d['n'+i]=n);
     let r=await post('/api/settings/dmx',d); if(!r.ok) throw r.text;
     if(s.max){ const mx={}; s.max.forEach((m,i)=>mx['m'+i]=m); r=await post('/api/settings/limits',mx); if(!r.ok) throw r.text; }
@@ -884,6 +884,14 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
       <label for="mstep">Lights −/+ step (%)</label>
       <input type="number" id="mstep" min="1" max="50" step="1" inputmode="numeric">
       <p class="hint">How much the Lights − and Lights + keys change the whole stage per press. Lights + can go past 100 % (up to 400 %) until every lit channel is at full.</p>
+    </div>
+    <div class="form-group">
+      <label for="mgrand">Lights −/+ between presets</label>
+      <select id="mgrand">
+        <option value="0">Back to 100 % at each preset</option>
+        <option value="1">Stays (grand master)</option>
+      </select>
+      <p class="hint">Stays: the brightness carries on from preset to preset, and holding a key saves presets at their own levels. The Lights keys turn orange while it isn't 100 %; press both together for 100 %.</p>
     </div>
     <p class="ed-note autonote"></p>
   </div>
@@ -1077,7 +1085,7 @@ function msg(t,ok){const m=$('msg');m.textContent=t;m.className='status '+(ok?'s
 let saved=null;          // settings as last saved on the device
 function show(s){
   saved=s;
-  $('first').value=s.first; $('count').value=s.count; $('fade').value=s.fade;
+  $('first').value=s.first; $('count').value=s.count; $('fade').value=s.fade; $('mgrand').value=s.mgrand?'1':'0';
   chHint(s);
   $('fast').value=s.fast; $('slow').value=s.slow; $('mstep').value=s.mstep;
   $('hback').value=s.hback; $('blinks').value=s.blinks; $('pwron').value=s.pwron;
@@ -1089,7 +1097,7 @@ function show(s){
 async function load(){ try{ show(await (await fetch('/api/settings/dmx')).json()); }catch(e){} }
 // Presets, Fades and Console hand-off save themselves a moment after a change.
 // Channel names keep their own Save button (several fields, typed together).
-const AUTO=['first','count','mstep','fade','fast','slow','hback','blinks','pwron'];
+const AUTO=['first','count','mstep','mgrand','fade','fast','slow','hback','blinks','pwron'];
 function chHint(s){ $('firstHint').textContent='Presets and faders use DMX '+s.first+(s.count>1?'–'+(s.first+s.count-1):'')+
   ' ('+s.count+' channel'+(s.count>1?'s':'')+'). Changing the number only shows or hides channels: presets keep their levels.'; }
 let autoT=null;
@@ -1101,7 +1109,7 @@ function autoSave(){
   clearTimeout(autoT);
   autoT=setTimeout(async()=>{
     if(!saved||AUTO.some(id=>$(id).value==='')) return;
-    const d={first:$('first').value,count:$('count').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
+    const d={first:$('first').value,count:$('count').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,mgrand:$('mgrand').value,
              hback:$('hback').value,blinks:$('blinks').value,pwron:$('pwron').value};
     saved.names.forEach((n,i)=>d['n'+i]=n);          // names: as saved, not unsaved edits
     try{
@@ -1116,7 +1124,7 @@ function autoSave(){
 }
 AUTO.forEach(id=>{ $(id).addEventListener('change',autoSave); $(id).addEventListener('input',autoSave); });
 async function save(){
-  const d={first:$('first').value,count:$('count').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,
+  const d={first:$('first').value,count:$('count').value,fade:$('fade').value,fast:$('fast').value,slow:$('slow').value,mstep:$('mstep').value,mgrand:$('mgrand').value,
            hback:$('hback').value,blinks:$('blinks').value,pwron:$('pwron').value};
   for(let i=0;i<saved.count;i++) d['n'+i]=$('n'+i).value;
   const r=await fetch('/api/settings/dmx',{method:'POST',body:new URLSearchParams(d)});

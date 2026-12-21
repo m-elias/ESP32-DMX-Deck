@@ -583,7 +583,8 @@ static void addPresetRoutes() {
                                         formArg(r, "pwron").length() ? intArg(r, "pwron", 1) : -1);
     if (e.isEmpty() && formArg(r, "fast").length())
       e = presets::saveFadeSettings((uint16_t)lroundf(formArg(r, "fast").toFloat() * 10),
-                                   (uint16_t)lroundf(formArg(r, "slow").toFloat() * 10), intArg(r, "mstep", 10));
+                                   (uint16_t)lroundf(formArg(r, "slow").toFloat() * 10), intArg(r, "mstep", 10),
+                                   intArg(r, "mgrand", -1));
     if (e.length()) r->send(400, "text/plain", e); else sendJson(r, presets::settingsJson());
   });
 }
