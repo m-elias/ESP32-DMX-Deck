@@ -131,20 +131,23 @@ Page 2:   Off      Preset 11 Preset 12 Preset 13 Preset 14
 returns. Off, Lights −/+ and Fade are in the same place on both pages. Page 2's
 **Address** key shows how to reach the web page (`dmx-deck` / `.local`; press it
 for the IP for 5 s; without Wi-Fi, the hotspot's name). Lock is on page 1. The
-page stays until switched; the key turns green when the active preset is on the
-other page.
+page stays until switched, and presets keep playing when you switch; the key
+turns green when a playing preset is on the other page.
 
-- **Presets:** a tap plays the preset with its fade when you let go (playing ones are green). Preset 1 is Off and plays at once.
+- **Presets:** a tap plays the preset with its fade when you let go (playing ones are green);
+  letting go between 0.4 and 3 s does nothing. Preset 1 is Off and plays the moment it's pressed.
   Hold any preset's key (not Off) 3 s to save what's playing into it (brightness, a combination
-  and the house lights it sets included); brightness goes back to 100 % with no visible change.
+  and the house lights it sets included); brightness goes back to 100 % with no visible change
+  (with Lights −/+ set to stay, presets are saved at their own levels and the brightness stays).
   Within 30 s, with nothing changed on stage, holding it again undoes that save
   ("Hold to undo"); the Lights page has "Undo save" until the next save.
   While held, the key fills from the bottom (green) towards the save, or drains
-  (orange) towards an undo, and flashes when done.
+  (orange) towards an undo, then flashes three times ("Saved" / "Undone").
   Letting go once the key shows "Hold" cancels: nothing is saved, recalled or undone. Levels are
   stored past full (up to 400 %), so a brightened preset keeps its balance.
 - **Combining presets:** hold a preset's key and tap others to add them to what's
-  playing (tap one that's lit to take it out). Each channel takes its highest
+  playing (tap one that's lit to take it out); the held preset joins too and its
+  save is cancelled. Each channel takes its highest
   level among them; house lights: On wins, dimmers take the highest. Every
   preset in the combination is lit; a plain tap plays one preset alone again;
   Off always plays alone. Lights −/+ act on the whole combination, and a power cut
@@ -164,7 +167,7 @@ other page.
 - **Lock** (page 1): hold 2 s to lock or unlock. Locked: presets, Lights −/+ and Fade do
   nothing on the deck and for operators on the web. Admins can unlock from
   the Lights page. Survives a restart.
-- **Status key:** More > / < Back (preset pages); flashes **Auth sign-in** while someone
+- **More > / < Back:** switches preset pages; flashes **Auth sign-in** while someone
   waits to sign in (press it to let them in). Console and held states show on
   the preset keys and the Lights page.
 - When the console stops sending, the deck blinks its backlight as it takes over.
