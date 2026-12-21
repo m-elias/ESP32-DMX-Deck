@@ -17,7 +17,6 @@ Updates over Wi-Fi keep all settings unless a version says otherwise.
   the key fills from the bottom (green) towards a save, or drains (orange) towards
   undoing the save just made; it flashes three times when done ("Saved" /
   "Undone").
-
 - Settings > DMX: **Lights −/+ between presets** — "Back to 100 % at each preset"
   (as before) or "Stays (grand master)": the brightness carries on from preset to
   preset (house dimmers too) and holding a key saves presets at their own levels.
