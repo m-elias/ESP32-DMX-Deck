@@ -30,7 +30,10 @@ void setKeyCorner(int px);        // redraws every key
 // What each of the 15 keys shows: text ('\n' = line break) and colours.
 struct Face {
   char text[28]; uint32_t bg, fg;
-  bool operator==(const Face &o) const { return bg == o.bg && fg == o.fg && !strcmp(text, o.text); }
+  uint8_t fill = 0; uint32_t fillBg = 0;      // deck only: lower part filled (a hold's progress)
+  bool operator==(const Face &o) const {
+    return bg == o.bg && fg == o.fg && fill == o.fill && fillBg == o.fillBg && !strcmp(text, o.text);
+  }
 };
 Face faceFor(int key, bool web = false);   // web: without the deck-only approval / reset messages
 String facesJson();             // all 15, for the web pages

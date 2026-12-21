@@ -22,6 +22,7 @@ static String      s_chName[CHANNELS];
 static uint16_t    s_defaultFade = 30;      // 3.0 s
 static uint16_t    s_fastDs = 5, s_slowDs = 80;   // 0.5 s, 8 s
 static int         s_masterStep = 10;       // %
+static bool        s_grand = false;         // Lights -/+ stays across presets (a grand master)
 static int         s_handback = 0, s_blinks = 2;
 static volatile bool s_held = false;
 static int         s_lastPreset = 1;           // last preset recalled before the console took over
@@ -97,7 +98,7 @@ static void modeHook(dmx::Mode from, dmx::Mode to) {
   dmx::copyInputToOutput();
   portENTER_CRITICAL(&fmux);
   for (int i = 0; i < CHANNELS; i++) f_to[i] = i < s_count ? dmx::inputLevel(s_first + i) : 0;
-  f_fading = false; f_engaged = true; s_master = 100; m_now = 100; m_ramping = false;
+  f_fading = false; f_engaged = true; if (!s_grand) { s_master = 100; m_now = 100; } m_ramping = false;
   portEXIT_CRITICAL(&fmux);
   s_manual = false;
   if (s_handback == 1) recall(1);
@@ -178,6 +179,7 @@ void begin() {
   s_fastDs = prefs.getUShort("fast", 5);
   s_slowDs = prefs.getUShort("slow", 80);
   s_masterStep = prefs.getInt("mstep", 10);
+  s_grand = prefs.getBool("mgrand", false);
   s_handback = prefs.getInt("hback", 0);
   s_blinks = prefs.getInt("blinks", 2);
   s_powerOn = prefs.getInt("pwron", 1);
@@ -279,20 +281,26 @@ static void recallMask(uint32_t mask, int lead) {
   uint16_t lv[CHANNELS] = {0};
   for (int n = 1; n <= COUNT; n++)
     if (mask & pbit(n)) for (int i = 0; i < CHANNELS; i++) lv[i] = max(lv[i], s_preset[n - 1].level[i]);
+  // Grand master: a preset only says which channels are in the look; each one
+  // saved above 10 % plays at full (times the master), the rest are off.
+  if (s_grand) for (uint16_t &l : lv) l = l > GRAND_ON ? 255 : 0;
   portENTER_CRITICAL(&fmux);
   // From whatever is on stage now (master included) to the preset(s) at 100%.
+  // (A grand master scales the output; the fade works below it.)
+  const float mm = s_grand ? max(m_now, 1.0f) / 100.0f : 1.0f;
   for (int i = 0; i < CHANNELS; i++) {
-    f_from[i] = i < s_count ? dmx::get(s_first + i) : 0; f_to[i] = lv[i];
+    f_from[i] = i < s_count ? dmx::get(s_first + i) / mm : 0; f_to[i] = lv[i];
     f_soft[i] = f_from[i] < SOFT_FROM && f_to[i] > f_from[i];
   }
   f_start = millis(); f_dur = ds * 100UL; f_fading = true; f_engaged = true;
-  s_master = 100; m_now = 100; m_ramping = false;
+  if (!s_grand) { s_master = 100; m_now = 100; m_ramping = false; }   // grand master: it stays
   portEXIT_CRITICAL(&fmux);
   const bool multi = mask & (mask - 1);
   s_active = lead; s_combo = mask; s_manual = false; s_stageChanges++;
   s_masterChangedAt = 0;
   rememberPreset(lead, multi ? mask : 0);
   if (multi) house::recallMask(mask, ds); else house::recall(lead, ds);
+  if (s_grand && s_master != 100) house::master(s_master);
   if (multi) {
     String list; for (int n = 2; n <= COUNT; n++) if (mask & pbit(n)) { if (list.length()) list += '+'; list += String(n); }
     logf("recall presets %s combined, fade %.1f s (%s)%s", list.c_str(), ds / 10.0, fadeModeName(),
@@ -322,19 +330,20 @@ bool playing(int n) { return n >= 1 && n <= COUNT && (s_combo & pbit(n)); }
 bool combined() { return s_combo & (s_combo - 1); }
 
 void saveFromStage(int n, const char *where) {
-  if (n < 2 || n > COUNT || !(s_combo & pbit(n))) return;
+  if (n < 2 || n > COUNT) return;                           // any preset but Off: what's playing goes into it
   if (dmx::mode() == dmx::Mode::Console) return;
-  const bool multi = combined();
+  const uint32_t from = s_combo & ~pbit(1);                  // the preset(s) playing (not Off)
   // The engine's levels times brightness, not the capped output: a preset
   // brightened past full keeps its balance.
   uint16_t lv[CHANNELS];
   memcpy(lv, s_preset[n - 1].level, sizeof(lv));             // hidden channels keep their levels
   portENTER_CRITICAL(&fmux);
-  for (int i = 0; i < s_count; i++) lv[i] = (uint16_t)min((long)LEVEL_MAX, lroundf(f_to[i] * m_now / 100.0f));
+  const float bakePct = s_grand ? 100.0f : m_now;            // grand master: presets keep their own levels
+  for (int i = 0; i < s_count; i++) lv[i] = (uint16_t)min((long)LEVEL_MAX, lroundf(f_to[i] * bakePct / 100.0f));
   portEXIT_CRITICAL(&fmux);
   house::keepForUndo(n);
-  if (multi) house::mergeInto(n, s_combo);                  // a combination: its house lights too
-  house::bake(n, s_master);
+  if (from) house::mergeInto(n, from);                       // the house lights they set go in too
+  house::bake(n, s_grand ? 100 : s_master);
   {
     std::lock_guard<std::mutex> lk(mtx);
     keepForUndo(n);
@@ -344,8 +353,10 @@ void saveFromStage(int n, const char *where) {
     prefs.putBytes(key, &s, sizeof(s));
   }
   portENTER_CRITICAL(&fmux);
-  for (int i = 0; i < CHANNELS; i++) { f_to[i] = lv[i]; f_from[i] = lv[i]; }
-  f_fading = false; f_engaged = true; s_master = 100; m_now = 100; m_ramping = false;
+  if (!s_grand) {                                            // the master is now in the preset: back to 100 %
+    for (int i = 0; i < CHANNELS; i++) { f_to[i] = lv[i]; f_from[i] = lv[i]; }
+    f_fading = false; f_engaged = true; s_master = 100; m_now = 100; m_ramping = false;
+  }
   portEXIT_CRITICAL(&fmux);
   s_masterChangedAt = 0; s_active = n; s_combo = pbit(n); rememberPreset(n, 0); s_manual = false;
   s_undoStage = ++s_stageChanges;
@@ -353,7 +364,9 @@ void saveFromStage(int n, const char *where) {
   logf("preset %d \"%s\" saved from the stage %s", n, s_preset[n - 1].name, where);
 }
 
-// Every lit channel already at full output (call with fmux held).
+// Every lit channel already at full output (call with fmux held). With nothing
+// lit (Off), Lights + can still go up to 100 %: with a grand master that sets the
+// brightness the next preset plays at.
 static bool maxedLocked() {
   bool any = false;
   for (int i = 0; i < s_count; i++) {
@@ -361,7 +374,7 @@ static bool maxedLocked() {
     any = true;
     if (f_to[i] * s_master / 100.0f < 254.5f) return false;
   }
-  (void)any; return true;
+  return any || s_master >= 100;
 }
 bool atMax() {
   if (s_master >= MASTER_MAX) return true;
@@ -418,6 +431,17 @@ bool undoByHold(int n) {
 }
 
 int master() { return s_master; }
+bool grandMaster() { return s_grand; }
+// Both Lights keys together: back to 100 %.
+void masterReset() {
+  if (dmx::mode() == dmx::Mode::Console || s_master == 100) return;
+  portENTER_CRITICAL(&fmux);
+  m_from = m_now; s_master = 100; m_start = millis(); m_ramping = true; s_stageChanges++;
+  portEXIT_CRITICAL(&fmux);
+  house::master(100);
+  s_masterChangedAt = millis() | 1;
+  logf("master back to 100%%");
+}
 int masterStepPct() { return s_masterStep; }
 void masterStep(int dir) {
   if (dmx::mode() == dmx::Mode::Console) return;
@@ -509,10 +533,14 @@ String saveSettings(int first, int count, const String names[CHANNELS], uint16_t
   return String();
 }
 
-String saveFadeSettings(uint16_t fastDs, uint16_t slowDs, int masterStep) {
+String saveFadeSettings(uint16_t fastDs, uint16_t slowDs, int masterStep, int grand) {
   if (fastDs > 600 || slowDs > 600) return "Fade times can be up to 60 s.";
   if (masterStep < 1 || masterStep > 50) return "Master step must be 1-50 %.";
   s_fastDs = fastDs; s_slowDs = slowDs; s_masterStep = masterStep;
+  if (grand >= 0 && (bool)grand != s_grand) { s_grand = grand; prefs.putBool("mgrand", s_grand);
+    logf("Lights -/+ %s", s_grand ? "stays across presets (grand master)" : "resets at each preset");
+    // What's playing switches to the new rule (full levels or its own).
+    if (s_combo && s_active && !s_held && dmx::mode() != dmx::Mode::Console) recallMask(s_combo, s_active); }
   prefs.putUShort("fast", fastDs); prefs.putUShort("slow", slowDs); prefs.putInt("mstep", masterStep);
   s_version++;
   return String();
@@ -546,7 +574,7 @@ String limitsJson() {
 String settingsJson() {
   String j = "{\"first\":" + String(s_first) + ",\"fade\":" + String(s_defaultFade / 10.0, 1);
   j += ",\"fast\":" + String(s_fastDs / 10.0, 1) + ",\"slow\":" + String(s_slowDs / 10.0, 1);
-  j += ",\"mstep\":" + String(s_masterStep) + ",\"hback\":" + String(s_handback) + ",\"pwron\":" + String(s_powerOn);
+  j += ",\"mstep\":" + String(s_masterStep) + ",\"mgrand\":" + String(s_grand ? 1 : 0) + ",\"hback\":" + String(s_handback) + ",\"pwron\":" + String(s_powerOn);
   j += ",\"blinks\":" + String(s_blinks) + ",\"count\":" + String(s_count) + ",\"maxCount\":" + String(CHANNELS);
   j += ",\"max\":" + limitsJson() + ",\"names\":[";
   for (int i = 0; i < CHANNELS; i++) { if (i) j += ','; j += "\"" + net::jsonEscape(s_chName[i]) + "\""; }

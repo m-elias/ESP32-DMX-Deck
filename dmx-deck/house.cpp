@@ -591,12 +591,17 @@ static Look merged(uint32_t mask) {
 }
 static void applyLocked(const Look &l, uint16_t fadeDs) {
   s_master = 100;
+  const bool grand = presets::grandMaster();
   for (int s = 0; s < LIGHTS; s++) {
     s_scaled[s] = false;
     if (!s_dev[s].type || l.mode[s] == Leave) continue;
-    const bool on = l.mode[s] == On;
-    want(s, on, s_dev[s].type == Dimmer ? (on ? l.level[s] : 0) : on, min<uint16_t>(fadeDs, 600));
-    if (s_dev[s].type == Dimmer && on) { s_scaled[s] = true; s_base[s] = l.level[s]; }
+    const bool dim = s_dev[s].type == Dimmer;
+    // Grand master: like the stage channels, a dimmer saved above 10 % is at full
+    // (the master then scales it), one at 10 % or below is off.
+    const uint8_t lvl = !dim ? 0 : grand ? (l.level[s] > presets::GRAND_ON ? 255 : 0) : l.level[s];
+    const bool on = l.mode[s] == On && (!dim || lvl);
+    want(s, on, dim ? (on ? lvl : 0) : on, min<uint16_t>(fadeDs, 600));
+    if (dim && on) { s_scaled[s] = true; s_base[s] = lvl; }
   }
 }
 
@@ -617,9 +622,12 @@ void recallMask(uint32_t mask, uint16_t fadeDs) {
 void mergeInto(int n, uint32_t mask) {
   if (n < 2 || n > presets::COUNT) return;
   std::lock_guard<std::mutex> lk(mtx);
+  // Only the lights the playing preset(s) set; the rest keep preset n's own setting.
   const Look m = merged(mask);
-  if (!memcmp(&m, &s_look[n - 1], sizeof(Look))) return;
-  s_look[n - 1] = m;
+  Look l = s_look[n - 1];
+  for (int s = 0; s < LIGHTS; s++) if (m.mode[s] != Leave) { l.mode[s] = m.mode[s]; l.level[s] = m.level[s]; }
+  if (!memcmp(&l, &s_look[n - 1], sizeof(Look))) return;
+  s_look[n - 1] = l;
   storeLook(n);
 }
 
@@ -650,11 +658,12 @@ void bake(int n, int pct) {
   bool changed = false;
   for (int s = 0; s < LIGHTS; s++) {
     if (!s_scaled[s]) continue;
-    const uint8_t v = (uint8_t)constrain(lroundf(s_base[s] * s_master / 100.0f), 1, 255);
-    s_base[s] = v;
+    // pct: the master baked into the preset (100 with a grand master, which stays).
+    const uint8_t v = (uint8_t)constrain(lroundf(s_base[s] * pct / 100.0f), 1, 255);
+    if (pct != 100) s_base[s] = v;
     if (l.mode[s] == On && l.level[s] != v) { l.level[s] = v; changed = true; }
   }
-  s_master = 100;
+  if (pct != 100) s_master = 100;
   if (changed) storeLook(n);
 }
 

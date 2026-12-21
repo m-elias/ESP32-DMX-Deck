@@ -97,7 +97,8 @@ size_t render(const char *text, Look look, uint8_t *out, size_t cap, uint32_t *m
               false, out, cap, micros);
 }
 
-size_t draw(const char *text, uint32_t bgRgb, uint32_t fgRgb, bool flip, uint8_t *out, size_t cap, uint32_t *micros) {
+size_t draw(const char *text, uint32_t bgRgb, uint32_t fgRgb, bool flip, uint8_t *out, size_t cap, uint32_t *micros,
+            uint8_t fill, uint32_t fillRgb) {
   std::lock_guard<std::mutex> lk(mtx);
   const uint32_t t0 = micros ? (uint32_t)esp_timer_get_time() : 0;
   if (!s_canvas) s_canvas = new GFXcanvas16(SIZE, SIZE);
@@ -109,6 +110,17 @@ size_t draw(const char *text, uint32_t bgRgb, uint32_t fgRgb, bool flip, uint8_t
     s_canvas->fillScreen(0x0000);
     s_canvas->fillRoundRect(2, 2, SIZE - 4, SIZE - 4, s_corner, bg);
   } else s_canvas->fillScreen(bg);
+  if (fill) {                                     // the lower part in fillRgb, inside the key's shape
+    const uint16_t fc = rgb565(fillRgb), black = 0x0000;
+    const int top = SIZE - (SIZE * fill + 127) / 255;
+    uint16_t *px = s_canvas->getBuffer();
+    const bool tile = s_corner > 0 && bgRgb != 0x000000;
+    for (int y = top; y < SIZE; y++)
+      for (int x = 0; x < SIZE; x++) {
+        uint16_t &p = px[y * SIZE + x];
+        if (!tile || p != black) p = fc;          // keep a rounded tile's corners dark
+      }
+  }
   s_canvas->setTextColor(fg);
   s_canvas->setTextWrap(false);
 

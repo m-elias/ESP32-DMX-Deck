@@ -23,6 +23,7 @@ constexpr uint16_t FADE_DEFAULT = 0xFFFF;   // preset uses the default fade time
 // Levels are stored past full (up to 400 %, 1020) so brightening a preset and
 // saving it keeps its balance; the output itself stops at 255.
 constexpr uint16_t LEVEL_MAX = 1020;
+constexpr uint16_t GRAND_ON = 25;          // grand master: saved levels above this (10 %) play at full
 constexpr int MASTER_MAX = 400;             // Brighter can go to 400 %
 
 struct Preset {
@@ -56,6 +57,8 @@ bool   undoReady(int n);          // holding preset n now would undo (for the ke
 void liveSet(int i, uint8_t v);
 bool manual();                    // the stage was changed by hand since the last recall
 bool atMax();                     // Brighter can't go further (every lit channel is at full)
+bool grandMaster();               // Lights -/+ stays across presets
+void masterReset();               // back to 100 % (both Lights keys together)
 int  active();                    // last recalled or added preset (leads a combination), 0 = none
 // Combining: several presets at once, each channel at its highest level among them.
 void toggle(int n);               // add n to what's playing, or take it out (Off: plays alone)
@@ -96,7 +99,8 @@ String saveSettings(int first, int count, const String names[CHANNELS], uint16_t
 String saveLimits(const uint8_t pct[CHANNELS]);
 String limitsJson();
 int    maxPct(int i);             // channel i's maximum (%)
-String saveFadeSettings(uint16_t fastDs, uint16_t slowDs, int masterStep);
+// grand: 1 = Lights -/+ stays across presets (grand master), 0 = resets at each, -1 = unchanged.
+String saveFadeSettings(uint16_t fastDs, uint16_t slowDs, int masterStep, int grand = -1);
 String saveConsoleSettings(int handback, int blinks, int powerOn = -1);
 
 // Power-up: 0 = preset 1 (Off), 1 = the last preset and master (default).

@@ -36,8 +36,10 @@ static std::atomic<bool> s_lockHolding{false};
 static std::atomic<bool> s_redrawAll{false};
 // Active preset key held: SAVE_HOLD_MS (3 s) saves the stage (master included) into the preset.
 static constexpr uint32_t SAVE_HOLD_MS = 3000;
+static constexpr uint32_t HOLD_SHOW_MS = 400;    // "Hold" (and the fill) from here
 static std::atomic<int>  s_presetHoldKey{-1};       // key being held (its recall waits for release)
 static std::atomic<bool> s_presetHolding{false};    // held long enough to show "Hold"
+static std::atomic<uint32_t> s_holdStart{0};         // millis() the preset key went down
 static std::atomic<int>  s_savedKey{-1};
 static std::atomic<uint32_t> s_savedAt{0};
 static std::atomic<int>  s_undoneKey{-1};
@@ -123,13 +125,28 @@ Face faceFor(int k, bool web) {
     const int n = presetForKey(k);
     strlcpy(f.text, presets::get(n).name, sizeof(f.text));
     if (!web && s_presetHolding && s_presetHoldKey == k) {
-      // Just saved and nothing changed since: holding again undoes the save.
+      // The hold's progress, visible round a finger: saving fills the key from
+      // the bottom up (green); undoing a save just made drains it (orange).
       const bool un = presets::undoReady(n);
+      const uint32_t held = millis() - s_holdStart;
+      const float p = constrain((float)((int32_t)held - (int32_t)HOLD_SHOW_MS) / (SAVE_HOLD_MS - HOLD_SHOW_MS), 0.f, 1.f);
       strlcpy(f.text, un ? "Hold\nto undo" : "Hold\nto save", sizeof(f.text));
-      f.bg = un ? 0xE0A030 : 0x2ECC71; f.fg = 0x000000; return f;
+      f.bg = 0x26303F; f.fg = 0xFFFFFF;
+      f.fillBg = un ? 0xC77B12 : 0x1E9E56;
+      f.fill = (uint8_t)lroundf((un ? 1.f - p : p) * 255);
+      f.fill = f.fill / 16 * 16 + (f.fill ? 15 : 0);   // ~16 steps: smooth enough, fewer redraws
+      return f;
     }
-    if (s_savedKey == k && millis() - s_savedAt < 1500) { strlcpy(f.text, "Saved", sizeof(f.text)); f.bg = 0x1E7A46; f.fg = 0xFFFFFF; return f; }
-    if (s_undoneKey == k && millis() - s_savedAt < 1500) { strlcpy(f.text, "Undone", sizeof(f.text)); f.bg = 0xB9770E; f.fg = 0xFFFFFF; return f; }
+    // Saved / undone: flash 3 times, then the word for a moment.
+    const bool justSaved = s_savedKey == k, justUndone = s_undoneKey == k;
+    if ((justSaved || justUndone) && millis() - s_savedAt < 1500) {
+      const uint32_t t = millis() - s_savedAt;
+      const bool flash = t < 600 && (t / 100) % 2 == 0;
+      strlcpy(f.text, justSaved ? "Saved" : "Undone", sizeof(f.text));
+      f.bg = flash ? (justSaved ? 0x2ECC71 : 0xF0B030) : (justSaved ? 0x1E7A46 : 0xB9770E);
+      f.fg = flash ? 0x000000 : 0xFFFFFF;
+      return f;
+    }
     if (con || lk) { f.bg = 0x101010; f.fg = 0x5A5A5A; }
     // Changed by hand since it was recalled: the same purple as "Manual" on
     // the Status key (holding it saves the changes into it).
@@ -144,6 +161,8 @@ Face faceFor(int k, bool web) {
       // target) the brightness now
       if (r == R_LIGHTS_UP && presets::atMax()) strlcpy(f.text, "Lights +\n(max)", sizeof(f.text));
       else snprintf(f.text, sizeof(f.text), "Lights %c\n(%d%%)", r == R_LIGHTS_DOWN ? '-' : '+', presets::master());
+      // Grand master: orange, so the keys stand out as the stage's one brightness control.
+      if (presets::grandMaster() && !con) { f.bg = 0x8A4500; f.fg = 0xFFFFFF; }
       if (con || lk) f.fg = DIM;
       break;
     case R_KEYS_DOWN: case R_KEYS_UP:
@@ -598,7 +617,7 @@ static uint8_t s_rep[IMG_REPORT];
 
 static bool sendKey(int key, const Face &f) {
   const uint32_t t0 = millis();
-  const size_t len = keys::draw(f.text, f.bg, f.fg, true, s_jpg, sizeof(s_jpg));
+  const size_t len = keys::draw(f.text, f.bg, f.fg, true, s_jpg, sizeof(s_jpg), nullptr, f.fill, f.fillBg);
   if (!len) return false;
   s_lastJpg = len;
   for (size_t sent = 0, page = 0; sent < len; page++) {
@@ -635,12 +654,16 @@ static void onKey(int k) {
         return;
       }
     }
-    // A preset that's playing (not Off): wait for release, so holding it can
-    // save the stage into it instead. A short press plays it alone.
-    if (!con && k > 0 && presets::playing(n)) { s_presetHoldKey = k; return; }
+    // Any preset but Off: wait for release. A tap plays it (alone); held 3 s saves
+    // what's playing into it; let go in between = nothing. Off plays at once.
+    if (!con && n >= 2) { s_presetHoldKey = k; return; }
     presets::recall(n);                                             // ignored while the console is in control
   }
-  else if (r == R_LIGHTS_DOWN || r == R_LIGHTS_UP) { if (!con) presets::masterStep(r == R_LIGHTS_UP ? 1 : -1); }
+  else if (r == R_LIGHTS_DOWN || r == R_LIGHTS_UP) {
+    if (con) {}
+    else if (s_keysDown & (1u << (r == R_LIGHTS_DOWN ? 11 : 10))) presets::masterReset();   // both together: 100 %
+    else presets::masterStep(r == R_LIGHTS_UP ? 1 : -1);
+  }
   else if (r == R_KEYS_DOWN || r == R_KEYS_UP) brightnessStep(r == R_KEYS_UP ? 1 : -1);
   else if (r == R_FADE) { if (!con) presets::cycleFadeMode(); }
   else if (r == R_ADDR) s_ipUntil = millis() + 5000;
@@ -718,16 +741,16 @@ static void deckTask(void *) {
     } else lockAt = 0;
     s_lockHolding = lockAt && !lockDone;
 
-    // Active preset key: short press = recall again; held 3 s = save what's on
-    // stage (master and any live changes) into it, with master back to 100 %
+    // A preset key (not Off): tap = play it alone; held 3 s = save what's playing
+    // (master, live changes, a combination) into it, with master back to 100 %
     // (or undo the save just made); let go between 0.4 and 3 s = nothing.
     static uint32_t presetAt = 0;
     const int hk = s_presetHoldKey;
     if (hk >= 0) {
-      if (!presetAt) presetAt = millis();
+      if (!presetAt) { presetAt = millis(); s_holdStart = presetAt; }
       const bool down = s_keysDown & (1u << hk);
       const uint32_t held = millis() - presetAt;
-      s_presetHolding = down && held >= 400;
+      s_presetHolding = down && held >= HOLD_SHOW_MS;
       if (down && held >= SAVE_HOLD_MS) {
         if (dmx::mode() != dmx::Mode::Console && !s_locked) {
           if (presets::undoByHold(presetForKey(hk))) { s_undoneKey = hk; s_savedKey = -1; }
@@ -736,9 +759,9 @@ static void deckTask(void *) {
         }
         s_presetHoldKey = -1; s_presetHolding = false; presetAt = 0;
       } else if (!down) {
-        // A tap recalls again. A hold let go early (the key already showed
-        // "Hold") does nothing, so it doesn't count as a change on stage and
-        // a pending undo stays available.
+        // A tap plays it. A hold let go early (the key already showed "Hold")
+        // does nothing, so it doesn't count as a change on stage and a pending
+        // undo stays available.
         if (held < 400) presets::recall(presetForKey(hk));
         s_presetHoldKey = -1; s_presetHolding = false; presetAt = 0;
       }
