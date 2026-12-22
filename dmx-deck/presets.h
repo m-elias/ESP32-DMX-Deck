@@ -23,7 +23,6 @@ constexpr uint16_t FADE_DEFAULT = 0xFFFF;   // preset uses the default fade time
 // Levels are stored past full (up to 400 %, 1020) so brightening a preset and
 // saving it keeps its balance; the output itself stops at 255.
 constexpr uint16_t LEVEL_MAX = 1020;
-constexpr uint16_t GRAND_ON = 25;          // grand master: saved levels above this (10 %) play at full
 constexpr int MASTER_MAX = 400;             // Brighter can go to 400 %
 
 struct Preset {
@@ -50,6 +49,7 @@ void saveFromStage(int n, const char *where);
 // Undo: the version of a preset from before its last save (one level).
 int    undoPreset();              // 0 = nothing to undo
 String undo(auth::Role role, const char *where);
+int scaleToFull();                // each preset's brightest channel to 100 % (keeps its balance); returns how many changed
 // Deck: holding the just-saved key again within 30 s with nothing changed undoes.
 bool   undoByHold(int n);
 bool   undoReady(int n);          // holding preset n now would undo (for the key text)
@@ -63,6 +63,8 @@ int  active();                    // last recalled or added preset (leads a comb
 // Combining: several presets at once, each channel at its highest level among them.
 void toggle(int n);               // add n to what's playing, or take it out (Off: plays alone)
 bool playing(int n);              // n is part of what's playing
+void trim(int n, int dir);        // Lights -/+ for playing preset n only (dir -1/+1 by the Lights step; 0 = as saved)
+int  trimOf(int n);               // its trim in % (100 = as saved)
 bool combined();                  // more than one preset playing
 uint32_t combo();                 // bit n = preset n playing
 void setActive(int n);            // e.g. a preset saved while previewed on stage

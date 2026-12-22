@@ -567,6 +567,10 @@ static void addPresetRoutes() {
                                       formArg(r, "khash"));
     if (e.length()) r->send(400, "text/plain", e); else sendJson(r, house::configJson(false));
   });
+  server.on("/api/settings/dmx/scale", HTTP_POST, [](AsyncWebServerRequest *r) {
+    const int n = presets::scaleToFull();
+    r->send(200, "text/plain", n ? String(n) + (n == 1 ? " preset" : " presets") + " scaled." : String("Every preset already has a light at 100 %."));
+  });
   server.on("/api/settings/dmx", HTTP_GET, [](AsyncWebServerRequest *r) { sendJson(r, presets::settingsJson()); });
   server.on("/api/settings/dmx", HTTP_POST, [](AsyncWebServerRequest *r) {
     // Names not sent (hidden channels) stay as they are; "count" missing = unchanged.

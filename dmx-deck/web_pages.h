@@ -891,7 +891,11 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
         <option value="0">Back to 100 % at each preset</option>
         <option value="1">Stays (grand master)</option>
       </select>
-      <p class="hint">Stays: Lights −/+ is the one brightness control. Presets only choose which lights are on: a channel (or house dimmer) saved above 10 % plays at full times the brightness, one at 10 % or below is off. Saved levels are kept, so switching back brings them back. The Lights keys are orange in this mode; press both together for 100 %.</p>
+      <p class="hint">Stays: Lights −/+ is the one brightness control and doesn't change between presets; presets play at their saved levels times it. Holding a key saves what's on stage without the brightness, so a look built at 45 % is saved at its full levels. On the deck, hold a playing preset's key and press Lights −/+ to change just that preset. The Lights keys are orange in this mode; press both together for 100 %.</p>
+    </div>
+    <div class="form-group">
+      <button class="touch-button secondary" id="scaleBtn" onclick="scaleFull()">Scale presets so the brightest light is 100&nbsp;%</button>
+      <p class="hint" id="scaleHint">Once, for presets saved dimmed: each preset is brightened until its brightest light is at 100&nbsp;%, keeping its balance (house dimmers too). Can't be undone; make a backup first.</p>
     </div>
     <p class="ed-note autonote"></p>
   </div>
@@ -1132,6 +1136,12 @@ async function save(){
   show(await r.json()); msg('Channel names saved.',true);
 }
 async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};}
+async function scaleFull(){
+  if(!confirm('Brighten every preset so its brightest light is at 100 %? Each keeps its balance. This can\'t be undone (make a backup first).')) return;
+  const b=$('scaleBtn'); b.disabled=true;
+  const r=await post('/api/settings/dmx/scale',{}); b.disabled=false;
+  $('scaleHint').textContent=r.text;      // shown in place: the page doesn't jump
+}
 async function factoryReset(){
   const c=prompt('This erases ALL settings, including Wi-Fi. Type RESET to confirm.');
   if(c===null)return;
@@ -1339,6 +1349,11 @@ const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral
       <button class="touch-button" id="saveBtn" onclick="save()" disabled>Save</button>
       <button class="touch-button secondary" id="revertBtn" onclick="revertEdit()" disabled>Revert</button>
     </div>
+    <div class="tb-prev" id="tbPrev" style="display:none">
+      <div class="status-item"><span>Preview on stage</span>
+        <label class="toggle-switch"><input type="checkbox" id="prev" onchange="setPreview()"><span class="toggle-slider"></span></label></div>
+      <p class="hint">On: the lights (house lights too) follow the preset you're editing, even when you switch presets, until you turn it off. Turning it off or leaving Edit puts them back.</p>
+    </div>
     <div class="tb-row" id="tbUndo" style="display:none">
       <button class="touch-button secondary" id="undoBtn" onclick="undoSave()">Undo save</button>
     </div>
@@ -1364,9 +1379,6 @@ const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral
           <p class="hint" id="fadeHint"></p>
         </div>
         <div>
-          <div class="status-item"><span>Preview on stage</span>
-            <label class="toggle-switch"><input type="checkbox" id="prev" onchange="setPreview()"><span class="toggle-slider"></span></label></div>
-          <p class="hint">Off: the stage doesn't change while you edit. On: the lights (house lights too) follow the preset; Revert or leaving Edit puts them back.</p>
           <label class="row" id="opRow" style="justify-content:space-between;cursor:pointer;margin-top:10px">
             <span>Operators can edit this preset</span>
             <input type="checkbox" id="opEdit" onchange="checkDirty()" style="width:28px;height:28px;flex:none">
@@ -1561,6 +1573,7 @@ function renderTools(){
   $('toolbar').classList.toggle('edit-mode',mode=='edit');
   $('tbLive').style.display=mode=='live'?'':'none';
   $('tbEdit').style.display=mode=='edit'?'':'none';
+  $('tbPrev').style.display=mode=='edit'?'':'none';
   $('saveToBtn').textContent=picking?'Pick a preset on the deck…':'Save faders to a preset…';
   // Undo the last save (one level), until the next save.
   const u=data.undo&&data.presets[data.undo-1];
@@ -1597,7 +1610,6 @@ function renderFaders(){
     $('fTitle').textContent='Editing: '+data.presets[ed.n-1].name;
     $('fHint').textContent=offOnly()?'Off keeps every channel at 0: only what it does to the house lights can be changed (below).':
       $('prev').checked?'Preview is on: the lights follow these faders.':'The stage doesn\'t change while you edit. Save keeps the changes; Revert goes back to the saved preset.';
-    if(data.settings.mgrand&&!offOnly()) $('fHint').textContent+=' Lights −/+ is set to stay: channels above 10 % play at full times the brightness, the rest are off.';
     for(let i=0;i<data.settings.count;i++) strips.lock(i,offOnly());
     [$('name').closest('.row'),$('fadeT').closest('.form-group'),$('copyFrom').parentElement].forEach(x=>x.style.display=offOnly()?'none':'');
     if(offOnly()) $('opRow').style.display='none';
@@ -1628,7 +1640,7 @@ function showStage(all){
 function choose(n,quiet){
   if(ed&&ed.n==n) return;
   if(ed&&!quiet&&isDirty()&&!confirm('Discard your unsaved changes to "'+data.presets[ed.n-1].name+'"?')) return;
-  if(ed) stopEdit();
+  if(ed) stopEdit(true);      // a preview carries on to this preset
   const s=data.presets[n-1];
   ed={n,orig:{name:s.name,fade:s.fade==null?'':String(s.fade),op:s.op,levels:s.levels.slice(),house:JSON.stringify(s.house||[])},
       vals:s.levels.slice(),house:(s.house||[]).map(x=>x.slice())};
@@ -1638,15 +1650,23 @@ function choose(n,quiet){
   $('opRow').style.display=data.role=='admin'?'':'none'; $('opEdit').checked=s.op;
   $('copyFrom').innerHTML='<option value="">'+((data.hdev||[]).length?'Copy levels and house lights from…':'Copy levels from…')+'</option>'+
     data.presets.filter(x=>x.n!=n).map(x=>`<option value="${x.n}">${x.n}. ${esc(x.name)}</option>`).join('');
-  $('prev').checked=false; snapshot=null; pending={};
+  pending={};
+  if($('prev').checked){      // Preview on stays on: this preset goes on stage now
+    if(!snapshot) snapshot=(data.stage||ed.vals).slice();
+    if(!hSnap) hSnap={};
+    sendLevels(ed.vals); hPreview();
+  }
   updateKey();
   if(!quiet) render();
   if(mode=='edit') fillFaders();
 }
-function stopEdit(){
-  if(snapshot) sendLevels(snapshot);    // put the stage back after a preview
-  hRestore();
-  snapshot=null; $('prev').checked=false; ed=null;
+// keep: moving to another preset with Preview on (the stage isn't put back yet).
+function stopEdit(keep){
+  if(!keep){
+    if(snapshot) sendLevels(snapshot);  // put the stage back after a preview
+    hRestore(); snapshot=null;
+  }
+  ed=null;
 }
 // Unsaved = anything differs from the saved preset (moving a fader and back isn't a change).
 function isDirty(){
@@ -1678,14 +1698,14 @@ function setPreview(){
   } else { if(snapshot){ sendLevels(snapshot); snapshot=null; } hRestore(); }
   renderFaders();
 }
-function revertEdit(){ if(!ed||!isDirty()) return; const n=ed.n; stopEdit(); choose(n,true); render(); note('Back to the saved preset.'); }
+function revertEdit(){ if(!ed||!isDirty()) return; const n=ed.n; stopEdit(true); choose(n,true); render(); note('Back to the saved preset.'); }
 async function undoSave(){
   const u=data.presets[data.undo-1]; if(!u) return;
   if(ed&&ed.n==u.n&&isDirty()&&!confirm('Discard your unsaved changes to "'+u.name+'" and undo its last save?')) return;
   const r=await post('/api/presets/undo',{});
   if(!r.ok){ note(await r.text()); return; }
-  const n=ed&&ed.n; if(ed) stopEdit();
-  data=await r.json(); if(n) choose(n,true); render(); note('Undone: "'+data.presets[u.n-1].name+'" is back as it was before its last save.');
+  const n=ed&&ed.n, st=data.stage; if(ed) stopEdit(true);
+  data=await r.json(); data.stage=data.stage||st; if(n) choose(n,true); render(); note('Undone: "'+data.presets[u.n-1].name+'" is back as it was before its last save.');
 }
 async function save(){
   if(!ed) return;
@@ -1695,8 +1715,10 @@ async function save(){
   if(data.role=='admin') d.op=$('opEdit').checked?'1':'0';
   const r=await post('/api/presets/save',d);
   if(!r.ok){ note(await r.text()); return; }
-  const n=ed.n; snapshot=null; hSnap=null; $('prev').checked=false; ed=null;
-  data=await r.json(); choose(n,true); render(); note('Preset '+n+' saved.');
+  // Previewed: it's now the active preset on stage, so turning Preview off later
+  // leaves it there (nothing to put back); Preview itself stays on.
+  const n=ed.n, st=data.stage; if($('prev').checked){ snapshot=null; hSnap=null; } ed=null;
+  data=await r.json(); data.stage=data.stage||st; choose(n,true); render(); note('Preset '+n+' saved.');
 }
 
 // ---- house lights: network wall dimmers and switches ----
