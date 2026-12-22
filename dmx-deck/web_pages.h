@@ -74,15 +74,6 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("Diagnostics - " APP_NAME) R"rawlitera
     <p class="hint">Sends automatically, and stops by itself whenever a console is sending on the same line (Console mode). Switching this off forces sending off for troubleshooting, until it's switched back on or the device restarts.</p>
   </div>
 
-  <div class="card">
-    <h2 style="color:#2c3e50;border-color:#ecf0f1">Device</h2>
-    <div class="tiles">
-      <div class="status-item"><span>Firmware</span><span id="fw">…</span></div>
-      <div class="status-item"><span>Uptime</span><span id="up">…</span></div>
-      <div class="status-item"><span>Free memory</span><span id="heap">…</span></div>
-    </div>
-  </div>
-
   <div class="card" id="deckCard" style="display:none">
     <h2 style="color:#2c3e50;border-color:#ecf0f1">Stream Deck</h2>
     <div class="tiles">
@@ -106,10 +97,6 @@ const char DMX_PAGE[] PROGMEM = PAGE_HEAD("Diagnostics - " APP_NAME) R"rawlitera
 const $=id=>document.getElementById(id);
 async function post(url,data){return fetch(url,{method:'POST',body:new URLSearchParams(data)});}
 let st=null, ws=null;
-function fmtUp(s){const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60); return (d?d+'d ':'')+(h?h+'h ':'')+m+'m';}
-async function dev(){ try{ const s=await (await fetch('/api/status')).json();
-  $('fw').textContent=s.fw; $('up').textContent=fmtUp(s.uptime); $('heap').textContent=Math.round(s.heap/1024)+' KB'; }catch(e){} }
-dev(); setInterval(dev,5000);
 function show(s){
   st=s;
   $('on').checked=!s.forced;
