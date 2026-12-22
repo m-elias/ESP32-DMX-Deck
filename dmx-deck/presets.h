@@ -10,7 +10,7 @@
 // to 100% on a preset change.
 #pragma once
 #include <Arduino.h>
-#include "auth.h"
+#include "src/webui/auth.h"
 
 namespace presets {
 

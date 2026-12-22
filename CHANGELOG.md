@@ -2,6 +2,25 @@
 
 Updates over Wi-Fi keep all settings unless a version says otherwise.
 
+## v0.15.0
+The web pages, sign-in, network and updates now come from the shared web UI
+(esp-webui-core, in `dmx-deck/src/webui`), the same as the other devices.
+Everyone signs in again once after this update. Wi-Fi, the device name, the
+admin and operator passwords, the accent colour, an uploaded icon, presets and
+settings carry over. Backups from earlier versions still restore.
+- Network: a backup Wi-Fi network, and a fixed IP address per network (checked
+  for clashes first; falls back to automatic if the gateway doesn't answer).
+- Update page: a record of restarts with crash reports, and the device log.
+- Pin any info tile (Network, Update) as a chip under the tabs.
+- Settings and other pages: cards fill the shortest column; Save buttons stay grey
+  until there's a change; messages float at the bottom, so pages never jump.
+- Tabs in the shared order: Lights, Settings, Users, Network, Update, Diagnostics.
+- The House lights settings are three cards (lights; ESPHome; Kasa account).
+- The board's BOOT button is named in the admins' recovery note (held 10 s it
+  clears the admin password). The deck's Lock + More reset now clears the admin
+  password only; the operator password stays.
+- Factory reset now also erases the presets.
+
 ## v0.14.1
 - Lights page, Edit a preset: Preview on stage now stays on until it's turned off
   (switching presets, Save and Revert keep it on) and sits in the card with the

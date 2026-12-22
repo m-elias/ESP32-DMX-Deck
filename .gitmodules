@@ -1,0 +1,3 @@
+[submodule "dmx-deck/src/webui"]
+	path = dmx-deck/src/webui
+	url = https://github.com/m-elias/esp-webui-core

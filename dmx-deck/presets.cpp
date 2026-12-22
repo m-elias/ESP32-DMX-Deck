@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "presets.h"
 #include "dmx.h"
-#include "net.h"            // jsonEscape
+#include "src/webui/net.h"            // jsonEscape
 #include "house.h"
 #include <Preferences.h>
 #include <mutex>
@@ -241,7 +241,7 @@ const Preset &get(int n) { return s_preset[constrain(n, 1, COUNT) - 1]; }
 bool canEdit(int n, auth::Role role) {
   if (n < 2 || n > COUNT) return false;               // Off can't be edited
   if (role == auth::Role::Admin) return true;
-  return role == auth::Role::Operator && s_preset[n - 1].operatorEdit;
+  return role == auth::Role::User && s_preset[n - 1].operatorEdit;
 }
 
 String save(int n, const String &name, const uint16_t *levels, uint16_t fadeDs,
@@ -644,7 +644,7 @@ String json(auth::Role role) {
   uint8_t stage[CHANNELS];
   const bool con = dmx::mode() == dmx::Mode::Console;     // console: its levels are what's on stage
   for (int i = 0; i < s_count; i++) stage[i] = con ? dmx::inputLevel(s_first + i) : dmx::get(s_first + i);
-  String j = "{\"role\":\"" + String(auth::roleName(role)) + "\"";
+  String j = "{\"role\":\"" + String(role == auth::Role::Admin ? "admin" : role == auth::Role::User ? "operator" : "none") + "\"";
   j += ",\"output\":" + String(dmx::output() ? "true" : "false");
   j += ",\"forced\":" + String(dmx::forcedOff() ? "true" : "false");
   j += ",\"active\":" + String(s_active) + ",\"combo\":" + String(s_combo) + ",\"sv\":" + String(s_version);
