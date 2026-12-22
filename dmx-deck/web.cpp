@@ -18,6 +18,7 @@
 #include "icons.h"
 #include "src/webui/webui.h"
 #include "src/webui/net.h"
+#include <memory>
 #include <mutex>
 #include <vector>
 
@@ -190,24 +191,54 @@ static void addSettingsRoutes() {
 
 // ---- Lights page, presets, house lights, DMX settings --------------------------
 
+// The presets JSON, streamed a piece at a time (presets::jsonPart): built whole it
+// was about 20 KB, copied twice more on the way out, which a board without PSRAM
+// couldn't always spare. full: also the deck's key faces and house lights, so the
+// Lights page matches the deck.
+static void sendPresets(AsyncWebServerRequest *r, bool full) {
+  struct State { auth::Role role; bool full; int part = 0; String cur; size_t off = 0; };
+  auto st = std::make_shared<State>();
+  st->role = auth::roleOf(r); st->full = full;
+  AsyncWebServerResponse *res = r->beginChunkedResponse("application/json",
+      [st](uint8_t *buf, size_t maxLen, size_t) -> size_t {
+    size_t n = 0;
+    while (n < maxLen) {
+      if (st->off >= st->cur.length()) {                    // next piece
+        st->off = 0;
+        if (presets::jsonPart(st->role, st->part, st->cur)) { st->part++; continue; }
+        if (st->part == presets::COUNT + 2) {               // after the list: the rest, then close
+          st->part++;
+          st->cur = !st->full ? String("}") :
+              ",\"faces\":" + deck::facesJson() + ",\"page\":" + String(deck::page()) + ",\"locked\":" + (deck::locked() ? "true" : "false") +
+              ",\"hdev\":" + (house::enabled() ? house::devicesJson() : String("[]")) +
+              ",\"hs\":" + (house::enabled() ? house::stateJson() : String("[]")) +
+              ",\"hstep\":" + String(house::stepMs()) + "}";
+          continue;
+        }
+        st->cur = String();
+        break;                                              // done
+      }
+      const size_t k = min(maxLen - n, st->cur.length() - st->off);
+      memcpy(buf + n, st->cur.c_str() + st->off, k);
+      n += k; st->off += k;
+    }
+    return n;
+  });
+  res->addHeader("Cache-Control", "no-store");
+  r->send(res);
+}
+
 static void addPresetRoutes() {
   server.on("/deck.css", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/css", DECK_CSS, true); });
   server.on("/faders.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", FADERS_JS, true); });
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *r) { webui::sendPage(r, PRESETS_PAGE); });
   server.on("/lights", HTTP_GET, [](AsyncWebServerRequest *r) { webui::redirect(r, "/"); });
   server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *r) { webui::sendPage(r, SETTINGS_PAGE); });
-  server.on("/api/presets", HTTP_GET, [](AsyncWebServerRequest *r) {
-    String j = presets::json(auth::roleOf(r));             // + the deck's key faces, so the page matches it
-    j.remove(j.length() - 1);
-    sendJson(r, j + ",\"faces\":" + deck::facesJson() + ",\"page\":" + String(deck::page()) + ",\"locked\":" + (deck::locked() ? "true" : "false") +
-                ",\"hdev\":" + (house::enabled() ? house::devicesJson() : String("[]")) +
-                ",\"hs\":" + (house::enabled() ? house::stateJson() : String("[]")) +
-                ",\"hstep\":" + String(house::stepMs()) + "}");
-  });
+  server.on("/api/presets", HTTP_GET, [](AsyncWebServerRequest *r) { sendPresets(r, true); });
   server.on("/api/presets/recall", HTTP_POST, [](AsyncWebServerRequest *r) {
     if (deck::locked() && auth::roleOf(r) != auth::Role::Admin) { r->send(423, "text/plain", "The deck is locked."); return; }
     presets::recall(intArg(r, "n", 0));
-    sendJson(r, presets::json(auth::roleOf(r)));
+    sendPresets(r, false);
   });
   server.on("/api/presets/save", HTTP_POST, [](AsyncWebServerRequest *r) {
     if (deck::locked() && auth::roleOf(r) != auth::Role::Admin) { r->send(423, "text/plain", "The deck is locked."); return; }
@@ -237,12 +268,12 @@ static void addPresetRoutes() {
       house::mergeInto(intArg(r, "n", 0), presets::combo() & ~2u);
     // Saved while previewed on stage: the stage now shows this preset.
     if (e.isEmpty() && formArg(r, "activate") == "1") presets::setActive(intArg(r, "n", 0));
-    if (e.length()) r->send(400, "text/plain", e); else sendJson(r, presets::json(auth::roleOf(r)));
+    if (e.length()) r->send(400, "text/plain", e); else sendPresets(r, false);
   });
   server.on("/api/presets/undo", HTTP_POST, [](AsyncWebServerRequest *r) {
     if (deck::locked() && auth::roleOf(r) != auth::Role::Admin) { r->send(423, "text/plain", "The deck is locked."); return; }
     const String e = presets::undo(auth::roleOf(r), "on the web");
-    if (e.length()) r->send(400, "text/plain", e); else sendJson(r, presets::json(auth::roleOf(r)));
+    if (e.length()) r->send(400, "text/plain", e); else sendPresets(r, false);
   });
   server.on("/api/house/config", HTTP_GET, [](AsyncWebServerRequest *r) {
     String j = house::configJson(false); j.remove(j.length() - 1);

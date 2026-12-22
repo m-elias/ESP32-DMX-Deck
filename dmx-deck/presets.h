@@ -110,7 +110,8 @@ String saveConsoleSettings(int handback, int blinks, int powerOn = -1);
 int  powerOnMode();
 void loop();                      // call from loop(): saves master when it settles
 
-String json(auth::Role role);
+String json(auth::Role role, bool withPresets = true);
+bool   jsonPart(auth::Role role, int part, String &out);   // the same in pieces (web.cpp streams it)
 String rawJson();                 // stage before the output cap, for "Update from stage"     // preset list for the web page
 String settingsJson();            // first channel, names, default fade
 
