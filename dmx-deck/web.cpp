@@ -68,7 +68,7 @@ static String dmxJson() {
 }
 
 // Live updates for the Lights and Diagnostics pages: the device pushes its state
-// when it changes (at most every 50 ms, and at least every second for the frame
+// when it changes (at most every 100 ms, and at least every second for the frame
 // rate); the page sends slider moves as "<channel>=<level>".
 static AsyncWebSocket ws("/ws");
 static uint32_t s_wsLastPush = 0;
@@ -142,7 +142,7 @@ static void wsLoop() {
       for (auto &k : s_cl) if (k.id && (all || !k.admin)) ids.push_back(k.id); }
     for (uint32_t id : ids) ws.close(id);
   }
-  if (!ws.count() || now - s_wsLastPush < 50) return;
+  if (!ws.count() || now - s_wsLastPush < 100) return;
   String j = dmxJson();
   if (j == s_wsLast && now - s_wsLastPush < 1000) return;
   s_wsLastPush = now; s_wsLast = j;
