@@ -891,7 +891,11 @@ const char SETTINGS_PAGE[] PROGMEM = PAGE_HEAD("Settings - " APP_NAME) R"rawlite
         <option value="0">Back to 100 % at each preset</option>
         <option value="1">Stays (grand master)</option>
       </select>
-      <p class="hint">Stays: Lights −/+ is the one brightness control. Presets only choose which lights are on: a channel (or house dimmer) saved above 10 % plays at full times the brightness, one at 10 % or below is off. Saved levels are kept, so switching back brings them back. The Lights keys are orange in this mode; press both together for 100 %.</p>
+      <p class="hint">Stays: Lights −/+ is the one brightness control and doesn't change between presets; presets play at their saved levels times it. Holding a key saves what's on stage without the brightness, so a look built at 45 % is saved at its full levels. On the deck, hold a playing preset's key and press Lights −/+ to change just that preset. The Lights keys are orange in this mode; press both together for 100 %.</p>
+    </div>
+    <div class="form-group">
+      <button class="touch-button secondary" id="scaleBtn" onclick="scaleFull()">Scale presets so the brightest light is 100&nbsp;%</button>
+      <p class="hint" id="scaleHint">Once, for presets saved dimmed: each preset is brightened until its brightest light is at 100&nbsp;%, keeping its balance (house dimmers too). Can't be undone; make a backup first.</p>
     </div>
     <p class="ed-note autonote"></p>
   </div>
@@ -1132,6 +1136,12 @@ async function save(){
   show(await r.json()); msg('Channel names saved.',true);
 }
 async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data)});return {ok:r.ok,text:await r.text()};}
+async function scaleFull(){
+  if(!confirm('Brighten every preset so its brightest light is at 100 %? Each keeps its balance. This can\'t be undone (make a backup first).')) return;
+  const b=$('scaleBtn'); b.disabled=true;
+  const r=await post('/api/settings/dmx/scale',{}); b.disabled=false;
+  $('scaleHint').textContent=r.text;      // shown in place: the page doesn't jump
+}
 async function factoryReset(){
   const c=prompt('This erases ALL settings, including Wi-Fi. Type RESET to confirm.');
   if(c===null)return;
@@ -1600,7 +1610,6 @@ function renderFaders(){
     $('fTitle').textContent='Editing: '+data.presets[ed.n-1].name;
     $('fHint').textContent=offOnly()?'Off keeps every channel at 0: only what it does to the house lights can be changed (below).':
       $('prev').checked?'Preview is on: the lights follow these faders.':'The stage doesn\'t change while you edit. Save keeps the changes; Revert goes back to the saved preset.';
-    if(data.settings.mgrand&&!offOnly()) $('fHint').textContent+=' Lights −/+ is set to stay: channels above 10 % play at full times the brightness, the rest are off.';
     for(let i=0;i<data.settings.count;i++) strips.lock(i,offOnly());
     [$('name').closest('.row'),$('fadeT').closest('.form-group'),$('copyFrom').parentElement].forEach(x=>x.style.display=offOnly()?'none':'');
     if(offOnly()) $('opRow').style.display='none';

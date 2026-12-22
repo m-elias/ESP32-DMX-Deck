@@ -41,6 +41,7 @@ static std::atomic<bool> s_redrawAll{false};
 static constexpr uint32_t SAVE_HOLD_MS = 3000;
 static constexpr uint32_t HOLD_SHOW_MS = 400;    // "Hold" (and the fill) from here
 static std::atomic<int>  s_presetHoldKey{-1};       // key being held (its recall waits for release)
+static std::atomic<int>  s_trimKey{-1};             // held preset key being trimmed with Lights -/+
 static std::atomic<bool> s_presetHolding{false};    // held long enough to show "Hold"
 static std::atomic<uint32_t> s_holdStart{0};         // millis() the preset key went down
 static std::atomic<int>  s_savedKey{-1};
@@ -127,6 +128,11 @@ Face faceFor(int k, bool web) {
   if (r == R_PRESET) {
     const int n = presetForKey(k);
     strlcpy(f.text, presets::get(n).name, sizeof(f.text));
+    if (!web && s_trimKey == k) {                 // held, Lights -/+ trimming it: its level
+      snprintf(f.text, sizeof(f.text), "%s\n(%d%%)", presets::get(n).name, presets::trimOf(n));
+      f.bg = 0x8A4500; f.fg = 0xFFFFFF;
+      return f;
+    }
     if (!web && s_presetHolding && s_presetHoldKey == k) {
       // The hold's progress, visible round a finger: saving fills the key from
       // the bottom up (green); undoing a save just made drains it (orange).
@@ -678,7 +684,18 @@ static void onKey(int k) {
     presets::recall(n);                                             // ignored while the console is in control
   }
   else if (r == R_LIGHTS_DOWN || r == R_LIGHTS_UP) {
-    if (con) {}
+    // A playing preset's key held down: Lights -/+ trims that preset only (both
+    // together: back to as saved). Its key then neither saves nor recalls.
+    int held = -1;
+    for (int j = 0; j < KEYS && !con; j++)
+      if ((s_keysDown & (1u << j)) && roleOf(j) == R_PRESET && presetForKey(j) >= 2 && presets::playing(presetForKey(j))) { held = j; break; }
+    if (held >= 0) {
+      if (s_presetHoldKey == held) { s_presetHoldKey = -1; s_presetHolding = false; }
+      s_trimKey = held;
+      const bool both = s_keysDown & (1u << (r == R_LIGHTS_DOWN ? 11 : 10));
+      presets::trim(presetForKey(held), both ? 0 : r == R_LIGHTS_UP ? 1 : -1);
+    }
+    else if (con) {}
     else if (s_keysDown & (1u << (r == R_LIGHTS_DOWN ? 11 : 10))) presets::masterReset();   // both together: 100 %
     else presets::masterStep(r == R_LIGHTS_UP ? 1 : -1);
   }
@@ -786,6 +803,7 @@ static void deckTask(void *) {
         s_presetHoldKey = -1; s_presetHolding = false; presetAt = 0;
       }
     } else presetAt = 0;                 // (a hold can end early: its key was used as Shift)
+    { const int tk = s_trimKey; if (tk >= 0 && !(s_keysDown & (1u << tk))) s_trimKey = -1; }   // trim key let go
 
     // Polling: ask for the key report over the control channel (HID GET_REPORT, input).
     static uint32_t pollAt = 0;

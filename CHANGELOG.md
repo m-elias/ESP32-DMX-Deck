@@ -6,9 +6,14 @@ Updates over Wi-Fi keep all settings unless a version says otherwise.
 - Lights page, Edit a preset: Preview on stage now stays on until it's turned off
   (switching presets, Save and Revert keep it on) and sits in the card with the
   Save / Revert buttons.
-- Grand master: saving what's playing (a combination too) keeps the presets' own
-  levels, not the full ones on stage (house dimmers too); channels moved by hand
-  take the fader's level.
+- Grand master ("Lights −/+ between presets: Stays") no longer plays every channel
+  above 10 % at full: presets play at their saved levels times the brightness, which
+  stays from preset to preset. New button in Settings > DMX: "Scale presets so the
+  brightest light is 100 %" (once, keeps each preset's balance, house dimmers too).
+- Deck: hold a playing preset's key and press Lights −/+ to change just that preset
+  (e.g. one zone in a combination); both Lights keys together put it back as saved.
+  The held key shows its level and won't save or play when let go. It lasts until
+  the preset is played alone again; holding a key to save keeps it.
 - Deck Lock key: holding it fills the key red towards locking, or drains the red
   towards unlocking, then it flashes (like hold-to-save).
 - Deck key text can break after a hyphen, so the address key shows

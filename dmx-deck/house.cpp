@@ -43,8 +43,6 @@ static Fade s_fade[LIGHTS];
 static int     s_activeLook = 0;
 static bool    s_scaled[LIGHTS];
 static float   s_base[LIGHTS];
-static uint8_t s_raw[LIGHTS];      // grand master: the preset's own dimmer level behind the full one
-static bool    s_rawKeep[LIGHTS];  // ... still as recalled (not changed by hand)
 static int     s_master = 100;
 
 static void logf(const char *fmt, ...) {
@@ -421,7 +419,6 @@ void set(int slot, int value) {
   // A dimmer the preset is scaling: this is its new level at the current master.
   if (s_dev[slot].type == Dimmer && s_scaled[slot])
     s_base[slot] = s_master > 0 ? value * 100.0f / s_master : value;
-  s_rawKeep[slot] = false;
 }
 
 // ---- settings ----
@@ -594,17 +591,12 @@ static Look merged(uint32_t mask) {
 }
 static void applyLocked(const Look &l, uint16_t fadeDs) {
   s_master = 100;
-  const bool grand = presets::grandMaster();
   for (int s = 0; s < LIGHTS; s++) {
     s_scaled[s] = false;
     if (!s_dev[s].type || l.mode[s] == Leave) continue;
-    const bool dim = s_dev[s].type == Dimmer;
-    // Grand master: like the stage channels, a dimmer saved above 10 % is at full
-    // (the master then scales it), one at 10 % or below is off.
-    const uint8_t lvl = !dim ? 0 : grand ? (l.level[s] > presets::GRAND_ON ? 255 : 0) : l.level[s];
-    const bool on = l.mode[s] == On && (!dim || lvl);
-    want(s, on, dim ? (on ? lvl : 0) : on, min<uint16_t>(fadeDs, 600));
-    if (dim && on) { s_scaled[s] = true; s_base[s] = lvl; s_raw[s] = l.level[s]; s_rawKeep[s] = true; }
+    const bool dim = s_dev[s].type == Dimmer, on = l.mode[s] == On;
+    want(s, on, dim ? (on ? l.level[s] : 0) : on, min<uint16_t>(fadeDs, 600));
+    if (dim && on) { s_scaled[s] = true; s_base[s] = l.level[s]; }
   }
 }
 
@@ -650,7 +642,7 @@ void activate(int n) {
   s_activeLook = n; s_master = 100;
   for (int s = 0; s < LIGHTS; s++) {
     s_scaled[s] = s_dev[s].type == Dimmer && l.mode[s] == On;
-    if (s_scaled[s]) { s_base[s] = l.level[s]; s_rawKeep[s] = false; }
+    if (s_scaled[s]) s_base[s] = l.level[s];
   }
 }
 
@@ -662,13 +654,25 @@ void bake(int n, int pct) {
   for (int s = 0; s < LIGHTS; s++) {
     if (!s_scaled[s]) continue;
     // pct: the master baked into the preset (100 with a grand master, which stays).
-    // With a grand master, a dimmer still as recalled keeps the preset's own level.
-    const uint8_t v = presets::grandMaster() && s_rawKeep[s] ? s_raw[s]
-                    : (uint8_t)constrain(lroundf(s_base[s] * pct / 100.0f), 1, 255);
+    const uint8_t v = (uint8_t)constrain(lroundf(s_base[s] * pct / 100.0f), 1, 255);
     if (pct != 100) s_base[s] = v;
     if (l.mode[s] == On && l.level[s] != v) { l.level[s] = v; changed = true; }
   }
   if (pct != 100) s_master = 100;
+  if (changed) storeLook(n);
+}
+
+// Settings > DMX "scale presets": the preset's dimmer levels times f (capped at full).
+void scaleLook(int n, float f) {
+  if (n < 2 || n > presets::COUNT) return;
+  std::lock_guard<std::mutex> lk(mtx);
+  Look &l = s_look[n - 1];
+  bool changed = false;
+  for (int s = 0; s < LIGHTS; s++) {
+    if (s_dev[s].type != Dimmer || l.mode[s] != On) continue;
+    const uint8_t v = (uint8_t)constrain(lroundf(l.level[s] * f), 1, 255);
+    if (v != l.level[s]) { l.level[s] = v; changed = true; }
+  }
   if (changed) storeLook(n);
 }
 
