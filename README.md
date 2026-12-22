@@ -162,10 +162,12 @@ turns green when a playing preset is on the other page.
   brightness goes back to 100 % at each preset; Settings > DMX can make it stay
   (a grand master: the keys are orange in this mode). With it, presets only
   choose which lights are on: channels and house dimmers saved above 10 % play at
-  full times the brightness, the rest are off (saved levels are kept for switching back). **Fade:** cycles Fast / Normal / Slow.
+  full times the brightness, the rest are off (saved levels are kept for switching back,
+  and saving what's playing keeps the presets' own levels). **Fade:** cycles Fast / Normal / Slow.
 - **Keys −/+** (page 2): the deck's own backlight, up to the maximum set
   in Settings (default 50 %).
-- **Lock** (page 1): hold 2 s to lock or unlock. Locked: presets, Lights −/+ and Fade do
+- **Lock** (page 1): hold 2 s to lock or unlock (the key fills red towards locking, drains
+  towards unlocking, then flashes). Locked: presets, Lights −/+ and Fade do
   nothing on the deck and for operators on the web. Admins can unlock from
   the Lights page. Survives a restart.
 - **More > / < Back:** switches preset pages; flashes **Auth sign-in** while someone

@@ -50,6 +50,10 @@ static void keepForUndo(int n) {
 // ---- fade engine (runs on the DMX task, ~40 steps a second) ----
 static portMUX_TYPE fmux = portMUX_INITIALIZER_UNLOCKED;
 static float    f_from[CHANNELS], f_to[CHANNELS];   // crossfade start/end (end = preset at 100%)
+// Grand master: the presets' own saved levels behind the full ones on stage, so
+// saving what's playing keeps them (false once a channel is changed by hand).
+static uint16_t f_raw[CHANNELS];
+static bool     f_rawKeep[CHANNELS];
 static uint32_t f_start = 0, f_dur = 0;
 static volatile bool f_fading = false;
 // Soft start: a channel coming up from dark eases in (slow start, then catches
@@ -97,7 +101,7 @@ static void modeHook(dmx::Mode from, dmx::Mode to) {
   // Back to Presets: start from exactly what the console was sending.
   dmx::copyInputToOutput();
   portENTER_CRITICAL(&fmux);
-  for (int i = 0; i < CHANNELS; i++) f_to[i] = i < s_count ? dmx::inputLevel(s_first + i) : 0;
+  for (int i = 0; i < CHANNELS; i++) { f_to[i] = i < s_count ? dmx::inputLevel(s_first + i) : 0; f_rawKeep[i] = false; }
   f_fading = false; f_engaged = true; if (!s_grand) { s_master = 100; m_now = 100; } m_ramping = false;
   portEXIT_CRITICAL(&fmux);
   s_manual = false;
@@ -283,8 +287,10 @@ static void recallMask(uint32_t mask, int lead) {
     if (mask & pbit(n)) for (int i = 0; i < CHANNELS; i++) lv[i] = max(lv[i], s_preset[n - 1].level[i]);
   // Grand master: a preset only says which channels are in the look; each one
   // saved above 10 % plays at full (times the master), the rest are off.
+  uint16_t raw[CHANNELS]; memcpy(raw, lv, sizeof(raw));
   if (s_grand) for (uint16_t &l : lv) l = l > GRAND_ON ? 255 : 0;
   portENTER_CRITICAL(&fmux);
+  for (int i = 0; i < CHANNELS; i++) { f_raw[i] = raw[i]; f_rawKeep[i] = true; }
   // From whatever is on stage now (master included) to the preset(s) at 100%.
   // (A grand master scales the output; the fade works below it.)
   const float mm = s_grand ? max(m_now, 1.0f) / 100.0f : 1.0f;
@@ -339,7 +345,12 @@ void saveFromStage(int n, const char *where) {
   memcpy(lv, s_preset[n - 1].level, sizeof(lv));             // hidden channels keep their levels
   portENTER_CRITICAL(&fmux);
   const float bakePct = s_grand ? 100.0f : m_now;            // grand master: presets keep their own levels
-  for (int i = 0; i < s_count; i++) lv[i] = (uint16_t)min((long)LEVEL_MAX, lroundf(f_to[i] * bakePct / 100.0f));
+  for (int i = 0; i < s_count; i++) {
+    lv[i] = (uint16_t)min((long)LEVEL_MAX, lroundf(f_to[i] * bakePct / 100.0f));
+    // Grand master: a channel still as recalled keeps its presets' own level
+    // (stage shows full); off stays off; a hand-set one takes the fader.
+    if (s_grand && f_rawKeep[i] && lv[i]) lv[i] = f_raw[i];
+  }
   portEXIT_CRITICAL(&fmux);
   house::keepForUndo(n);
   if (from) house::mergeInto(n, from);                       // the house lights they set go in too
@@ -393,13 +404,13 @@ void liveSet(int i, uint8_t v) {
     memcpy(f_to, at, sizeof(at));
     f_fading = false;
   }
-  if (!f_engaged) { for (int k = 0; k < CHANNELS; k++) f_to[k] = k < s_count ? dmx::get(s_first + k) : 0; f_engaged = true; s_master = 100; m_now = 100; }
+  if (!f_engaged) { for (int k = 0; k < CHANNELS; k++) { f_to[k] = k < s_count ? dmx::get(s_first + k) : 0; f_rawKeep[k] = false; } f_engaged = true; s_master = 100; m_now = 100; }
   m_ramping = false; m_now = s_master;
   if (m_now < 1) {                     // at 0 %: nothing is lit, start again from 100 %
     for (int k = 0; k < CHANNELS; k++) f_to[k] = 0;
     s_master = 100; m_now = 100;
   }
-  f_to[i] = v * 100.0f / m_now;
+  f_to[i] = v * 100.0f / m_now; f_rawKeep[i] = false;
   portEXIT_CRITICAL(&fmux);
   dmx::set(s_first + i, capOut(i, v)); s_stageChanges++;
   s_manual = true; s_held = false;
@@ -451,7 +462,7 @@ void masterStep(int dir) {
   if (m != s_master) {
     s_stageChanges++;
     if (!f_engaged) {      // nothing recalled yet: take the stage as it is now as 100 %
-      for (int i = 0; i < CHANNELS; i++) f_to[i] = i < s_count ? dmx::get(s_first + i) : 0;
+      for (int i = 0; i < CHANNELS; i++) { f_to[i] = i < s_count ? dmx::get(s_first + i) : 0; f_rawKeep[i] = false; }
       f_engaged = true;
     }
     m_from = m_now; s_master = m; m_start = millis(); m_ramping = true;

@@ -33,6 +33,9 @@ static std::atomic<bool> s_brightDirty{true};
 static std::atomic<bool> s_resetAllowed{false};
 static std::atomic<bool> s_locked{false};
 static std::atomic<bool> s_lockHolding{false};
+static constexpr uint32_t LOCK_HOLD_MS = 2000;      // Lock key held this long: lock / unlock
+static std::atomic<uint32_t> s_lockStart{0};        // millis() the Lock key went down
+static std::atomic<uint32_t> s_lockedAt{0};         // millis() the deck's Lock key last locked/unlocked
 static std::atomic<bool> s_redrawAll{false};
 // Active preset key held: SAVE_HOLD_MS (3 s) saves the stage (master included) into the preset.
 static constexpr uint32_t SAVE_HOLD_MS = 3000;
@@ -192,11 +195,26 @@ Face faceFor(int k, bool web) {
       } else snprintf(f.text, sizeof(f.text), "%s\n.local", net::hostname().c_str());
       break;
     }
-    case R_LOCK:
-      if (!web && s_lockHolding) strlcpy(f.text, "Hold", sizeof(f.text));     // keep holding: 2 s
-      else if (s_locked) { strlcpy(f.text, "Locked", sizeof(f.text)); f.bg = 0x9C2A1E; }
+    case R_LOCK: {
+      const uint32_t held = millis() - s_lockStart;
+      if (!web && s_lockHolding && held >= HOLD_SHOW_MS) {
+        // Like hold-to-save: locking fills the key red from the bottom up,
+        // unlocking drains the red away.
+        const float p = constrain((float)(held - HOLD_SHOW_MS) / (LOCK_HOLD_MS - HOLD_SHOW_MS), 0.f, 1.f);
+        strlcpy(f.text, s_locked ? "Hold to\nunlock" : "Hold\nto lock", sizeof(f.text));
+        f.bg = 0x26303F; f.fg = 0xFFFFFF; f.fillBg = 0x9C2A1E;
+        f.fill = (uint8_t)lroundf((s_locked ? 1.f - p : p) * 255);
+        f.fill = f.fill / 16 * 16 + (f.fill ? 15 : 0);
+      } else if (!web && s_lockedAt && millis() - s_lockedAt < 1500) {   // flash 3 times, then the word
+        const uint32_t t = millis() - s_lockedAt;
+        const bool flash = t < 600 && (t / 100) % 2 == 0;
+        strlcpy(f.text, s_locked ? "Locked" : "Lock", sizeof(f.text));   // "Unlocked" is too wide
+        if (s_locked) { f.bg = flash ? 0xE74C3C : 0x9C2A1E; f.fg = flash ? 0x000000 : 0xFFFFFF; }
+        else if (flash) { f.bg = 0xDDE2E8; f.fg = 0x000000; }
+      } else if (s_locked) { strlcpy(f.text, "Locked", sizeof(f.text)); f.bg = 0x9C2A1E; }
       else strlcpy(f.text, "Lock", sizeof(f.text));
       break;
+    }
     default:
       // R_PAGE. Approving and the passwords message are for the person at the deck;
       // the web page keeps showing the usual state on this key.
@@ -736,8 +754,10 @@ static void deckTask(void *) {
     static bool lockDone = false;
     const bool lockDown = !s_page && (s_keysDown & (1u << 13)), statusDown = s_keysDown & (1u << 14);   // Lock is on page 1
     if (lockDown && !statusDown) {
-      if (!lockAt) { lockAt = millis(); lockDone = false; }
-      else if (!lockDone && millis() - lockAt >= 2000) { setLocked(!s_locked, "on the deck"); lockDone = true; }
+      if (!lockAt) { lockAt = millis(); lockDone = false; s_lockStart = lockAt; }
+      else if (!lockDone && millis() - lockAt >= LOCK_HOLD_MS) {
+        setLocked(!s_locked, "on the deck"); lockDone = true; s_lockedAt = millis();
+      }
     } else lockAt = 0;
     s_lockHolding = lockAt && !lockDone;
 

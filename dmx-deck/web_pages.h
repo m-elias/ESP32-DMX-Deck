@@ -1339,6 +1339,11 @@ const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral
       <button class="touch-button" id="saveBtn" onclick="save()" disabled>Save</button>
       <button class="touch-button secondary" id="revertBtn" onclick="revertEdit()" disabled>Revert</button>
     </div>
+    <div class="tb-prev" id="tbPrev" style="display:none">
+      <div class="status-item"><span>Preview on stage</span>
+        <label class="toggle-switch"><input type="checkbox" id="prev" onchange="setPreview()"><span class="toggle-slider"></span></label></div>
+      <p class="hint">On: the lights (house lights too) follow the preset you're editing, even when you switch presets, until you turn it off. Turning it off or leaving Edit puts them back.</p>
+    </div>
     <div class="tb-row" id="tbUndo" style="display:none">
       <button class="touch-button secondary" id="undoBtn" onclick="undoSave()">Undo save</button>
     </div>
@@ -1364,9 +1369,6 @@ const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral
           <p class="hint" id="fadeHint"></p>
         </div>
         <div>
-          <div class="status-item"><span>Preview on stage</span>
-            <label class="toggle-switch"><input type="checkbox" id="prev" onchange="setPreview()"><span class="toggle-slider"></span></label></div>
-          <p class="hint">Off: the stage doesn't change while you edit. On: the lights (house lights too) follow the preset; Revert or leaving Edit puts them back.</p>
           <label class="row" id="opRow" style="justify-content:space-between;cursor:pointer;margin-top:10px">
             <span>Operators can edit this preset</span>
             <input type="checkbox" id="opEdit" onchange="checkDirty()" style="width:28px;height:28px;flex:none">
@@ -1561,6 +1563,7 @@ function renderTools(){
   $('toolbar').classList.toggle('edit-mode',mode=='edit');
   $('tbLive').style.display=mode=='live'?'':'none';
   $('tbEdit').style.display=mode=='edit'?'':'none';
+  $('tbPrev').style.display=mode=='edit'?'':'none';
   $('saveToBtn').textContent=picking?'Pick a preset on the deck…':'Save faders to a preset…';
   // Undo the last save (one level), until the next save.
   const u=data.undo&&data.presets[data.undo-1];
@@ -1628,7 +1631,7 @@ function showStage(all){
 function choose(n,quiet){
   if(ed&&ed.n==n) return;
   if(ed&&!quiet&&isDirty()&&!confirm('Discard your unsaved changes to "'+data.presets[ed.n-1].name+'"?')) return;
-  if(ed) stopEdit();
+  if(ed) stopEdit(true);      // a preview carries on to this preset
   const s=data.presets[n-1];
   ed={n,orig:{name:s.name,fade:s.fade==null?'':String(s.fade),op:s.op,levels:s.levels.slice(),house:JSON.stringify(s.house||[])},
       vals:s.levels.slice(),house:(s.house||[]).map(x=>x.slice())};
@@ -1638,15 +1641,23 @@ function choose(n,quiet){
   $('opRow').style.display=data.role=='admin'?'':'none'; $('opEdit').checked=s.op;
   $('copyFrom').innerHTML='<option value="">'+((data.hdev||[]).length?'Copy levels and house lights from…':'Copy levels from…')+'</option>'+
     data.presets.filter(x=>x.n!=n).map(x=>`<option value="${x.n}">${x.n}. ${esc(x.name)}</option>`).join('');
-  $('prev').checked=false; snapshot=null; pending={};
+  pending={};
+  if($('prev').checked){      // Preview on stays on: this preset goes on stage now
+    if(!snapshot) snapshot=(data.stage||ed.vals).slice();
+    if(!hSnap) hSnap={};
+    sendLevels(ed.vals); hPreview();
+  }
   updateKey();
   if(!quiet) render();
   if(mode=='edit') fillFaders();
 }
-function stopEdit(){
-  if(snapshot) sendLevels(snapshot);    // put the stage back after a preview
-  hRestore();
-  snapshot=null; $('prev').checked=false; ed=null;
+// keep: moving to another preset with Preview on (the stage isn't put back yet).
+function stopEdit(keep){
+  if(!keep){
+    if(snapshot) sendLevels(snapshot);  // put the stage back after a preview
+    hRestore(); snapshot=null;
+  }
+  ed=null;
 }
 // Unsaved = anything differs from the saved preset (moving a fader and back isn't a change).
 function isDirty(){
@@ -1678,14 +1689,14 @@ function setPreview(){
   } else { if(snapshot){ sendLevels(snapshot); snapshot=null; } hRestore(); }
   renderFaders();
 }
-function revertEdit(){ if(!ed||!isDirty()) return; const n=ed.n; stopEdit(); choose(n,true); render(); note('Back to the saved preset.'); }
+function revertEdit(){ if(!ed||!isDirty()) return; const n=ed.n; stopEdit(true); choose(n,true); render(); note('Back to the saved preset.'); }
 async function undoSave(){
   const u=data.presets[data.undo-1]; if(!u) return;
   if(ed&&ed.n==u.n&&isDirty()&&!confirm('Discard your unsaved changes to "'+u.name+'" and undo its last save?')) return;
   const r=await post('/api/presets/undo',{});
   if(!r.ok){ note(await r.text()); return; }
-  const n=ed&&ed.n; if(ed) stopEdit();
-  data=await r.json(); if(n) choose(n,true); render(); note('Undone: "'+data.presets[u.n-1].name+'" is back as it was before its last save.');
+  const n=ed&&ed.n, st=data.stage; if(ed) stopEdit(true);
+  data=await r.json(); data.stage=data.stage||st; if(n) choose(n,true); render(); note('Undone: "'+data.presets[u.n-1].name+'" is back as it was before its last save.');
 }
 async function save(){
   if(!ed) return;
@@ -1695,8 +1706,10 @@ async function save(){
   if(data.role=='admin') d.op=$('opEdit').checked?'1':'0';
   const r=await post('/api/presets/save',d);
   if(!r.ok){ note(await r.text()); return; }
-  const n=ed.n; snapshot=null; hSnap=null; $('prev').checked=false; ed=null;
-  data=await r.json(); choose(n,true); render(); note('Preset '+n+' saved.');
+  // Previewed: it's now the active preset on stage, so turning Preview off later
+  // leaves it there (nothing to put back); Preview itself stays on.
+  const n=ed.n, st=data.stage; if($('prev').checked){ snapshot=null; hSnap=null; } ed=null;
+  data=await r.json(); data.stage=data.stage||st; choose(n,true); render(); note('Preset '+n+' saved.');
 }
 
 // ---- house lights: network wall dimmers and switches ----

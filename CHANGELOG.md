@@ -2,6 +2,18 @@
 
 Updates over Wi-Fi keep all settings unless a version says otherwise.
 
+## v0.14.1
+- Lights page, Edit a preset: Preview on stage now stays on until it's turned off
+  (switching presets, Save and Revert keep it on) and sits in the card with the
+  Save / Revert buttons.
+- Grand master: saving what's playing (a combination too) keeps the presets' own
+  levels, not the full ones on stage (house dimmers too); channels moved by hand
+  take the fader's level.
+- Deck Lock key: holding it fills the key red towards locking, or drains the red
+  towards unlocking, then it flashes (like hold-to-save).
+- Deck key text can break after a hyphen, so the address key shows
+  "dmx-" / "deck" / ".local" instead of splitting the name mid-word.
+
 ## v0.14.0
 - Combining presets. On the deck, hold a preset's key and tap others to add them
   to what's playing, or tap a lit one to take it out; on the Lights page,
