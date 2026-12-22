@@ -87,6 +87,10 @@ static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type
     // the id so a sign-out can close the page (wsLoop).
     const auth::Role role = auth::roleOf((AsyncWebServerRequest *)arg);
     c->_tempObject = (void *)(intptr_t)role;
+    // A page that stops reading (a phone asleep with the page open) would collect
+    // queued updates until memory ran out: close it once its queue is full instead
+    // (the page reconnects when it wakes). Queue length: WS_MAX_QUEUED_MESSAGES in build.sh.
+    c->setCloseClientOnQueueFull(true);
     { std::lock_guard<std::mutex> lk(s_clMtx);
       for (auto &k : s_cl) if (!k.id) { k.id = c->id(); k.admin = role == auth::Role::Admin; break; } }
     c->text(dmxJson());

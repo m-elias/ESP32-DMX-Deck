@@ -28,7 +28,7 @@ mkdir -p "$ROOT/build" "$TMP"
 
 arduino-cli compile \
   --fqbn "$FQBN" \
-  --build-property "compiler.cpp.extra_flags=-DFW_VERSION=\"$VERSION\" ${EXTRA_FLAGS:-}" \
+  --build-property "compiler.cpp.extra_flags=-DFW_VERSION=\"$VERSION\" -DWS_MAX_QUEUED_MESSAGES=8 ${EXTRA_FLAGS:-}" \
   --output-dir "$TMP" \
   "$SKETCH_DIR"
 
