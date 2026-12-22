@@ -150,6 +150,7 @@ static void wsLoop() {
 }
 
 void loop() { wsLoop(); }
+int livePages() { return (int)ws.count(); }
 
 static void addDmxRoutes() {
   ws.onEvent(wsEvent);

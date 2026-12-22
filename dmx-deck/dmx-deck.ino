@@ -170,9 +170,12 @@ void loop() {
   static uint32_t lastBeat = 0;
   if (millis() - lastBeat >= 30000) {
     lastBeat = millis();
-    Serial.printf("[%7.1fs] status: %s, %s, heap %lu KB\r\n", millis() / 1000.0,
+    // Open live pages too: a page that stops reading (a phone asleep) used to queue
+    // updates until memory ran out.
+    Serial.printf("[%7.1fs] status: %s, %s, heap %lu KB (low %lu KB), %d live page(s)\r\n", millis() / 1000.0,
                   net::modeName(), net::ip().toString().c_str(),
-                  (unsigned long)(webui::memFree() / 1024));
+                  (unsigned long)(webui::memFree() / 1024), (unsigned long)(webui::memLowest() / 1024),
+                  web::livePages());
   }
   delay(2);
 }
