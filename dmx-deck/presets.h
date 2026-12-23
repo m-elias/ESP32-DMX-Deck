@@ -56,6 +56,7 @@ bool   undoReady(int n);          // holding preset n now would undo (for the ke
 // A live fader on the web page (channel index 0..channels()-1, output level 0-255).
 void liveSet(int i, uint8_t v);
 bool manual();                    // the stage was changed by hand since the last recall
+void markManual();                // a light the playing preset sets was changed by hand (house lights)
 bool atMax();                     // Brighter can't go further (every lit channel is at full)
 bool grandMaster();               // Lights -/+ stays across presets
 void masterReset();               // back to 100 % (both Lights keys together)

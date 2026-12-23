@@ -43,6 +43,7 @@ static Fade s_fade[LIGHTS];
 // Dimmers the active preset turned on: their level at master 100 %.
 static int     s_activeLook = 0;
 static bool    s_scaled[LIGHTS];
+static bool    s_ctrl[LIGHTS];      // the playing preset(s) set this light (not Leave)
 static float   s_base[LIGHTS];
 static int     s_master = 100;
 
@@ -419,6 +420,8 @@ void set(int slot, int value) {
   std::lock_guard<std::mutex> lk(mtx);
   if (!s_dev[slot].type) return;
   want(slot, value > 0, value, 0);
+  // Changing a light the playing preset sets: the preset key shows it was changed by hand.
+  if (s_ctrl[slot]) presets::markManual();
   // A dimmer the preset is scaling: this is its new level at the current master.
   if (s_dev[slot].type == Dimmer && s_scaled[slot])
     s_base[slot] = s_master > 0 ? value * 100.0f / s_master : value;
@@ -511,7 +514,7 @@ String saveConfig(bool on, const String &user, const String &pass, const String 
   bool looksChanged = false;
   for (int s = 0; s < LIGHTS; s++) {
     if (nd[s].type == s_dev[s].type && !strcmp(nd[s].node, s_dev[s].node)) continue;
-    s_live[s] = Live(); s_want[s] = Want(); s_fade[s] = Fade(); s_scaled[s] = false; s_kip[s] = "";
+    s_live[s] = Live(); s_want[s] = Want(); s_fade[s] = Fade(); s_scaled[s] = false; s_ctrl[s] = false; s_kip[s] = "";
     if (nd[s].type && nd[s].type == s_dev[s].type && !fresh[s]) continue;
     for (Look &l : s_look) if (l.mode[s]) { l.mode[s] = Leave; l.level[s] = 0; looksChanged = true; }
   }
@@ -596,6 +599,7 @@ static void applyLocked(const Look &l, uint16_t fadeDs) {
   s_master = 100;
   for (int s = 0; s < LIGHTS; s++) {
     s_scaled[s] = false;
+    s_ctrl[s] = s_dev[s].type && l.mode[s] != Leave;
     if (!s_dev[s].type || l.mode[s] == Leave) continue;
     const bool dim = s_dev[s].type == Dimmer, on = l.mode[s] == On;
     want(s, on, dim ? (on ? l.level[s] : 0) : on, min<uint16_t>(fadeDs, 600));
@@ -645,6 +649,7 @@ void activate(int n) {
   s_activeLook = n; s_master = 100;
   for (int s = 0; s < LIGHTS; s++) {
     s_scaled[s] = s_dev[s].type == Dimmer && l.mode[s] == On;
+    s_ctrl[s] = s_dev[s].type && l.mode[s] != Leave;
     if (s_scaled[s]) s_base[s] = l.level[s];
   }
 }

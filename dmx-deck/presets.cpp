@@ -405,6 +405,7 @@ bool atMax() {
   return m;
 }
 bool manual() { return s_manual; }
+void markManual() { if (s_active) { s_manual = true; s_stageChanges++; } }
 
 void liveSet(int i, uint8_t v) {
   if (i < 0 || i >= s_count || dmx::mode() == dmx::Mode::Console) return;
