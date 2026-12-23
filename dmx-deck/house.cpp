@@ -134,6 +134,30 @@ static int slotForTopic(const char *topic, const char **rest) {
   return -1;
 }
 
+// What the deck last told each light, to notice a change made at the light itself
+// (wall switch, Kasa app, ESPHome page) while a preset that sets it is playing.
+static constexpr uint32_t SETTLE_MS = 3000;   // reports this soon after a command can be old news
+static bool     s_cmdKnown[LIGHTS];
+static bool     s_cmdOn[LIGHTS];
+static uint8_t  s_cmdLevel[LIGHTS];
+static uint32_t s_cmdAt[LIGHTS];
+static void commanded(int s, bool on, uint8_t level) {
+  s_cmdKnown[s] = true; s_cmdOn[s] = on; s_cmdLevel[s] = level; s_cmdAt[s] = millis();
+}
+// After a light reports its state (mtx held).
+static void checkHand(int s) {
+  if (!s_ctrl[s] || !s_cmdKnown[s] || s_fade[s].active || s_want[s].pending) return;
+  if (millis() - s_cmdAt[s] < SETTLE_MS) return;
+  const Live &l = s_live[s];
+  const bool dim = s_dev[s].type == Dimmer;
+  if (l.on == s_cmdOn[s] && !(dim && l.on && abs((int)l.level - (int)s_cmdLevel[s]) > 4)) return;
+  commanded(s, l.on, l.level);                 // the new state is the one to compare with now
+  if (dim && s_scaled[s])                       // Lights -/+ and saving start from it
+    s_base[s] = l.on ? (s_master > 0 ? l.level * 100.0f / s_master : l.level) : 0;
+  logf("%s changed at the light (%s)", s_dev[s].name, l.on ? (dim ? (String(lroundf(l.level / 2.55f)) + " %").c_str() : "on") : "off");
+  presets::markManual();
+}
+
 static void onMessage(char *topic, char *payload) {
   std::lock_guard<std::mutex> lk(mtx);
   const char *rest;
@@ -150,7 +174,8 @@ static void onMessage(char *topic, char *payload) {
   } else if (s_dev[s].type == Switch && !strcmp(rest, "switch/switch/state")) {
     l.online = true;
     l.on = !strcmp(payload, "ON");
-  }
+  } else return;
+  checkHand(s);
 }
 
 // ---- storage ----
@@ -279,6 +304,7 @@ static void kasaTask(void *) {
     if (ok) {
       if (!l.online) logf("%s connected (Kasa %s)", s_dev[slot].name, host.c_str());
       s_kfail[slot] = 0; l.online = true; l.on = on;
+      if (!cmd) checkHand(slot);
     } else if (++s_kfail[slot] >= 2 && l.online) {       // one miss can be Wi-Fi; two = offline
       l.online = false;
       logf("%s offline (Kasa %s: %s)", s_dev[slot].name, host.c_str(), err.c_str());
@@ -334,7 +360,7 @@ static void loopOnce() {
         const uint32_t el = now - f.start;
         const bool done = el >= f.dur;
         const int lv = done ? f.to : f.from + ((int)f.to - f.from) * (int)el / (int)f.dur;
-        f.last = now;
+        f.last = now; s_cmdAt[s] = now;
         if (done) f.active = false;
         s_want[s].pending = true; s_want[s].level = (uint8_t)lv;
         s_want[s].on = lv > 0 || !done;                 // stays on until the fade down ends
@@ -352,7 +378,8 @@ static void loopOnce() {
 // Queue a command for a connected light (mtx held). A light that isn't
 // connected is skipped: a stale command arriving later would surprise people.
 static void want(int s, bool on, int level, uint16_t transDs) {
-  if (!s_on || !s_dev[s].type || !s_live[s].online) return;
+  if (!s_on || !s_dev[s].type) return;
+  if (!s_live[s].online) { s_cmdKnown[s] = false; return; }
   s_fade[s].active = false;
   if (s_dev[s].type == Dimmer && transDs > 0) {            // faded from loop()
     const int to = on ? constrain(level, 0, 255) : 0;
@@ -360,6 +387,7 @@ static void want(int s, bool on, int level, uint16_t transDs) {
     if (from != to) {
       Fade &f = s_fade[s];
       f.active = true; f.from = from; f.to = to; f.start = millis(); f.dur = transDs * 100UL; f.last = 0;
+      commanded(s, to > 0, (uint8_t)to);
       return;                                   // the page follows what the dimmer reports
     }
   }
@@ -368,6 +396,7 @@ static void want(int s, bool on, int level, uint16_t transDs) {
   w.level = (uint8_t)constrain(level, 0, 255); w.transDs = transDs;
   // Show it straight away; the light's own report follows.
   s_live[s].on = w.on; if (s_dev[s].type == Dimmer && w.on) s_live[s].level = w.level;
+  commanded(s, w.on, w.level);
 }
 
 int stepMs() { return s_stepMs; }
