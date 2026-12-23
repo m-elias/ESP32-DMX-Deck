@@ -241,11 +241,15 @@ static void kasaDiscover() {
   }
   if (!n) logf("Kasa discovery: no switch answered");
 }
-constexpr uint32_t KASA_POLL_MS = 2000;     // each switch is asked its state this often
+// Each switch is asked its state this often (commands go out at once). Each check is a
+// new connection and about 10 KB of memory for a moment on a board without extra memory,
+// so with several switches the checks are spread out evenly, never back to back.
+constexpr uint32_t KASA_POLL_MS = 5000;
+constexpr uint32_t KASA_GAP_MS  = 300;       // at least this between two checks
 
 static void kasaTask(void *) {
   uint32_t lastPoll[LIGHTS] = {0};
-  uint32_t lastDiscover = 0; bool discovered = false;
+  uint32_t lastDiscover = 0, lastCheck = 0; bool discovered = false;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(50));
     if (!s_on || !s_kasaSet || !WiFi.isConnected()) continue;
@@ -273,12 +277,15 @@ static void kasaTask(void *) {
     {
       std::lock_guard<std::mutex> lk(mtx);
       memcpy(auth, s_kasaAuth, 32);
-      uint32_t oldest = 0;
+      uint32_t oldest = 0; int n = 0;
+      for (int s = 0; s < LIGHTS; s++) if (s_dev[s].type == Kasa) n++;
+      // Spread: with n switches, one check every KASA_POLL_MS / n (at least KASA_GAP_MS).
+      const bool checkDue = millis() - lastCheck >= max(KASA_GAP_MS, n ? KASA_POLL_MS / n : KASA_POLL_MS);
       for (int s = 0; s < LIGHTS; s++) {
         if (s_dev[s].type != Kasa) continue;
         if (s_want[s].pending) { slot = s; cmd = true; wantOn = s_want[s].on; s_want[s].pending = false; break; }
         const uint32_t age = millis() - lastPoll[s];
-        if (age >= KASA_POLL_MS && age >= oldest) { oldest = age; slot = s; }
+        if (checkDue && age >= KASA_POLL_MS && age >= oldest) { oldest = age; slot = s; }
       }
       if (slot >= 0) {
         host = s_dev[slot].node;
@@ -292,6 +299,7 @@ static void kasaTask(void *) {
       if (s_live[slot].online) { s_live[slot].online = false; logf("%s offline (not found on the network)", s_dev[slot].name); }
       continue;
     }
+    if (!cmd) lastCheck = millis();
     kasa::Conn &c = s_kconn[slot];
     if (c.host != host) { c = kasa::Conn(); c.host = host; }
     String err; bool ok, on = wantOn;

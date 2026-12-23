@@ -30,7 +30,9 @@ settings carry over. Backups from earlier versions still restore.
   files (about 60 KB) at once, which dipped free memory by about 35 KB on the
   Thing Plus. They now go out gzipped (about 20 KB), and browsers keep them until
   the next update. The Deck's own pages (Lights, Settings, Diagnostics, Users) go
-  out gzipped too: the Lights page is about 10 KB instead of 31 KB. Memory notes in the device log list the web requests going on,
+  out gzipped too: the Lights page is about 10 KB instead of 31 KB.
+- Kasa switches are checked every 5 s instead of 2 s, spread out when there are
+  several (up to 9 planned), with less memory per check. Memory notes in the device log list the web requests going on,
   and the house lights no longer log "held up" during a firmware update.
 
 ## v0.14.1

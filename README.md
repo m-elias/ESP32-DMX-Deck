@@ -226,7 +226,7 @@ account they were set up with (Settings > House lights; only a hash of the login
 stored). Turn on Third-Party Compatibility in the app and turn off automatic firmware
 updates (e.g. `kasa --host <ip> ... feature auto_update_enabled False` with
 [python-kasa](https://github.com/python-kasa/python-kasa)). The deck asks each one
-its state every 2 s. Enter a switch by its MAC address (on its label) and the deck finds
+its state every 5 s (several switches are checked in turn, spread out). Enter a switch by its MAC address (on its label) and the deck finds
 its IP with TP-Link's discovery broadcast (UDP 20002), every 5 minutes and whenever it
 stops answering; or enter a fixed IP.
 
