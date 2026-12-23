@@ -376,6 +376,9 @@ void appBackup(String &j, bool secrets) {
   if (secrets) j += ",\"oper\":\"" + users::operatorHash() + "\"";
 }
 
+// A firmware update is being received: its flash writes stall the house task.
+void appUpdating(bool on) { house::setUpdating(on); }
+
 void appSignedOut(int user) {
   if (user < 0) web::s_dropAll = true; else web::s_dropOperators = true;
 }

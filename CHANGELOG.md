@@ -26,6 +26,11 @@ settings carry over. Backups from earlier versions still restore.
   it is now, on or off and its dimmer level.
 - Fix: on a board without extra memory (ESP32 Thing Plus), streaming the preset
   list and dropping stalled live pages keeps free memory from running out.
+- Fix: the first page load after an update fetched the shared style and script
+  files (about 60 KB) at once, which dipped free memory by about 35 KB on the
+  Thing Plus. They now go out gzipped (about 20 KB), and browsers keep them until
+  the next update. Memory notes in the device log list the web requests going on,
+  and the house lights no longer log "held up" during a firmware update.
 
 ## v0.14.1
 - Lights page, Edit a preset: Preview on stage now stays on until it's turned off

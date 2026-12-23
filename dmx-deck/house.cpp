@@ -345,13 +345,18 @@ static void send(int s, const Want &w) {
 
 void loop() {}
 
+// A firmware update writes to flash, which stalls this task for a few hundred ms at a
+// time: expected then, so not logged (it filled the log during every update).
+static volatile bool s_updating = false;
+void setUpdating(bool on) { s_updating = on; }
+
 static void loopOnce() {
   static uint32_t lastLoop = 0;
   const uint32_t t0 = millis();
-  if (lastLoop && t0 - lastLoop > 300) logf("house task held up for %lu ms", (unsigned long)(t0 - lastLoop));
+  if (lastLoop && t0 - lastLoop > 300 && !s_updating) logf("house task held up for %lu ms", (unsigned long)(t0 - lastLoop));
   s_broker->loop();
   const uint32_t t1 = millis();
-  if (t1 - t0 > 300) logf("broker busy for %lu ms", (unsigned long)(t1 - t0));
+  if (t1 - t0 > 300 && !s_updating) logf("broker busy for %lu ms", (unsigned long)(t1 - t0));
   lastLoop = t1;
   Want todo[LIGHTS]; bool any = false;
   {
