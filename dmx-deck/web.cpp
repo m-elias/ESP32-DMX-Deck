@@ -16,6 +16,7 @@
 #include "deck.h"
 #include "house.h"
 #include "icons.h"
+#include "memwatch.h"
 #include "src/webui/webui.h"
 #include "src/webui/net.h"
 #include <memory>
@@ -98,6 +99,7 @@ static void wsEvent(AsyncWebSocket *, AsyncWebSocketClient *c, AwsEventType type
     std::lock_guard<std::mutex> lk(s_clMtx);
     for (auto &k : s_cl) if (k.id == c->id()) k.id = 0;
   } else if (type == WS_EVT_DATA) {
+    memwatch::mark(memwatch::WsCmd, len);
     AwsFrameInfo *fi = (AwsFrameInfo *)arg;
     if (!fi->final || fi->index != 0 || fi->len != len || fi->opcode != WS_TEXT || len > 16) return;
     char buf[17]; memcpy(buf, data, len); buf[len] = 0;
@@ -146,6 +148,7 @@ static void wsLoop() {
   String j = dmxJson();
   if (j == s_wsLast && now - s_wsLastPush < 1000) return;
   s_wsLastPush = now; s_wsLast = j;
+  memwatch::mark(memwatch::WsPush, j.length());
   ws.textAll(j);
 }
 
@@ -201,6 +204,7 @@ static void addSettingsRoutes() {
 // couldn't always spare. full: also the deck's key faces and house lights, so the
 // Lights page matches the deck.
 static void sendPresets(AsyncWebServerRequest *r, bool full) {
+  memwatch::mark(memwatch::Presets);
   struct State { auth::Role role; bool full; int part = 0; String cur; size_t off = 0; };
   auto st = std::make_shared<State>();
   st->role = auth::roleOf(r); st->full = full;

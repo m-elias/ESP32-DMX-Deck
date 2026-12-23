@@ -101,6 +101,7 @@
 #include "web.h"
 #include "settings.h"
 #include "users.h"
+#include "memwatch.h"
 #include "src/webui/webui.h"   // shared network, sign-in, updates and pages (esp-webui-core)
 #include "src/webui/net.h"
 #include "dmx.h"
@@ -154,6 +155,7 @@ void setup() {
 void loop() {
   webui::loop();
   web::loop();
+  memwatch::loop(web::livePages());
   presets::loop();
   house::loop();
   updateLed();

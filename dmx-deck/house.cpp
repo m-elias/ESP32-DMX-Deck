@@ -1,6 +1,7 @@
 // ESP32-DMX-Deck — house lights over MQTT (see house.h)
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "house.h"
+#include "memwatch.h"
 #include "src/webui/net.h"            // jsonEscape
 #include "presets.h"
 #include <Preferences.h>
@@ -267,6 +268,7 @@ static void kasaTask(void *) {
     kasa::Conn &c = s_kconn[slot];
     if (c.host != host) { c = kasa::Conn(); c.host = host; }
     String err; bool ok, on = wantOn;
+    memwatch::mark(memwatch::Kasa);
     if (cmd) ok = kasa::setOn(c, auth, wantOn, err);
     else ok = kasa::getOn(c, auth, on, err);
     lastPoll[slot] = millis();
@@ -303,6 +305,7 @@ void begin() {
 // ---- sending ----
 static void send(int s, const Want &w) {
   const String t = base(s) + "command";
+  memwatch::mark(memwatch::Mqtt);
   if (s_dev[s].type == Switch) { s_broker->publish(t, String(w.on ? "ON" : "OFF")); return; }
   String j;
   if (!w.on || !w.level) j = "{\"state\":\"OFF\"";
