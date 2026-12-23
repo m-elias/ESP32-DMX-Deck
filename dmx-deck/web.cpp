@@ -17,6 +17,15 @@
 #include "house.h"
 #include "icons.h"
 #include "memwatch.h"
+// Gzipped pages (scripts/build.sh makes pages_gz.h from this build's pages).
+#if __has_include("pages_gz.h")
+#include "pages_gz.h"
+#define SEND_PAGE(r, NAME)       webui::sendGzip(r, "text/html", NAME, NAME##_GZ, false)
+#define SEND_FILE(r, type, NAME) webui::sendGzip(r, type, NAME, NAME##_GZ, true)
+#else
+#define SEND_PAGE(r, NAME)       webui::sendPage(r, NAME)
+#define SEND_FILE(r, type, NAME) webui::sendProgmem(r, type, NAME, true)
+#endif
 #include "src/webui/webui.h"
 #include "src/webui/net.h"
 #include <memory>
@@ -162,7 +171,7 @@ static void addDmxRoutes() {
   // Double check at connect time (the access check also covers /ws).
   ws.handleHandshake([](AsyncWebServerRequest *r) { return auth::roleOf(r) >= auth::Role::User; });
   server.addHandler(&ws);
-  server.on("/diagnostics", HTTP_GET, [](AsyncWebServerRequest *r) { webui::sendPage(r, DMX_PAGE); });
+  server.on("/diagnostics", HTTP_GET, [](AsyncWebServerRequest *r) { SEND_PAGE(r, DMX_PAGE); });
   server.on("/api/dmx/output", HTTP_POST, [](AsyncWebServerRequest *r) {
     dmx::setOutput(formArg(r, "on") == "1"); sendJson(r, dmxJson());
   });
@@ -240,11 +249,11 @@ static void sendPresets(AsyncWebServerRequest *r, bool full) {
 }
 
 static void addPresetRoutes() {
-  server.on("/deck.css", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/css", DECK_CSS, true); });
-  server.on("/faders.js", HTTP_GET, [](AsyncWebServerRequest *r) { sendProgmem(r, "text/javascript", FADERS_JS, true); });
-  server.on("/", HTTP_GET, [](AsyncWebServerRequest *r) { webui::sendPage(r, PRESETS_PAGE); });
+  server.on("/deck.css", HTTP_GET, [](AsyncWebServerRequest *r) { SEND_FILE(r, "text/css", DECK_CSS); });
+  server.on("/faders.js", HTTP_GET, [](AsyncWebServerRequest *r) { SEND_FILE(r, "text/javascript", FADERS_JS); });
+  server.on("/", HTTP_GET, [](AsyncWebServerRequest *r) { SEND_PAGE(r, PRESETS_PAGE); });
   server.on("/lights", HTTP_GET, [](AsyncWebServerRequest *r) { webui::redirect(r, "/"); });
-  server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *r) { webui::sendPage(r, SETTINGS_PAGE); });
+  server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *r) { SEND_PAGE(r, SETTINGS_PAGE); });
   server.on("/api/presets", HTTP_GET, [](AsyncWebServerRequest *r) { sendPresets(r, true); });
   server.on("/api/presets/recall", HTTP_POST, [](AsyncWebServerRequest *r) {
     if (deck::locked() && auth::roleOf(r) != auth::Role::Admin) { r->send(423, "text/plain", "The deck is locked."); return; }
@@ -325,7 +334,7 @@ static void addPresetRoutes() {
 // ---- Users page: the operator password ---------------------------------------------
 
 static void addUserRoutes() {
-  server.on("/users", HTTP_GET, [](AsyncWebServerRequest *r) { webui::sendPage(r, USERS_PAGE); });
+  server.on("/users", HTTP_GET, [](AsyncWebServerRequest *r) { SEND_PAGE(r, USERS_PAGE); });
   // pw: a new password ("" removes it); hash: from a backup.
   server.on("/api/users/operator", HTTP_POST, [](AsyncWebServerRequest *r) {
     webui::sendResult(r, r->hasParam("hash", true) ? users::importOperatorHash(formArg(r, "hash"))

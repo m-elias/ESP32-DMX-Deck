@@ -29,7 +29,8 @@ settings carry over. Backups from earlier versions still restore.
 - Fix: the first page load after an update fetched the shared style and script
   files (about 60 KB) at once, which dipped free memory by about 35 KB on the
   Thing Plus. They now go out gzipped (about 20 KB), and browsers keep them until
-  the next update. Memory notes in the device log list the web requests going on,
+  the next update. The Deck's own pages (Lights, Settings, Diagnostics, Users) go
+  out gzipped too: the Lights page is about 10 KB instead of 31 KB. Memory notes in the device log list the web requests going on,
   and the house lights no longer log "held up" during a firmware update.
 
 ## v0.14.1
