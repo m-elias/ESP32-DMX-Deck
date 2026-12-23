@@ -689,7 +689,21 @@ void bake(int n, int pct) {
   Look &l = s_look[n - 1];
   bool changed = false;
   for (int s = 0; s < LIGHTS; s++) {
-    if (!s_scaled[s]) continue;
+    if (!s_dev[s].type) continue;
+    const bool dim = s_dev[s].type == Dimmer;
+    // A light the playing preset sets goes in as it is now, also if it was switched
+    // on or off by hand (at the light or on the Lights page).
+    if (s_ctrl[s] && s_live[s].online) {
+      const bool on = s_fade[s].active ? s_fade[s].to > 0 : s_want[s].pending ? s_want[s].on : s_live[s].on;
+      const uint8_t m = on ? On : Off;
+      if (l.mode[s] != m) { l.mode[s] = m; changed = true; }
+      if (!dim) continue;
+      if (!on) { s_scaled[s] = false; continue; }
+      if (!s_scaled[s]) {                        // turned on by hand: from now on it follows the master
+        s_scaled[s] = true;
+        s_base[s] = s_master > 0 ? s_live[s].level * 100.0f / s_master : s_live[s].level;
+      }
+    } else if (!s_scaled[s]) continue;
     // pct: the master baked into the preset (100 with a grand master, which stays).
     const uint8_t v = (uint8_t)constrain(lroundf(s_base[s] * pct / 100.0f), 1, 255);
     if (pct != 100) s_base[s] = v;

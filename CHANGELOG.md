@@ -20,6 +20,12 @@ settings carry over. Backups from earlier versions still restore.
   clears the admin password). The deck's Lock + More reset now clears the admin
   password only; the operator password stays.
 - Factory reset now also erases the presets.
+- House lights a playing preset sets (On or Off, not Leave): changing one by hand,
+  on the Lights page or at the light itself (wall switch, Kasa app), shows the
+  preset as changed (purple key). Saving what's playing stores each such light as
+  it is now, on or off and its dimmer level.
+- Fix: on a board without extra memory (ESP32 Thing Plus), streaming the preset
+  list and dropping stalled live pages keeps free memory from running out.
 
 ## v0.14.1
 - Lights page, Edit a preset: Preview on stage now stays on until it's turned off
