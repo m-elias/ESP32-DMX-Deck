@@ -149,7 +149,9 @@ static void wsLoop() {
   if (j == s_wsLast && now - s_wsLastPush < 1000) return;
   s_wsLastPush = now; s_wsLast = j;
   memwatch::mark(memwatch::WsPush, j.length());
+  const uint32_t lowBefore = webui::memLowest(), t0 = millis();
   ws.textAll(j);
+  memwatch::after(memwatch::WsPush, lowBefore, t0);
 }
 
 void loop() { wsLoop(); }

@@ -13,6 +13,15 @@ static volatile uint32_t s_bytes[COUNT];
 
 void mark(What w, uint32_t bytes) { s_at[w] = millis(); s_bytes[w] = bytes; }
 
+void after(What w, uint32_t lowBefore, uint32_t startedMs) {
+  const uint32_t low = webui::memLowest();
+  if (low + 4096 > lowBefore) return;
+  char buf[160];
+  snprintf(buf, sizeof(buf), "lowest fell from %lu to %lu KB during a %s (%lu ms)", (unsigned long)(lowBefore / 1024),
+           (unsigned long)(low / 1024), NAME[w], (unsigned long)(millis() - startedMs));
+  devlog::add("memory", buf);
+}
+
 void loop(int livePages) {
   static uint32_t noted = 0;
   const uint32_t low = webui::memLowest();

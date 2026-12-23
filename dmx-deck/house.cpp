@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "house.h"
 #include "memwatch.h"
+#include "src/webui/webui.h"
 #include "src/webui/net.h"            // jsonEscape
 #include "presets.h"
 #include <Preferences.h>
@@ -295,8 +296,10 @@ static void kasaTask(void *) {
     if (c.host != host) { c = kasa::Conn(); c.host = host; }
     String err; bool ok, on = wantOn;
     memwatch::mark(memwatch::Kasa);
+    const uint32_t lowBefore = webui::memLowest(), t0 = millis();
     if (cmd) ok = kasa::setOn(c, auth, wantOn, err);
     else ok = kasa::getOn(c, auth, on, err);
+    memwatch::after(memwatch::Kasa, lowBefore, t0);
     lastPoll[slot] = millis();
     std::lock_guard<std::mutex> lk(mtx);
     if (s_dev[slot].type != Kasa) continue;                              // list changed meanwhile
