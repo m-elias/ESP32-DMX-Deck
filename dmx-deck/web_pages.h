@@ -458,7 +458,7 @@ async function scaleFull(){
   const r=await post('/api/settings/dmx/scale',{}); b.disabled=false;
   $('scaleHint').textContent=r.text;      // shown in place: the page doesn't jump
 }
-load();
+// (loaded with the rest at the end, one after another)
 // ---- house lights ----
 let hDevs=[], hState={};
 function hRow(d,i){
@@ -516,8 +516,10 @@ async function hSave(part){
 ['hUser','hPass','hStep','kUser','kPass'].forEach(id=>$(id).addEventListener('input',hDirty));
 $('hStep').addEventListener('change',hDirty);
 $('hOn').addEventListener('change',()=>hSave('on'));
-fetch('/api/status').then(r=>r.json()).then(s=>{ $('hBroker').textContent=s.ip||location.hostname; }).catch(()=>{ $('hBroker').textContent=location.hostname; });
-fetch('/api/house/config').then(r=>r.json()).then(hShow).catch(()=>{});
+async function hStart(){
+  try{ const s=await (await fetch('/api/status')).json(); $('hBroker').textContent=s.ip||location.hostname; }catch(e){ $('hBroker').textContent=location.hostname; }
+  try{ hShow(await (await fetch('/api/house/config')).json()); }catch(e){}
+}
 // Keep the connected dots current (only the dots: nothing being typed is touched).
 wuiEvery(async()=>{
   if(!document.querySelector('#hList .hdot[data-s]')) return;
@@ -567,7 +569,6 @@ function saveDeck(){
     }catch(e){ $('deckNote').textContent='Not saved: no answer from the device.'; }
   },700);
 }
-loadDeck();
 ['maxBright','corner'].forEach(id=>{ $(id).addEventListener('change',saveDeck); $(id).addEventListener('input',saveDeck); });
 async function loadRecovery(){ try{ $('deckReset').checked=(await (await fetch('/api/settings/recovery')).json()).deckReset; }catch(e){} }
 async function setDeckReset(){
@@ -575,7 +576,10 @@ async function setDeckReset(){
   if(on&&!confirm('Anyone at the deck who switches the device off and on while holding Lock + More could then clear the admin password. Allow it?')){ $('deckReset').checked=false; return; }
   try{ $('deckReset').checked=(await (await fetch('/api/settings/recovery',{method:'POST',body:new URLSearchParams({deckReset:on?'1':'0'})})).json()).deckReset; }catch(e){}
 }
-loadRecovery();
+// Start-up loads one after another, not all at once: on a board without extra memory
+// (the Thing Plus) each open request holds a send buffer, and a page that asks for
+// everything together dips free memory far lower than the same requests in a row.
+(async()=>{ await load(); await hStart(); await loadDeck(); await loadRecovery(); })();
 </script></body></html>)rawliteral";
 
 const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral(
