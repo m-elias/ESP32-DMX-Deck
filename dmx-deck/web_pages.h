@@ -51,7 +51,7 @@ async function clearOp(){
   if(!confirm('Remove the operator password? Operators will need approval at the deck.'))return;
   const r=await post('/api/users/operator',{pw:''}); msg(r.ok?'Operator password removed.':r.text,r.ok); load();
 }
-load(); setInterval(load,5000);
+load(); wuiEvery(load,5000);
 </script></body></html>)rawliteral";
 
 const char DMX_PAGE[] PROGMEM = PAGE_HEAD("Diagnostics - " APP_NAME) R"rawliteral(
@@ -519,9 +519,9 @@ $('hOn').addEventListener('change',()=>hSave('on'));
 fetch('/api/status').then(r=>r.json()).then(s=>{ $('hBroker').textContent=s.ip||location.hostname; }).catch(()=>{ $('hBroker').textContent=location.hostname; });
 fetch('/api/house/config').then(r=>r.json()).then(hShow).catch(()=>{});
 // Keep the connected dots current (only the dots: nothing being typed is touched).
-setInterval(()=>{
-  if(document.hidden||!document.querySelector('#hList .hdot[data-s]')) return;
-  fetch('/api/house/config').then(r=>r.json()).then(c=>{
+wuiEvery(async()=>{
+  if(!document.querySelector('#hList .hdot[data-s]')) return;
+  await fetch('/api/house/config').then(r=>r.json()).then(c=>{
     hState={}; (c.hs||[]).forEach(x=>hState[x[0]]=x);
     const at={}; (c.devices||[]).forEach(d=>{ if(d.at) at[d.s]=d.at; });
     document.querySelectorAll('#hList .hdot[data-s]').forEach(el=>{

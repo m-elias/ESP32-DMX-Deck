@@ -22,6 +22,15 @@
 #define WEBUI_HEAD_EXTRA "<link rel='stylesheet' href='/deck.css?v=" FW_VERSION "'>"
 #define WEBUI_SHORT_NAME "DMX Deck"
 
+// Low memory: below these, web requests get a short "busy" (503) and the page retries.
+// Sized for the Thing Plus (no extra memory): about 65 KB free when idle, and a normal
+// page load starts its requests with 33 KB or more free (dips to 13-25 KB come between
+// requests). One answer needs a send buffer of about 6 KB in one piece plus headers and
+// its text, so 16 KB / 6 KB keeps a margin without turning away ordinary page loads.
+// The Feather S3 has far more free, so it only gets here if something is really wrong.
+#define WEBUI_LOW_FREE  16384
+#define WEBUI_LOW_BLOCK 6144
+
 // Sign-in: the password alone decides (admin, or the operator password), and
 // operators can also ask for approval at the deck.
 #define WEBUI_SIGNIN_BY_PASSWORD 1
