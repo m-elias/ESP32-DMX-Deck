@@ -579,7 +579,7 @@ async function setDeckReset(){
 // Start-up loads one after another, not all at once: on a board without extra memory
 // (the Thing Plus) each open request holds a send buffer, and a page that asks for
 // everything together dips free memory far lower than the same requests in a row.
-(async()=>{ await load(); await hStart(); await loadDeck(); await loadRecovery(); })();
+window.wuiPageLoad=(async()=>{ await load(); await hStart(); await loadDeck(); await loadRecovery(); })();   // the shared cards load after it
 </script></body></html>)rawliteral";
 
 const char PRESETS_PAGE[] PROGMEM = PAGE_HEAD("Lights - " APP_NAME) R"rawliteral(
