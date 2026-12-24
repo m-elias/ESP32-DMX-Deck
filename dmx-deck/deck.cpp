@@ -15,13 +15,13 @@
 //   deck       opens the deck, reads its keys, draws and sends key images,
 //              and acts on presses (same actions as the Presets page)
 #include "deck.h"
-#include "net.h"
+#include "src/webui/net.h"
 #include <WiFi.h>
 #include <Preferences.h>
 #include <atomic>
 #include "presets.h"
 #include "dmx.h"
-#include "auth.h"
+#include "src/webui/auth.h"
 #include "keys.h"
 
 namespace deck {
@@ -754,14 +754,14 @@ static void deckTask(void *) {
     if (s_redrawAll.exchange(false)) for (bool &ok : s_sentOk) ok = false;
 
     // Forgot the admin password, and the board's BOOT button is inside the
-    // enclosure: if an admin allowed it, Lock + Status held from power-up
+    // enclosure: if an admin allowed it, Lock + More held from power-up
     // (a hold starting in the first 20 s) for 10 s clears the passwords.
     static uint32_t comboAt = 0;
     constexpr uint16_t COMBO = (1u << 13) | (1u << 14);
     if (s_resetAllowed && (s_keysDown & COMBO) == COMBO) {
       if (!comboAt) comboAt = millis() < 20000 ? millis() : 1;   // too late after power-up: never
       else if (comboAt != 1 && millis() - comboAt >= 10000) {
-        auth::clearPasswords("on the deck (Lock + Status held at power-up)");
+        auth::clearPasswords("on the deck (Lock + More held at power-up)");
         s_clearedAt = millis(); comboAt = 1;           // once per hold
       }
     } else comboAt = 0;

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "presets.h"
 #include "dmx.h"
-#include "net.h"            // jsonEscape
+#include "src/webui/net.h"            // jsonEscape
 #include "house.h"
 #include <Preferences.h>
 #include <mutex>
@@ -241,7 +241,7 @@ const Preset &get(int n) { return s_preset[constrain(n, 1, COUNT) - 1]; }
 bool canEdit(int n, auth::Role role) {
   if (n < 2 || n > COUNT) return false;               // Off can't be edited
   if (role == auth::Role::Admin) return true;
-  return role == auth::Role::Operator && s_preset[n - 1].operatorEdit;
+  return role == auth::Role::User && s_preset[n - 1].operatorEdit;
 }
 
 String save(int n, const String &name, const uint16_t *levels, uint16_t fadeDs,
@@ -405,6 +405,7 @@ bool atMax() {
   return m;
 }
 bool manual() { return s_manual; }
+void markManual() { if (s_active) { s_manual = true; s_stageChanges++; } }
 
 void liveSet(int i, uint8_t v) {
   if (i < 0 || i >= s_count || dmx::mode() == dmx::Mode::Console) return;
@@ -640,11 +641,35 @@ String rawJson() {
   return levelsJson(r);
 }
 
-String json(auth::Role role) {
+// The presets JSON in pieces, so a page load never holds all of it (about 15-20 KB)
+// in memory at once: part 0 is everything up to the list, parts 1..COUNT one preset
+// each, part COUNT + 1 closes the list (the caller closes the object). Returns false
+// past the end.
+bool jsonPart(auth::Role role, int part, String &out) {
+  if (part == 0) {
+    out = json(role, false);
+    return true;
+  }
+  if (part > COUNT + 1) return false;
+  if (part == COUNT + 1) { out = "]"; return true; }
+  const int n = part;
+  const Preset &s = s_preset[n - 1];
+  out.reserve(s_count * 4 + 400);
+  out = n > 1 ? "," : "";
+  out += "{\"n\":" + String(n) + ",\"name\":\"" + net::jsonEscape(s.name) + "\"";
+  out += ",\"levels\":" + levelsJson(s.level);
+  out += ",\"fade\":" + (s.fadeDs == FADE_DEFAULT ? String("null") : String(s.fadeDs / 10.0, 1));
+  out += ",\"op\":" + String(s.operatorEdit ? "true" : "false");
+  out += ",\"edit\":" + String(canEdit(n, role) ? "true" : "false") + ",\"house\":" + house::lookJson(n) +
+         (n == 1 && role == auth::Role::Admin && house::any() ? ",\"hedit\":true" : "") + "}";
+  return true;
+}
+
+String json(auth::Role role, bool withPresets) {
   uint8_t stage[CHANNELS];
   const bool con = dmx::mode() == dmx::Mode::Console;     // console: its levels are what's on stage
   for (int i = 0; i < s_count; i++) stage[i] = con ? dmx::inputLevel(s_first + i) : dmx::get(s_first + i);
-  String j = "{\"role\":\"" + String(auth::roleName(role)) + "\"";
+  String j = "{\"role\":\"" + String(role == auth::Role::Admin ? "admin" : role == auth::Role::User ? "operator" : "none") + "\"";
   j += ",\"output\":" + String(dmx::output() ? "true" : "false");
   j += ",\"forced\":" + String(dmx::forcedOff() ? "true" : "false");
   j += ",\"active\":" + String(s_active) + ",\"combo\":" + String(s_combo) + ",\"sv\":" + String(s_version);
@@ -655,6 +680,7 @@ String json(auth::Role role) {
   j += ",\"undo\":" + String(s_undoN);
   j += ",\"stage\":" + levelsJson(stage) + ",\"raw\":" + rawJson() + ",\"manual\":" + String(s_manual ? "true" : "false");
   j += ",\"presets\":[";
+  if (!withPresets) return j;
   for (int n = 1; n <= COUNT; n++) {
     const Preset &s = s_preset[n - 1];
     if (n > 1) j += ',';

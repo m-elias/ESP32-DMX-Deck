@@ -10,7 +10,7 @@
 // to 100% on a preset change.
 #pragma once
 #include <Arduino.h>
-#include "auth.h"
+#include "src/webui/auth.h"
 
 namespace presets {
 
@@ -56,6 +56,7 @@ bool   undoReady(int n);          // holding preset n now would undo (for the ke
 // A live fader on the web page (channel index 0..channels()-1, output level 0-255).
 void liveSet(int i, uint8_t v);
 bool manual();                    // the stage was changed by hand since the last recall
+void markManual();                // a light the playing preset sets was changed by hand (house lights)
 bool atMax();                     // Brighter can't go further (every lit channel is at full)
 bool grandMaster();               // Lights -/+ stays across presets
 void masterReset();               // back to 100 % (both Lights keys together)
@@ -110,7 +111,8 @@ String saveConsoleSettings(int handback, int blinks, int powerOn = -1);
 int  powerOnMode();
 void loop();                      // call from loop(): saves master when it settles
 
-String json(auth::Role role);
+String json(auth::Role role, bool withPresets = true);
+bool   jsonPart(auth::Role role, int part, String &out);   // the same in pieces (web.cpp streams it)
 String rawJson();                 // stage before the output cap, for "Update from stage"     // preset list for the web page
 String settingsJson();            // first channel, names, default fade
 

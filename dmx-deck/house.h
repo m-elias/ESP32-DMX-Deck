@@ -73,4 +73,6 @@ void   bake(int n, int pct);             // preset n saved from the stage at mas
 void   keepForUndo(int n);
 void   undo(int n);
 
+void setUpdating(bool on);          // a firmware update is being received (flash writes stall tasks)
+
 }  // namespace house
