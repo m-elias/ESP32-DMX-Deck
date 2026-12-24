@@ -39,9 +39,12 @@ python3 "$SKETCH_DIR/src/webui/tools/gzip_assets.py" --include "src/webui/webui.
   DMX_PAGE="$PAGES/out/dmx.html" USERS_PAGE="$PAGES/out/users.html" \
   DECK_CSS="$PAGES/out/deck.css" FADERS_JS="$PAGES/out/faders.js"
 
+# --wrap=esp_wifi_init: lets esp-webui-core cap Wi-Fi's buffers on boards without PSRAM
+# (WEBUI_WIFI_BUFS), so a burst of network traffic can't take all the free memory.
 arduino-cli compile \
   --fqbn "$FQBN" \
-  --build-property "compiler.cpp.extra_flags=-DFW_VERSION=\"$VERSION\" -DWS_MAX_QUEUED_MESSAGES=8 ${EXTRA_FLAGS:-}" \
+  --build-property "compiler.c.elf.extra_flags=-Wl,--wrap=esp_wifi_init" \
+  --build-property "compiler.cpp.extra_flags=-DWEBUI_WRAP_WIFI_INIT -DFW_VERSION=\"$VERSION\" -DWS_MAX_QUEUED_MESSAGES=8 ${EXTRA_FLAGS:-}" \
   --output-dir "$TMP" \
   "$SKETCH_DIR"
 
