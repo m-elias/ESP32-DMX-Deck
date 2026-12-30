@@ -2,6 +2,12 @@
 
 Updates over Wi-Fi keep all settings unless a version says otherwise.
 
+## v0.15.1
+- Fix: after a power cut the lights came back at 100 % instead of the brightness
+  set with Lights −/+. With "Lights −/+ between presets: Stays (grand master)",
+  the brightness is now also remembered across preset changes, and when the last
+  preset was Off.
+
 ## v0.15.0
 The web pages, sign-in, network and updates now come from the shared web UI
 (esp-webui-core, in `dmx-deck/src/webui`), the same as the other devices.
